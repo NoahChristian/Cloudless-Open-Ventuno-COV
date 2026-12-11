@@ -8,7 +8,7 @@ containers. Every component is listed with its license in
 [`LEDGER.md`](LEDGER.md), and every closed part is named there with its
 measured cost.
 
-**Status: Phase 0, no board work yet.** The repository, the portable
+**Status: Phase 0 passed; no board work yet.** The repository, the portable
 libraries, the host selftests and the seeded ledger exist. Nothing has been
 measured on either board. [`STATUS.md`](STATUS.md) lists what is proved and
 where the proof is.

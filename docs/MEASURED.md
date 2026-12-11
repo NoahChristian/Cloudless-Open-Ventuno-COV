@@ -6,6 +6,29 @@ entry here is not a claim this project makes.
 
 Every entry names its board, or `none` for host-only work.
 
+## 2026-12-11, Phase 0 gate in continuous integration
+
+**Board:** none. **Where:** GitHub Actions, run 48740883744, commit
+`2a04928`, Ubuntu 24.04, gcc 13.3.0.
+
+**Result:** all three jobs succeeded.
+
+```
+host selftests, Python 3.13: success     12 run, 0 failed
+host selftests, Python 3.14: success     12 run, 0 failed
+                                         buildpins: every pin agrees with QUICKSTART.md
+                                         ledger: 23 row(s), 11 with an unverified cell, 0 problem(s)
+Zephyr workspace resolves to the pinned revisions: success
+  ok    west list zephyr: zephyr 41d10b59730406bbab4ca9f1fbbe9e96aafb4966
+  ok    west list hal_stm32: hal_stm32 c9550199186236d610092f4005f8c9bae2a6bfcf
+  ok    west list cmsis: cmsis 512cc7e895e8491696b61f7ba8066b4a182569b8
+```
+
+**What it shows:** the 2026-12-10 host results below reproduce on a second
+compiler and operating system, and the Zephyr workspace resolves to the
+revisions `QUICKSTART.md` names. With `LEDGER.md` seeded, this passes the
+Phase 0 gate.
+
 ## 2026-12-10, host selftests
 
 **Board:** none. **Machine:** Windows 11, Python 3.14.6, gcc 16.2.0 (MSYS2
@@ -85,5 +108,5 @@ pass  whoami corpus, Python
   The cause was outside this repository and was fixed there; the fixture was
   restored from upstream with its 8 carriage returns.
 
-**Not shown:** anything on either board. Continuous integration (CI) on
-GitHub has not run yet; the Phase 0 gate stays open until it has.
+**Not shown:** anything on either board. Continuous integration (CI) is the
+2026-12-11 entry above.

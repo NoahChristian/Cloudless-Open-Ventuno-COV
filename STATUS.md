@@ -15,9 +15,10 @@ does not get a row. Claims believed but not yet exercised are printed by
 | Every `LEDGER.md` row has a license, a tier and a date | none | [2026-12-10, host selftests](docs/MEASURED.md#2026-12-10-host-selftests) |
 | The versions `QUICKSTART.md` names agree with `west.yml` and the continuous integration (CI) workflow | none | [2026-12-10, host selftests](docs/MEASURED.md#2026-12-10-host-selftests) |
 
-**Phase 0 gate:** CI runs the selftests and `buildpins.py` and both pass,
-and `LEDGER.md` is seeded. Open until the first CI run on GitHub passes and
-is recorded.
+| The above reproduces in CI on Ubuntu, and the Zephyr workspace resolves to the pinned revisions | none | [2026-12-11, Phase 0 gate](docs/MEASURED.md#2026-12-11-phase-0-gate-in-continuous-integration) |
+
+**Phase 0 gate: passed 2026-12-11.** CI runs the selftests and
+`buildpins.py` and both pass, and `LEDGER.md` is seeded.
 
 ## Phase 1 onward
 
