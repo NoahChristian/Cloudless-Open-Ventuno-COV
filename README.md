@@ -1,0 +1,74 @@
+# Cloudless Open Ventuno
+
+A fully open, cloud-free Arduino Ventuno Q (ABX00181), and the same method on
+the Arduino UNO Q (ABX00162).
+
+Every layer should be usable with no Arduino Cloud, no App Lab and no
+containers. Every component is listed with its license in
+[`LEDGER.md`](LEDGER.md), and every closed part is named there with its
+measured cost.
+
+**Status: Phase 0, no board work yet.** The repository, the portable
+libraries, the host selftests and the seeded ledger exist. Nothing has been
+measured on either board. [`STATUS.md`](STATUS.md) lists what is proved and
+where the proof is.
+
+## What you need
+
+- Python 3.13 or newer, standard library only, for the host tools and
+  selftests.
+- A C compiler (gcc, clang or cc) for the shared-library selftests. On
+  Windows, MSYS2's gcc works: set `CC` to it.
+- For later phases: a Ventuno Q or an UNO Q running its stock image, and the
+  Zephyr toolchain named in [`QUICKSTART.md`](QUICKSTART.md).
+
+## What you get
+
+- [`LEDGER.md`](LEDGER.md): the openness ledger. One row per component:
+  license, source, whether this project replaces it, and whether it needs a
+  cloud service or a container.
+- `shared/`: portable, MIT-licensed C libraries with no operating system
+  dependency. Self-delimiting frames for a byte pipe (`linkframe`), a verb
+  table (`linkverb`), a transport self-description (`linkstatus`), an
+  acquisition seam with a synthetic source (`acq`), and the identity report
+  glue (`whoami_app`).
+- `vendor/whoami-spec/`: the identity report reference, pinned by hash.
+- `tools/`: the host tools and the selftests that gate every commit.
+
+Later phases add: a microcontroller unit (MCU) firmware image of this project's
+own, a fast transport (Universal Serial Bus (USB) bulk on the Ventuno Q,
+Serial Peripheral Interface (SPI) on the UNO Q) with an MIT user-space client,
+a loader that flashes the MCU from Linux and reverts a bad image by itself,
+and measured compute benchmarks on the system on chip (SoC). The order and the
+gate for each are in [`docs/PLAN.md`](docs/PLAN.md).
+
+## Start at
+
+```
+python tools/selftests.py
+python tools/buildpins.py
+python tools/ledgercheck.py
+```
+
+All three run in continuous integration on every push. Then read
+[`STATUS.md`](STATUS.md) and [`LEDGER.md`](LEDGER.md).
+
+## Ground rules
+
+- **No claim without a capture.** Every row of `STATUS.md` points at a dated
+  entry in [`docs/MEASURED.md`](docs/MEASURED.md).
+- **Measure the stock stack first.** Arduino's Bridge over its stock link is
+  the baseline every later number is compared against.
+- **Keep the vendor path working**, or say here what it costs.
+- **Sources:** open-licensed code, published documents and this project's own
+  measurements. GPL-3.0 tools such as `arduino-router` and App Lab are
+  benchmarked as black boxes and never read for implementation. Every fact
+  taken from another source is logged in
+  [`docs/PROVENANCE.md`](docs/PROVENANCE.md).
+
+`docs/` holds the evidence behind the claims; it is not needed to get started.
+
+## License
+
+MIT, see [`LICENSE`](LICENSE). Files under `vendor/` keep their own license
+file. The boundary is in [`docs/LICENSING.md`](docs/LICENSING.md).

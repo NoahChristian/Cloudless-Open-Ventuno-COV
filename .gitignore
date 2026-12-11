@@ -1,0 +1,55 @@
+# Stage named paths, not `git add -A`: an untracked file in the tree is how
+# unrelated work, or a capture carrying a bench address, lands in a commit.
+
+build/
+
+# Firmware images, by extension as well as by directory: `build/` is one
+# --build-path away from not applying, and a .map carries the builder's home
+# directory on every line.
+*.bin
+*.elf
+*.hex
+*.map
+*.uf2
+signed-*.bin
+*.signed.bin
+
+# Signing keys. The private half never enters the repository; the public
+# half will be committed on purpose, as a header, in Phase 2.
+*_private_key.pem
+*.pem
+
+# Secrets. The pre-commit hook refuses these by name as well.
+arduino_secrets.h
+secrets.h
+api_token.h
+
+# Board backups and disk images (Phase 1). A backup of the stock eMMC is the
+# vendor's root filesystem, its boot firmware and a running system's state:
+# third-party licensed and credential-bearing. backup/README.md, with the
+# checksums, is the only file in backup/ that is tracked.
+backup/*
+!backup/README.md
+*.img
+*.img.gz
+*.img.xz
+*.raw
+
+# Bench captures land here before they are curated into docs/MEASURED.md.
+captures/
+*.raw.txt
+
+# Local reference documents: the vendor schematics are published by the
+# vendor and linked from docs/PROVENANCE.md, not redistributed from here.
+ref-local/
+*.pdf
+
+# Host-key records written by tools that open a connection to a board.
+tools/known_hosts
+tools/known_hosts.*
+
+.claude/settings.local.json
+__pycache__/
+*.pyc
+.vscode/
+.DS_Store

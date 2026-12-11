@@ -1,0 +1,122 @@
+# Terms used in this repository
+
+**Abbreviations are expanded on first use in each file and then used in short
+form.** The file is the unit, because a reader opens one file. This list is
+where a term can be looked up when that fails, and it is what
+`tools/acrocheck.py` reads:
+
+```
+python tools/acrocheck.py                     every tracked .md
+python tools/acrocheck.py --list              undefined terms, with counts
+python tools/acrocheck.py --first-use README.md
+python tools/acrocheck.py --selftest          both directions
+```
+
+The check asks only whether a term is defined here, which is a fact about
+this file rather than a judgment about prose. Identifiers as written in code,
+part numbers and register names are exempt by pattern.
+
+## The gate, in a fresh clone
+
+`--staged` runs from `.git/hooks/pre-commit`. A hook is per-clone and is not
+tracked, so a fresh clone has the checker and no gate until these lines are
+added to that hook, above every `exit` in it:
+
+```sh
+if [ ! -f "tools/acrocheck.py" ]; then
+  echo "pre-commit: checker missing, refusing the commit: tools/acrocheck.py" >&2
+  exit 1
+fi
+python tools/acrocheck.py --staged || exit 1
+```
+
+## Abbreviations
+
+| Term | Meaning |
+|---|---|
+| `AI` | artificial intelligence |
+| `CAN` | Controller Area Network, a vehicle and industrial bus; `gs_usb` carries it over USB |
+| `CCITT-FALSE` | the CRC-16 variant with polynomial 0x1021 and initial value 0xFFFF, named after the standards body that defined the polynomial |
+| `CDC` | communications device class, a USB device class |
+| `CDC-ACM` | USB communications device class, abstract control model: a device that presents as a serial port |
+| `CI` | continuous integration |
+| `CPU` | central processing unit |
+| `CRC` | cyclic redundancy check |
+| `DSP` | digital signal processor |
+| `ECDSA` | Elliptic Curve Digital Signature Algorithm |
+| `FD` | flexible data rate, as in CAN FD |
+| `FFT` | fast Fourier transform |
+| `FIR` | finite impulse response, a filter type |
+| `GCC` | the GNU Compiler Collection |
+| `GPIO` | general-purpose input/output |
+| `GPU` | graphics processing unit |
+| `HAL` | hardware abstraction layer |
+| `HMX` | Hexagon matrix extensions, the matrix unit in Qualcomm's Hexagon processor |
+| `HSE` | high-speed external oscillator, an STM32 clock source |
+| `HTTP` | Hypertext Transfer Protocol |
+| `HVX` | Hexagon vector extensions |
+| `I2C` | Inter-Integrated Circuit, a two-wire bus |
+| `ID` | identifier |
+| `LF` | line feed, the Unix line ending; CRLF is carriage return then line feed |
+| `LLVM` | the compiler infrastructure project; the name is no longer an abbreviation |
+| `MCU` | microcontroller unit; here, the STM32 on each board |
+| `MISO` | master in, slave out: the SPI line carrying data to the master |
+| `MIT` | the MIT License, named after the Massachusetts Institute of Technology |
+| `MOSI` | master out, slave in: the SPI line carrying data from the master |
+| `NPU` | neural processing unit |
+| `ONNX` | Open Neural Network Exchange, a model format |
+| `PC` | personal computer |
+| `PDF` | Portable Document Format |
+| `PHY` | physical layer transceiver |
+| `QAIRT` | Qualcomm AI Runtime, the software development kit that ships QNN |
+| `QEMU` | the Quick Emulator, a machine emulator |
+| `QNN` | Qualcomm AI Engine Direct, Qualcomm's neural network runtime |
+| `RDY` | ready, as a signal name |
+| `RPC` | remote procedure call |
+| `RTOS` | real-time operating system |
+| `RX` | receive |
+| `SCL` | serial clock, the I2C clock line |
+| `SDA` | serial data, the I2C data line |
+| `SDK` | software development kit |
+| `CTS` | clear to send, a UART flow-control line |
+| `RTS` | request to send, a UART flow-control line |
+| `SPDX` | Software Package Data Exchange: the standard license identifiers, such as `MIT` |
+| `SPI` | Serial Peripheral Interface |
+| `ST` | STMicroelectronics, the maker of the STM32 |
+| `SWD` | Serial Wire Debug, the two-wire Arm debug port |
+| `TCM` | tightly-coupled memory |
+| `TX` | transmit |
+| `UART` | universal asynchronous receiver-transmitter |
+| `UNO` | the Arduino UNO board family name; not an abbreviation |
+| `USB` | Universal Serial Bus |
+| `USB-C` | the USB Type-C connector |
+
+## Not abbreviations
+
+Capitalized words the checker sees as candidates. Listed here because the
+checker is kept identical across repositories, and this glossary is where a
+repository adds its own exceptions.
+
+| Term | Why it is capitalized |
+|---|---|
+| `TOP` | the name of sheet 1 of the Ventuno Q schematic |
+| `ACTION` | from the MIT License text in `vendor/whoami-spec/LICENSE.md`, which is written in capitals and is quoted unmodified |
+| `AN` | MIT License text, as above |
+| `ARISING` | MIT License text, as above |
+| `AUTHORS` | MIT License text, as above |
+| `CLAIM` | MIT License text, as above |
+| `DAMAGES` | MIT License text, as above |
+| `EVENT` | MIT License text, as above |
+| `EXPRESS` | MIT License text, as above |
+| `FITNESS` | MIT License text, as above |
+| `HOLDERS` | MIT License text, as above |
+| `IMPLIED` | MIT License text, as above |
+| `KIND` | MIT License text, as above |
+| `LIABLE` | MIT License text, as above |
+| `LIMITED` | MIT License text, as above |
+| `OUT` | MIT License text, as above; also part of `bulk IN and OUT` |
+| `PURPOSE` | MIT License text, as above |
+| `SHALL` | MIT License text, as above |
+| `TORT` | MIT License text, as above |
+| `USE` | MIT License text, as above |
+| `WHETHER` | MIT License text, as above |

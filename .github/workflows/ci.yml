@@ -1,0 +1,77 @@
+# Continuous integration: the host selftests, the version pins and the
+# openness ledger. No firmware exists yet; the west build job arrives with
+# Phase 3, against the versions QUICKSTART.md names.
+#
+# SPDX-License-Identifier: MIT
+#
+# Actions are pinned to a commit, with the tag beside it, so a moved tag
+# cannot change what runs here.
+
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  selftests:
+    name: host selftests, Python ${{ matrix.python }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest QUICKSTART.md supports, and the newest tested.
+        python: ["3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: the compiler the shared-library selftests use
+        run: gcc --version | head -1
+
+      - name: every selftest in tools/
+        run: python tools/selftests.py
+
+      - name: QUICKSTART.md pins agree with west.yml and this workflow
+        run: python tools/buildpins.py
+
+      - name: every LEDGER.md row has a license, a tier and a date
+        run: python tools/ledgercheck.py
+
+  # No firmware is built yet. This job sets up the Zephyr workspace and the
+  # software development kit (SDK) so the pins are checked against what west
+  # actually fetched, from the first commit. Phase 3 adds the build steps.
+  firmware:
+    name: Zephyr workspace resolves to the pinned revisions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: cloudless-open-ventuno
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - uses: zephyrproject-rtos/action-zephyr-setup@cc223fe61661d8573c1cd3f95f72f90cce729ae9 # v1.0.16
+        with:
+          app-path: cloudless-open-ventuno
+          toolchains: arm-zephyr-eabi
+          sdk-version: 1.0.1
+
+      - name: west resolved the revisions QUICKSTART.md names
+        run: python cloudless-open-ventuno/tools/buildpins.py --west

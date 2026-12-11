@@ -1,0 +1,13 @@
+# The vendored whoami conformance corpus is bytes, not text. One case,
+# crlf.report, carries CRLF on purpose: a reader that accepts only LF fails
+# on a real serial console. A normalizer that rewrote it to LF would leave the
+# case running and passing while it tested nothing, and the vendored hashes in
+# vendor/whoami-spec/VENDORED would stop matching.
+#
+# `-text` stops git converting it. `eol=crlf` beside it changes nothing for
+# git while `-text` is set, and is what the bench's line-ending normalizer
+# looks for before leaving a file alone.
+#
+# Check it by counting bytes, not with grep. Eight carriage returns is right:
+#   python -c "print(open('vendor/whoami-spec/tests/corpus/crlf.report','rb').read().count(b'\r'))"
+vendor/whoami-spec/tests/corpus/** -text eol=crlf

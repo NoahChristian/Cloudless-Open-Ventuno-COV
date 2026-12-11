@@ -1,0 +1,27 @@
+# The Zephyr workspace this tree will build against.
+#
+# SPDX-License-Identifier: MIT
+#
+# The Zephyr revision is the one QUICKSTART.md names, and the modules take the
+# revisions Zephyr's own manifest pins at that commit. tools/buildpins.py
+# fails continuous integration when either disagrees with QUICKSTART.md.
+#
+# Only the modules an STM32 build uses are fetched.
+
+manifest:
+  remotes:
+    - name: zephyrproject-rtos
+      url-base: https://github.com/zephyrproject-rtos
+
+  projects:
+    - name: zephyr
+      remote: zephyrproject-rtos
+      revision: 41d10b59730406bbab4ca9f1fbbe9e96aafb4966   # v4.5.0
+      import:
+        name-allowlist:
+          - cmsis
+          - cmsis_6
+          - hal_stm32
+
+  self:
+    path: cloudless-open-ventuno

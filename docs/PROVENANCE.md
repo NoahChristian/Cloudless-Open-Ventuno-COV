@@ -1,0 +1,183 @@
+# Provenance
+
+Where every piece of this repository, and every fact it relies on, came
+from, with the license it came under. A fact used anywhere in this tree and
+missing from here is a defect.
+
+## Code copied in
+
+### From `NoahChristian/portenta-x8-m7`, MIT, commit `6028a42`
+
+Copied 2026-12-10, MIT header kept, then adapted. Adaptations are listed so
+a reader can diff against the source and see nothing else changed.
+
+| Here | Source path | Adaptation |
+|---|---|---|
+| `shared/linkframe.{c,h}`, `shared/linkframe_selftest.c` | same | The Zephyr tightly-coupled memory section tags moved out of `linkframe.c` into the new `shared/linkframe_port.h`, empty by default, because neither microcontroller (MCU) here has that memory |
+| `shared/linkverb.{c,h}`, `shared/linkverb_selftest.c` | same | none |
+| `shared/linkstatus.{c,h}`, `shared/linkstatus_selftest.c` | same | none |
+| `shared/acq.{c,h}`, `shared/acq_synth.c`, `shared/acq_selftest.c` | same | none |
+| `shared/whoami_app.{c,h}`, `shared/whoami_app_selftest.c` | same | Per-chip appid tokens removed until registered; default project name; the `link` field defaults to `unreported`; selftest identity strings |
+| `docs/notes/shared/*.md` | same | A notice that dated measurements in them belong to the source board; board-specific passages rewritten |
+| `tools/selftests.py` | same | The extra-command list; the gaps printed at the end of every run |
+| `tools/buildpins.py`, `tools/acrocheck.py`, `tools/aphorismcheck.py`, `tools/commentcheck.py` | same | `commentcheck.py`: the directories it checks |
+| `tools/linkframe.py`, `tools/test_linkframe.py`, `tools/acq.py`, `tools/test_acq.py` | same | none |
+| `tools/linkgaps.py` | same | The mechanism kept; the list of gaps written for this project; a board field |
+
+Not copied, by design: the source's SPI exchange layer and its kernel
+driver, which are specific to that board's link. They are reference only.
+
+### From `NoahChristian/whoami-spec`, MIT, commit `240a6d6`, schema revision 1.0005
+
+Vendored unmodified under `vendor/whoami-spec/`, with the upstream layout
+kept so the specification's own test runners work unchanged:
+
+- `ref/c/whoami_core.{c,h}`, `ref/c/whoami_parse.{c,h}`
+- `ref/python/whoami.py`
+- `tests/run_c.c`, `tests/run_c_emit.c`, `tests/run_python.py`,
+  `tests/corpus/`
+- `LICENSE.md`
+
+`vendor/whoami-spec/VENDORED` records the full commit and the SHA-256 of
+every file, and `tools/whoami_vendor_check.py` fails continuous integration
+(CI) when any of them drifts, goes missing, or a file appears that it does
+not list. On 2026-12-10 it was also run with `--upstream` against a checkout
+at that commit, and all 46 files matched.
+
+### Written fresh for this repository
+
+`shared/linkframe_port.h`, `tests/host/main.c`, `tools/test_shared_c.py`,
+`tools/ledgercheck.py`, `tools/whoami_vendor_check.py` (replacing the
+source's version, which compared against a neighboring checkout), and every
+document at the top level and in `docs/` except `docs/notes/shared/`.
+
+## Facts read from published sources
+
+Each row is one fact, where it was read, under what license, and when.
+Arduino's schematics are published documents; the facts taken from them
+are net names and connections, not reproduced drawings.
+
+### Ventuno Q (ABX00181), schematic V1.0 dated 07/09/2026
+
+Published at
+<https://docs.arduino.cc/resources/schematics/ABX00181-schematics.pdf>.
+Sheet 1 (TOP) and sheet 11 (MICROCONTROLLER).
+
+Read from the PDF on 2026-12-10, net by net; page numbers are the PDF's.
+
+| Link | QCS8275 net | STM32H5F5 pin | Path |
+|---|---|---|---|
+| Universal Serial Bus (USB) 2.0 high speed | `USB1_HS_DP/DM` (`MD_USB1_2.0`) | `USB_HS` (`USB1_HS_D_P/N`) to `OTG_HS_DP` / `OTG_HS_DM` | direct, through 0 ohm R383 / R382 |
+| Serial Wire Debug (SWD) data | `MD_GPIO_70` | `PA13` | 1.8 V to 3.3 V translator (TXS0104E) |
+| SWD clock | `MD_GPIO_71` | `PA14` | same translator |
+| Reset | `MD_GPIO_78` | `NRST` | same translator |
+| Boot select | `MD_GPIO_47` | `BOOT0` | same translator |
+| General-purpose input/output (GPIO), six lines | `MD_GPIO_69, 92, 42, 63, 95, 96` | `PG9, PG10, PG11, PG12, PG13, PG14`, in that order | direct, 0 ohm, 1.8 V bank (`VDDIO2`) |
+| Inter-Integrated Circuit (I2C) | `MD_CCI_I2C3` | `I2C1_1V8`: SDA `PB9`, SCL `PB8` | camera-control bus |
+
+The `NRST` and `BOOT0` nets are also tied to the 3.3 V header nets
+`NRST_3V3` and `BOOT_3V3`.
+
+No universal asynchronous receiver-transmitter (UART) and no dedicated
+Serial Peripheral Interface (SPI) between the two chips: the MCU's UARTs,
+`SPI2` and `SPI3` go only to the headers. Three MCU control lines do reach
+the SoC side:
+
+| MCU pin | Net | Goes to |
+|---|---|---|
+| `PK10` | `uC_PK10_3V3` to `FORCE_BOOT_3V3` | through Q4 to the SoC's `MD_FORCE_USB_BOOT_1V8` and `RTSS_FORCE_USB_BOOT_1V8` |
+| `PK11` | `uC_PK11_3V3` | the Q7A gate that pulls `POWER_DISABLE_7-24V`, the board's cold-reboot line |
+| `PK13` | `uC_PK13_3V3` | the vertical pushbutton; the resistor to `MD_GPIO_103` is not populated | The MCU has a
+`VDD11USB` supply pin, consistent with an embedded high-speed physical layer
+(PHY); whether the link enumerates at high speed is a gap
+(`tools/linkgaps.py`, `vq-usb-high-speed`).
+
+### UNO Q (ABX00162), schematic dated 30/09/2025
+
+Published at
+<https://docs.arduino.cc/resources/schematics/ABX00162-schematics.pdf>.
+Read from the PDF on 2026-12-10. **The PDF holds two schematic sets:** pages
+1 to 24 dated 30/09/2025, and pages 25 to 48 dated 01/10/2025. They agree on
+every row below except the forced USB boot line. The QRB2210 GPIO sheet is
+PDF page 9 (33 in the second set), the MCU sheet page 19 (43). MCU port G
+runs at 1.8 V on `VDDIO2`.
+
+| Link | QRB2210 | STM32U585 | Path |
+|---|---|---|---|
+| SPI3 clock | `GPIO_16` | `PG9` | direct, 0 ohm |
+| SPI3 MISO | `GPIO_14` | `PG10` | direct |
+| SPI3 MOSI | `GPIO_15` | `PB5` (3.3 V) | TXS0101 level shifter |
+| SPI3 chip select | `GPIO_17` | `PG12` | direct |
+| SPI3 ready | `GPIO_70` | `PG13` | direct |
+| Low-power UART 1 (LPUART1), SoC TX to MCU RX | `GPIO_71` | `PG8` | direct |
+| LPUART1, MCU TX to SoC RX | `GPIO_80` | `PG7` | direct |
+| LPUART1, SoC RTS to MCU CTS | `GPIO_7` | `PG5` | direct |
+| LPUART1, SoC CTS from MCU RTS | `GPIO_6` | `PG6` | direct |
+| SWD data / clock | `GPIO_25` / `GPIO_26` | `PA13` / `PA14` | TXS0104E level shifter |
+| Boot select / reset | `GPIO_37` / `GPIO_38` | `BOOT0` / `NRST` | same TXS0104E |
+| Forced USB boot (`FORCED_USB_BOOT_N`) | `GPIO_95` | `PG15` in the 30/09/2025 set; `PG15` not connected in the 01/10/2025 set | direct |
+
+RTS and CTS are request-to-send and clear-to-send. Each line pair crosses,
+as a UART should. The plan this repository started from listed TX/RX as
+`PG7` / `PG8`, reversed; the table above is the schematic's. Which of the
+two sets matches a given board, and so whether `PG15` is wired, is settled
+on the board in Phase 1.
+
+MISO and MOSI are master-in slave-out and master-out slave-in. No USB
+between the chips on the UNO Q: the SoC's USB goes to the USB-C connector,
+and the MCU's `PA11` / `PA12` go to the headers.
+
+Cross-check: upstream Zephyr's `arduino_uno_q-common.dtsi` (below) assigns
+the MCU's LPUART1 TX to `PG7`, RX to `PG8`, request-to-send to `PG6` and
+clear-to-send to `PG5`, which agrees with the schematic on all four.
+
+### Upstream Zephyr v4.5.0 (`41d10b5`), Apache-2.0, read 2026-12-10
+
+| Fact | File |
+|---|---|
+| The STM32H5F5 is supported: `stm32h5f5.dtsi` includes `stm32h5e5.dtsi` | `dts/arm/st/h5/` |
+| `stm32h5e5.dtsi` gives the H5E5/H5F5 an OTG_HS controller (`st,stm32-otghs`) with an embedded high-speed PHY (`st,stm32-usbphyc`), clocked from HSE | `dts/arm/st/h5/stm32h5e5.dtsi` |
+| An `arduino_uno_q` board exists upstream | `boards/arduino/uno_q/` |
+| It assigns LPUART1 to `PG7`/`PG8` with flow control on `PG6`/`PG5`, and SPI3 to `PG9`, `PG10`, `PB5`, `PG12` | `boards/arduino/uno_q/arduino_uno_q-common.dtsi` |
+| The STM32 SPI driver supports slave mode (`LL_SPI_MODE_SLAVE`) | `drivers/spi/spi_stm32.c` |
+| No Ventuno Q board exists upstream | `boards/arduino/` |
+
+### `arduino/ArduinoCore-zephyr`, Apache-2.0, commit `a4381d2` (2026-12-09), read 2026-12-10
+
+From `variants/arduino_ventuno_q_stm32h5f5xx/`. Read for facts only; nothing
+copied.
+
+| Fact | File |
+|---|---|
+| Bridge runs over USB CDC-ACM: `arduino,router-serial = <&board_cdc_acm_uart>` | `.overlay` |
+| The USB stack is Zephyr's `device_next`, vendor ID `0x1209`, product ID `0xca01` | `.conf` |
+| A `gs_usb` Controller Area Network (CAN) interface, up to 3 channels, with CAN FD, shares the device | `.overlay`, `.conf` |
+| `PG13` is labeled "Internal SPI RDY, connected to GPIO_MD_95", as one of the board's control lines | `.overlay` |
+| `PG9` is listed among the power-button lines, commented "Should follow vertical button" | `.overlay` |
+| `spi3` is enabled with deferred init and GPIO-controlled chip select; the overlay assigns it no pins | `.overlay` |
+| `PK10` reads 0 in USB flashing mode | `.overlay` |
+| The MCU is flashed with OpenOCD, `connect_assert_srst`, writing two images (the second at `0x8100000`) | `flash_sketch.cfg` |
+
+The `PG9` power-button entry bears on Phase 7, where `PG9` to `PG14` would
+form an SPI: it is recorded here, and settled in that phase.
+
+### Licenses read 2026-12-10
+
+From each repository's own license file, or as GitHub reports it where
+marked. These feed [`LEDGER.md`](../LEDGER.md).
+
+| Repository | License |
+|---|---|
+| `arduino/ArduinoCore-zephyr` | Apache-2.0 |
+| `arduino-libraries/Arduino_RouterBridge` | MPL-2.0 |
+| `arduino/arduino-router` | GPL-3.0 |
+| `arduino/arduino-app-cli` | GPL-3.0 |
+| `arduino/app-bricks-py` | MPL-2.0 |
+| `quic/fastrpc` | BSD-3-Clause (`LICENSE.txt`; GitHub reports no identifier) |
+| `qualcomm/toolchain_for_hexagon` | BSD-3-Clause (as GitHub reports it) |
+| `ggml-org/llama.cpp` | MIT |
+| `google-ai-edge/LiteRT` | Apache-2.0 |
+| `microsoft/onnxruntime` | MIT |
+| `zephyrproject-rtos/zephyr` | Apache-2.0 |
+| `zephyrproject-rtos/hal_stm32` | BSD-3-Clause, Apache-2.0, MIT and ST SLA0044, per file (`LICENSE`) |
+| `openocd-org/openocd` | GPL-2.0-or-later (`COPYING`) |
