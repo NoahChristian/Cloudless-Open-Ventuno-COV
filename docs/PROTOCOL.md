@@ -116,3 +116,17 @@ the bytes as well as the count. `stream` flag bit 0 waits for room to send
 each chunk and ends the stream at the first wait that times out; without
 it a chunk with no room is dropped and its number skipped. How the counts
 add up is in [`notes/shared/linkstream.md`](notes/shared/linkstream.md).
+
+## Handshake verbs: `mcu/src/handshake.h`
+
+Blocks behind the attention line, on stream 2, answered on the bulk link
+only. All integers little-endian.
+
+| Verb | Request after verb and sequence | Reply, status 0 |
+|---|---|---|
+| 0x06 `pend` | count(4) interval_ms(2) size(2) | nothing; empties the queue, restarts the numbering, then makes `count` blocks, one every `interval_ms`, all at once for 0 |
+| 0x07 `take` | max(1), 0 for no limit | taken(2) remaining(2), after the blocks as type 0x05 chunks; status 5 if asked on the serial port |
+| 0x08 `hsstat` | flags(1); bit 0 resets after reading | levels(1: bit 0 ready, 1 wake, 2 attention) then eleven u32: attention raises, wake rises, wake falls, made, dropped, taken, takes, send failures, ready changes, main-loop wakes, queued |
+
+`take` lowers the attention line before its reply leaves when nothing
+remains. The lines and why: [`notes/mcu/handshake.md`](notes/mcu/handshake.md).

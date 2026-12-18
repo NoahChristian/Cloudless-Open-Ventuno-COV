@@ -28,6 +28,7 @@ target_sources(app PRIVATE
   ${REPO}/shared/linkpage.c
   ${REPO}/shared/linkstream.c
   src/usb_link.c
+  src/handshake.c
   ${REPO}/shared/whoami_app.c
   ${REPO}/vendor/whoami-spec/ref/c/whoami_core.c)
 

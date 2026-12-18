@@ -44,9 +44,11 @@ GAPS = [
                  "link",
         "why": "inferred from the variant's label `PG13 = Internal SPI RDY` "
                "and from the UNO Q, a board outside this project where the "
-               "same pins carry SPI3. Neither "
-               "the QCS8275 pin multiplexing nor the H5F5 alternate "
-               "functions have been checked",
+               "same pins carry SPI3. Which pin reaches which GPIO was "
+               "measured in Phase 5 (PG9 69, PG10 92, PG11 42, PG12 63, "
+               "PG13 95, PG14 96), as levels only. Neither the QCS8275 pin "
+               "multiplexing nor the H5F5 alternate functions have been "
+               "checked",
         "exercise": "Phase 7: the H5F5 alternate-function table for PG9 to "
                     "PG14 and the QCS8275 pin multiplexing for GPIO 69, 92, "
                     "42, 63, 95 and 96, both cited",

@@ -51,6 +51,7 @@ at that commit, and all 46 files matched.
 `tools/pageproxy.py`,
 `mcu/src/usb_link.*` (the bulk link class), `shared/linkstream.*`,
 `tools/usblink.py`, `tools/canloop.py`, `board/udev/60-cov-mcu.rules`,
+`mcu/src/handshake.*`, `tools/handshake.py`,
 `bench/bridge_echo/` (the sketch and `sketchflash.cfg`),
 `tools/mcuimg.py`, `tools/mcuflash.py`, `keys/mcu-sketch-p256.pub.pem`
 (this project's own key, made with `mcuimg.py keygen`),
@@ -238,6 +239,37 @@ source as a west module, not copied.
 The interface-0 behavior of Linux 6.8's `gs_usb` driver was found by
 experiment on the board ([`MEASURED.md`](MEASURED.md)); the driver's
 source is GPL and was not read.
+
+### Linux user-space interfaces, read 2026-12-18
+
+`tools/handshake.py` and `tools/usblink.py` call two kernel interfaces with
+`ioctl`. The kernel's own headers are GPL and were not read; the numbers and
+layouts come from these, and each tool's selftest checks the numbers.
+
+| Fact | Source |
+|---|---|
+| `GPIO_V2_GET_LINE_IOCTL` 3260068871, `GPIO_V2_LINE_GET_VALUES_IOCTL` 3222320142, `GPIO_V2_LINE_SET_VALUES_IOCTL` 3222320143, `USBDEVFS_BULK` 3222820098, `USBDEVFS_CLAIMINTERFACE` 2147767567, `USBDEVFS_RELEASEINTERFACE` 2147767568, all for aarch64 | `sunfishcode/linux-raw-sys` 0.12.1, commit `3b15c17`, Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT, `src/aarch64/ioctl.rs` |
+| The line request: 64 offsets (u32), a 32-byte consumer name, the line configuration (flags u64, attribute count u32, 5 u32 of padding, 10 attributes of 24 bytes: id u32, padding u32, value u64, mask u64), line count u32, event buffer size u32, 5 u32 of padding, then the returned descriptor; flag bits in the order used, active low, input, output, rising edge, falling edge, open drain, open source, pull-up, pull-down, bias disabled, realtime clock; attribute id 2 is output values; an edge event is timestamp u64, id u32 (1 rising, 2 falling), offset u32, sequence u32, line sequence u32, 6 u32 of padding; the get and set values argument is bits u64 then mask u64 | `warthog618/go-gpiocdev`, commit `97ceabb`, MIT, `uapi/uapi.go` and `uapi/ioctl.go` |
+
+**Open:** the field order of the usbfs bulk-transfer argument in
+`tools/usblink.py` (endpoint, length, timeout as u32, then the data
+pointer) has no permissive source recorded. Its size, 24 bytes, is the size
+field of the `USBDEVFS_BULK` number above, and the tool works on the board;
+the order itself was written in Phase 4 and its source was not logged.
+`linux-raw-sys` gives numbers only, and `kevinmehall/nusb` (MIT or
+Apache-2.0), read for this, submits transfers through a different call.
+
+### Handshake line facts, read 2026-12-18
+
+| Fact | Source |
+|---|---|
+| `PG9_1V8` to `PG14_1V8` each pass through a 0 ohm resistor, R365, R366, R408, R409, R410 and R411 | schematic V1.0, PDF page 11 |
+| `PG13` is "Internal SPI RDY, connected to GPIO_MD_95"; `PG9` "Should follow vertical button" | the board's own Arduino core, the variant overlay for `arduino_ventuno_q_stm32h5f5xx`, `control-gpios` and `power-button-gpios` |
+| Zephyr turns on the H5's separate supply for port G when `gpiog` is enabled | Zephyr v4.5.0, `soc/st/stm32/common/gpioport_mgr.c`, `stm32_gpioport_init` |
+| Port G, `GPIOG`, is at 0x42021800, clocked by bit 6 of the reset and clock control (RCC) register at offset 0x08C from 0x44020C00 | Zephyr v4.5.0, `dts/arm/st/h5/stm32h562.dtsi`, `include/zephyr/dt-bindings/clock/stm32h5_clock.h` |
+
+Which pin reaches which GPIO, and which GPIOs interrupt Linux, were
+measured ([`MEASURED.md`](MEASURED.md), Phase 5).
 
 ### Server-side include syntax, read 2026-12-18
 

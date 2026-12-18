@@ -43,6 +43,9 @@ extern "C" {
 #define LINKV_V_ECHO     0x03u  /* the arguments back: transfer lengths, latency */
 #define LINKV_V_STREAM   0x04u  /* numbered chunks to the host: shared/linkstream.h */
 #define LINKV_V_SINKSTAT 0x05u  /* counts of chunks from the host */
+#define LINKV_V_PEND     0x06u  /* queue test blocks behind the attention line */
+#define LINKV_V_TAKE     0x07u  /* send queued blocks, say how many remain */
+#define LINKV_V_HSSTAT   0x08u  /* the handshake lines' levels and counters */
 
 /* Status byte in a reply. */
 #define LINKV_S_OK          0x00u

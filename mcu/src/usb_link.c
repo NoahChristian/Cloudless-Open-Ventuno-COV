@@ -200,16 +200,24 @@ static const void *get_desc(struct usbd_class_data *const c, const enum usbd_spe
 	return speed == USBD_SPEED_HS ? (const void *)hs_desc : (const void *)fs_desc;
 }
 
+/* Both wake the main thread, which drives the ready line from
+ * usb_link_enabled(). */
 static void on_enable(struct usbd_class_data *const c)
 {
 	atomic_set(&enabled, 1);
 	top_up_out(c);
+	if (wake != NULL) {
+		k_sem_give(wake);
+	}
 }
 
 static void on_disable(struct usbd_class_data *const c)
 {
 	ARG_UNUSED(c);
 	atomic_set(&enabled, 0);
+	if (wake != NULL) {
+		k_sem_give(wake);
+	}
 }
 
 static int on_init(struct usbd_class_data *c)
@@ -231,6 +239,11 @@ USBD_DEFINE_CLASS(cov_link, &link_api, NULL, NULL);
 void usb_link_set_wake(struct k_sem *sem)
 {
 	wake = sem;
+}
+
+bool usb_link_enabled(void)
+{
+	return atomic_get(&enabled) != 0;
 }
 
 size_t usb_link_poll(void (*feed)(const uint8_t *data, size_t n))

@@ -40,7 +40,8 @@ S_OK, S_TOO_BIG = 0x00, 0x04
 HDR = 5                                # stream(1) seq(4)
 MAX_PAYLOAD = 1016                     # shared/linkframe.h
 
-# usbfs, from linux/usbdevice_fs.h. _IOC(dir, 'U', nr, size).
+# usbfs. _IOC(dir, 'U', nr, size); the numbers as linux-raw-sys lists them
+# for aarch64 (docs/PROVENANCE.md, "Linux user-space interfaces").
 def _ioc(d, nr, size):
     return (d << 30) | (size << 16) | (ord("U") << 8) | nr
 
@@ -299,9 +300,9 @@ def selftest():
         if not cond:
             fails.append(name)
 
-    check(USBDEVFS_CLAIMINTERFACE == 0x8004550F, "claim ioctl number matches usbdevice_fs.h")
+    check(USBDEVFS_CLAIMINTERFACE == 0x8004550F, "claim ioctl number matches linux-raw-sys")
     want_bulk = 0xC0185502 if ctypes.sizeof(ctypes.c_void_p) == 8 else 0xC0105502
-    check(USBDEVFS_BULK == want_bulk, "bulk ioctl number matches usbdevice_fs.h")
+    check(USBDEVFS_BULK == want_bulk, "bulk ioctl number matches linux-raw-sys")
     check(pattern(255, 3) == b"\xff\x00\x01", "the data pattern wraps at a byte")
     check(pct([1, 2, 3, 4], 50) == 3 and pct([5], 99) == 5, "percentile picks from the sorted list")
 

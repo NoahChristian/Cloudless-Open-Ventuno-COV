@@ -95,4 +95,19 @@ zero check errors, and latency and throughput measured against Phase 1 by
 the same method. Not yet shown: a frame on a real CAN bus
 (`vq-can-transceiver` in `tools/linkgaps.py`).
 
+## Phase 5: handshake lines
+
+| Claim | Board | Evidence |
+|---|---|---|
+| `PG9` to `PG14` reach the Linux processor's GPIO 69, 92, 42, 63, 95 and 96, one to one, and each carries a level both ways | Ventuno Q | [2026-12-18, Phase 5](docs/MEASURED.md#2026-12-18-phase-5-the-handshake-lines) |
+| Of the five lines tried as Linux inputs, only 69 and 92 raise an interrupt on Linux | Ventuno Q | [2026-12-18, Phase 5](docs/MEASURED.md#2026-12-18-phase-5-the-handshake-lines) |
+| Listening for 60 s with nothing pending costs no interrupt, no link transfer and no MCU main-loop run | Ventuno Q | [2026-12-18, Phase 5](docs/MEASURED.md#2026-12-18-phase-5-the-handshake-lines) |
+| Each of 1000 spaced blocks raised exactly one interrupt on Linux and arrived intact | Ventuno Q | [2026-12-18, Phase 5](docs/MEASURED.md#2026-12-18-phase-5-the-handshake-lines) |
+| Blocks made while no reader listens raise nothing until wake rises, then one edge | Ventuno Q | [2026-12-18, Phase 5](docs/MEASURED.md#2026-12-18-phase-5-the-handshake-lines) |
+| The ready line falls on an MCU reset and rises once when the link is back | Ventuno Q | [2026-12-18, Phase 5](docs/MEASURED.md#2026-12-18-phase-5-the-handshake-lines) |
+
+**Phase 5 gate: passed 2026-12-18.** Idle adds no traffic; one pending
+block raises exactly one interrupt. Not yet shown: why GPIO 42, 63 and 96
+raise no interrupt.
+
 See [`docs/PLAN.md`](docs/PLAN.md) for the order and the gates.

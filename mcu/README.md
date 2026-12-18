@@ -10,12 +10,15 @@ through CANnectivity, a serial port, and this project's bulk link
 verbs: `whoami`, whose report carries the registered appid token
 `ventunoq-mcu-whoami`; `page`, which renders a template in `pages/` with
 the image's own values for `tools/pageproxy.py` to serve over HTTP; and
-the test verbs `echo`, `stream` and `sinkstat`.
+the test verbs `echo`, `stream` and `sinkstat`. On the bulk link it also
+answers `pend`, `take` and `hsstat`, behind three handshake lines
+(`src/handshake.c`).
 
 - How it is built, signed and flashed: `QUICKSTART.md`, "The
   microcontroller's own image".
 - How the image works: `docs/notes/mcu/whoami.md`; its pages,
   `docs/notes/mcu/page.md`; its USB interfaces,
-  `docs/notes/mcu/usb_link.md`.
+  `docs/notes/mcu/usb_link.md`; its handshake lines,
+  `docs/notes/mcu/handshake.md`.
 - The board definition and where each value came from:
   `docs/notes/mcu/board.md`.

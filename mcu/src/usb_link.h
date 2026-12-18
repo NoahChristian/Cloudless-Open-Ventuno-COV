@@ -7,6 +7,7 @@
 #ifndef USB_LINK_H
 #define USB_LINK_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -40,5 +41,8 @@ size_t usb_link_poll(void (*feed)(const uint8_t *data, size_t n));
 int usb_link_send(const uint8_t *data, size_t n, k_timeout_t wait);
 
 const struct usb_link_counters *usb_link_counters(void);
+
+/* Whether the host has configured the device and this interface is up. */
+bool usb_link_enabled(void);
 
 #endif /* USB_LINK_H */

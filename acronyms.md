@@ -85,6 +85,7 @@ python tools/acrocheck.py --staged || exit 1
 | `QAIRT` | Qualcomm AI Runtime, the software development kit that ships QNN |
 | `QEMU` | the Quick Emulator, a machine emulator |
 | `QNN` | Qualcomm AI Engine Direct, Qualcomm's neural network runtime |
+| `RCC` | reset and clock control, the STM32's clock-enable registers |
 | `RDY` | ready, as a signal name |
 | `RPC` | remote procedure call |
 | `RTOS` | real-time operating system |

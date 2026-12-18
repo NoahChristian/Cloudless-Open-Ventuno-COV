@@ -16,6 +16,87 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-18, Phase 5: the handshake lines
+
+**Board:** Ventuno Q, the same session as the entries below (`boot_id`
+`5e92d936…`; no Linux restart). **Tools:** `mcu/` at 0.4.0 and 0.4.1;
+`tools/handshake.py` on the board as `arduino` through groups `gpiod` and
+`plugdev`; the board's OpenOCD over SWD for the wiring tests, as root, with
+the MCU running and never halted. How it works:
+[`docs/notes/mcu/handshake.md`](notes/mcu/handshake.md).
+
+**Which MCU pin reaches which Linux GPIO.** Every Linux line made an input
+first: line 95 had been left an output by the stock router unit. Then over
+SWD each of `PG9` to `PG14` was driven high and low while Linux read all six
+lines, and Linux drove each line while SWD read the port's input register.
+Both directions, the same pairing, and every other line stayed low:
+
+| MCU drives high | Linux reads 42 63 69 92 95 96 | Linux drives high | MCU reads PG9..PG14 |
+|---|---|---|---|
+| `PG9` | 0 0 1 0 0 0 | 69 | 1 0 0 0 0 0 |
+| `PG10` | 0 0 0 1 0 0 | 92 | 0 1 0 0 0 0 |
+| `PG11` | 1 0 0 0 0 0 | 42 | 0 0 1 0 0 0 |
+| `PG12` | 0 1 0 0 0 0 | 63 | 0 0 0 1 0 0 |
+| `PG13` | 0 0 0 0 1 0 | 95 | 0 0 0 0 1 0 |
+| `PG14` | 0 0 0 0 0 1 | 96 | 0 0 0 0 0 1 |
+
+With the MCU's own pull-up, `PG9` to `PG11` still read low on both sides and
+`PG12` to `PG14` read high; driven, all six followed. The port was put back
+to its reset state afterward and read back as `0xffffffff`. The first run's
+MCU-side readings were wrong, through the test script's own fault: it read
+OpenOCD's register words, printed without `0x`, as octal. The second run
+fixed that; the table is from it, and from the first run's Linux side.
+
+**Only 69 and 92 interrupt Linux.** Image 0.4.0 put ready on `PG12` (63) and
+attention on `PG14` (96). Linux read both lines' levels change, but blocks
+were never taken: line 96's row in `/proc/interrupts`,
+`msmgpio 96 Edge cov-handshake`, stayed at 0 while the MCU counted one
+attention raise, and line 63 showed no edge across an MCU reset. Toggling
+`PG14` over SWD three times gave Linux level changes and 0 interrupts. Then
+edge requests on 42, 63, 69, 92 and 96, and each `PG` pin pulsed over SWD:
+
+| Line | Interrupts for one pulse |
+|---|---|
+| 42 | 0 |
+| 63 | 0 |
+| 69 | 2 |
+| 92 | 2 |
+| 96 | 0 |
+
+Interrupts on this pin controller do work: other `msmgpio` rows had counted
+(lines 3 and 16). Why three lines do not was not found. Image 0.4.1 moved
+ready to `PG9` (69) and attention to `PG10` (92); wake stays on 95 to `PG13`,
+an MCU input, which counted its edges on both images.
+
+**Flashes:** 0.4.0 (75716 bytes, SHA-256 `0ad108f8…3ca3`) and 0.4.1 (75716
+bytes, `497d02ec…88de`), each through the signed path, read back matching,
+health-checked and kept, the Linux session unbroken. 0.4.1 is on the board.
+
+**The gate on 0.4.1, `handshake.py`:**
+
+| Run | Result |
+|---|---|
+| `idle --sec 60`, listening, nothing pending | 0 attention events, 0 interrupts on line 92, MCU main loop woke once (for the closing `hsstat` request), the tool used 0.0 ms of processor time and was switched in once |
+| `blocks --count 1000 --interval-ms 20 --size 64`, twice | 1000 received, 0 lost, late or damaged; **1000 rising edges, 1000 interrupts, 1000 MCU raises**, 1000 `take` calls; edge to blocks in hand 584 and 583 µs median, 2662 and 3730 µs p99 |
+| `blocks --count 200 --interval-ms 5 --size 1011` | 200 received intact; 200 edges, 200 interrupts, 200 raises; 1798 µs median |
+| `burst --count 20 --size 64`, queued at once | 1 edge, 1 raise, one `take`, all 20 received |
+| `burst --count 40 --size 64`, three times | the queue holds 32: 32 received intact, 8 dropped after them, 1 edge, 1 raise |
+| `wakegate` | 5 blocks queued with wake low: 0 edges in 1 s; wake raised: exactly 1 edge, all 5 received; MCU counted 1 wake rise and 1 fall |
+| `ready` | an MCU reset gave 1 falling edge and 1 rising edge 0.52 s later, no others |
+
+The first run of `burst --count 40` reported `FAIL`: its check wanted the gap
+count to equal the drops, and drops after the last block kept leave no gap.
+The check now asks what `usblink.py stream` asks; the same run then passed.
+
+**The gates were seen to fire:** the `blocks` check failed on 0.4.0, on the
+real fault above. An attention pulse planted over SWD 4 s into a 10 s
+`idle` run failed it with 1 event and 1 interrupt. A wrong ioctl number
+planted in `handshake.py` failed its selftest by name, and the file was
+restored byte for byte.
+
+**Not shown:** what limits 42, 63 and 96; an I2C bus between the two
+processors, whose net name appears on the schematic.
+
 ## 2026-12-18, Phase 4: the USB bulk link and CAN
 
 **Board:** Ventuno Q, the same session as the entries below (`boot_id`

@@ -47,6 +47,13 @@ and read out over USB by the Linux processor, which serves it here.</p>
 <tr><th>Buffer pool empty</th><td><!--#echo var="link_alloc_failures" --></td></tr>
 <tr><th>Receive queue full</th><td><!--#echo var="link_rx_queue_full" --></td></tr>
 </table>
+<h2>Handshake lines</h2>
+<table>
+<tr><th>Levels</th><td><!--#echo var="hs_levels" --></td></tr>
+<tr><th>Attention raised</th><td><!--#echo var="hs_attn_raises" --></td></tr>
+<tr><th>Wake edges, rising and falling</th><td><!--#echo var="hs_wake_edges" --></td></tr>
+<tr><th>Main loop wakes</th><td><!--#echo var="hs_loop_wakes" --></td></tr>
+</table>
 <h2>CAN</h2>
 <table>
 <tr><th>Interface registration</th><td><!--#echo var="can_register" --> (0 is registered)</td></tr>

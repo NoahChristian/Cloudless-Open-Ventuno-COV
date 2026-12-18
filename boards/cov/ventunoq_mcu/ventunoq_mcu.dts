@@ -4,10 +4,10 @@
  * SPDX-License-Identifier: MIT
  *
  * ONLY WHAT THE IMAGES USE: the clock tree, the USB high-speed port wired
- * to the Linux processor, and the three CAN controllers with the board's one
- * CAN transceiver. Pins arrive with the verbs that need them. Every value
- * here is recorded with its source in docs/PROVENANCE.md, "Board definition
- * facts".
+ * to the Linux processor, the three CAN controllers with the board's one
+ * CAN transceiver, and three handshake lines. Pins arrive with the verbs that
+ * need them. Every value here is recorded with its source in
+ * docs/PROVENANCE.md, "Board definition facts".
  *
  * See docs/notes/mcu/board.md.
  */
@@ -35,6 +35,20 @@
 		standby-gpios = <&gpioi 11 GPIO_ACTIVE_HIGH>;
 		max-bitrate = <5000000>;
 		#phy-cells = <0>;
+	};
+
+	/*
+	 * The handshake lines to the Linux processor, at 1.8 V through 0 ohm
+	 * links: PG9 reaches its GPIO 69, PG10 its GPIO 92 and PG13 its
+	 * GPIO 95. Of the five tried as inputs on Linux (all but 95), only 69
+	 * and 92 raised an interrupt, so the two lines Linux waits on are
+	 * those (docs/MEASURED.md, 2026-12-18, Phase 5;
+	 * docs/notes/mcu/handshake.md).
+	 */
+	zephyr,user {
+		ready-gpios = <&gpiog 9 GPIO_ACTIVE_HIGH>;
+		wake-gpios = <&gpiog 13 GPIO_ACTIVE_HIGH>;
+		attn-gpios = <&gpiog 10 GPIO_ACTIVE_HIGH>;
 	};
 };
 

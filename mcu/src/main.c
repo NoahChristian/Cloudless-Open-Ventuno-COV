@@ -33,6 +33,7 @@
 
 #include <cannectivity/usb/class/gs_usb.h>
 
+#include "handshake.h"
 #include "linkframe.h"
 #include "linkpage.h"
 #include "linkstream.h"
@@ -321,6 +322,17 @@ static uint8_t stream_verb(void *ctx, const uint8_t *args, uint16_t args_len,
 	return LINKV_S_OK;
 }
 
+/* take sends its blocks on the bulk link, so it answers only there. */
+static uint8_t take_verb(void *ctx, const uint8_t *args, uint16_t args_len,
+			 uint8_t *out, size_t out_cap, size_t *out_len)
+{
+	if (!on_link) {
+		*out_len = 0;
+		return LINKV_S_FAILED;
+	}
+	return hs_take_verb(ctx, args, args_len, out, out_cap, out_len);
+}
+
 /* Host-to-device chunks of type LINKST_T_SINK, counted and checked. */
 static struct linkst_rx sink;
 static uint32_t sink_bytes;
@@ -379,8 +391,9 @@ static uint8_t sinkstat_verb(void *ctx, const uint8_t *args, uint16_t args_len,
 
 /*
  * All verbs are open. whoami is meant to be asked by anyone; page shows
- * only what whoami and the link counters already disclose; echo, stream
- * and sinkstat move test bytes and report counts, and nothing else.
+ * only what whoami and the link counters already disclose; echo, stream,
+ * sinkstat, pend, take and hsstat move test bytes and report counts, and
+ * nothing else.
  */
 static const struct linkv_row rows[] = {
 	{ LINKV_V_WHOAMI, LINKV_OPEN, "whoami", whoami_app_verb },
@@ -388,6 +401,9 @@ static const struct linkv_row rows[] = {
 	{ LINKV_V_ECHO, LINKV_OPEN, "echo", echo_verb },
 	{ LINKV_V_STREAM, LINKV_OPEN, "stream", stream_verb },
 	{ LINKV_V_SINKSTAT, LINKV_OPEN, "sinkstat", sinkstat_verb },
+	{ LINKV_V_PEND, LINKV_OPEN, "pend", hs_pend_verb },
+	{ LINKV_V_TAKE, LINKV_OPEN, "take", take_verb },
+	{ LINKV_V_HSSTAT, LINKV_OPEN, "hsstat", hs_stat_verb },
 };
 
 /* No verb here needs authorization, so no hook: a missing hook denies. */
@@ -600,6 +616,9 @@ static int lookup(void *ctx, const char *name, char *buf, size_t cap)
 	if (strcmp(name, "restart") == 0) {
 		return put_text(buf, cap, restart_reason());
 	}
+	if (strncmp(name, "hs_", 3) == 0) {
+		return hs_lookup(name, buf, cap);
+	}
 	if (strcmp(name, "uptime") == 0) {
 		uint64_t s = uptime_ms() / 1000u;
 
@@ -707,6 +726,9 @@ int main(void)
 	uart_irq_callback_user_data_set(port, port_isr, NULL);
 	uart_irq_rx_enable(port);
 	usb_link_set_wake(&wake_sem);
+	if (hs_init(&wake_sem) != 0) {
+		return 0;
+	}
 	/* Before USB starts: the class must know its channels by enumeration. */
 	can_status = can_interface_start();
 	if (usb_start() != 0) {
@@ -717,15 +739,21 @@ int main(void)
 		uint8_t buf[256];
 		uint32_t n;
 
-		if (k_sem_take(&wake_sem, K_MSEC(IDLE_MS)) != 0) {
+		/* A timeout only matters while a parser holds part of a frame;
+		 * with none held, wait for the next event however long it is. */
+		bool held = rx.len != rx.head || link_rx.len != link_rx.head;
+
+		if (k_sem_take(&wake_sem, held ? K_MSEC(IDLE_MS) : K_FOREVER) != 0) {
 			linkf_rx_idle(&rx);
 			linkf_rx_idle(&link_rx);
 			continue;
 		}
+		hs_count_loop_wake();
 		while ((n = ring_buf_get(&rx_ring, buf, sizeof(buf))) > 0) {
 			linkf_rx_feed(&rx, buf, n);
 		}
 		(void)usb_link_poll(link_feed);
+		hs_service();
 	}
 	return 0;
 }
