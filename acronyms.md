@@ -42,8 +42,10 @@ python tools/acrocheck.py --staged || exit 1
 | `CI` | continuous integration |
 | `CPU` | central processing unit |
 | `CRC` | cyclic redundancy check |
+| `DFU` | device firmware upgrade, the USB class ST's built-in bootloader presents |
 | `DSP` | digital signal processor |
 | `ECDSA` | Elliptic Curve Digital Signature Algorithm |
+| `ELF` | executable and linkable format, the object file format the sketch is built as |
 | `FD` | flexible data rate, as in CAN FD |
 | `FFT` | fast Fourier transform |
 | `FIR` | finite impulse response, a filter type |
@@ -85,6 +87,7 @@ python tools/acrocheck.py --staged || exit 1
 | `SPDX` | Software Package Data Exchange: the standard license identifiers, such as `MIT` |
 | `SPI` | Serial Peripheral Interface |
 | `ST` | STMicroelectronics, the maker of the STM32 |
+| `STM` | STMicroelectronics, as its own USB devices name it |
 | `SWD` | Serial Wire Debug, the two-wire Arm debug port |
 | `TCM` | tightly-coupled memory |
 | `TCP` | Transmission Control Protocol |

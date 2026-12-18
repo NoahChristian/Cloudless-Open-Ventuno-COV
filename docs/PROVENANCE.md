@@ -47,6 +47,9 @@ at that commit, and all 46 files matched.
 ### Written fresh for this repository
 
 `bench/bridge_echo/` (the sketch and `sketchflash.cfg`),
+`tools/mcuimg.py`, `tools/mcuflash.py`, `keys/mcu-sketch-p256.pub.pem`
+(this project's own key, made with `mcuimg.py keygen`),
+`board/systemd/cov-mcu-resync.service`,
 `shared/linkframe_port.h`, `tests/host/main.c`, `tools/test_shared_c.py`,
 `tools/ledgercheck.py`, `tools/whoami_vendor_check.py` (replacing the
 source's version, which compared against a neighboring checkout), and every

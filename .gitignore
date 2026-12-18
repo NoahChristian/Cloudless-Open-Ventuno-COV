@@ -15,9 +15,10 @@ signed-*.bin
 *.signed.bin
 
 # Signing keys. The private half never enters the repository; the public
-# half will be committed on purpose, as a header, in Phase 2.
+# half is committed on purpose, as keys/*.pub.pem, from Phase 2.
 *_private_key.pem
 *.pem
+!keys/*.pub.pem
 
 # Secrets. The pre-commit hook refuses these by name as well.
 arduino_secrets.h

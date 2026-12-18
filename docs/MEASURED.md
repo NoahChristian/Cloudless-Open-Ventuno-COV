@@ -16,6 +16,72 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-18, signed MCU flash from Linux: keep, revert, resync, BOOT0
+
+**Board:** Ventuno Q, MCU bootloader as shipped. **Tools:**
+`tools/mcuflash.py` with `tools/mcuimg.py`, `tools/bridgebench.py` and
+`keys/mcu-sketch-p256.pub.pem`, copied to the board and run there as
+`arduino`; images signed on the bench PC with this project's key. How it
+works is in [`docs/notes/mcu/flash.md`](notes/mcu/flash.md).
+
+**Images**, each the `.elf-zsk.bin` the core builds, in a signed
+`.covimg`:
+
+| Image | Bytes | SHA-256 | Health method |
+|---|---|---|---|
+| `bench/bridge_echo` | 86436 | `8a61dd52…a525` | `cov_bench_echo` |
+| factory sketch, from the 2026-12-17 backup, forced bad | 86856 | `eecd5a71…ad07` | `cov_bench_echo`, which it does not provide |
+| echo sketch header with a scrambled body, forced bad | 86436 | `65dc69cf…b17c` | `cov_bench_echo` |
+| factory sketch, stock restore | 86856 | `eecd5a71…ad07` | none |
+
+**Refusals,** `mcuflash.py flash`, every one exit 2 with nothing written:
+
+| Given | Refused as |
+|---|---|
+| the echo image with one bit flipped | `bad-signature` |
+| the echo image signed with a throwaway key | `bad-signature` |
+| a good image, with the UNO Q's bootloader named as the one to require | `bootloader-differs`, after reading the chip |
+
+**Flashes,** in this order (uptime in seconds, from `/proc/uptime`; the
+`boot_id` was the same at the start and end of every run):
+
+| Image | Rollback saved | Read back | Health | Result | Uptime start to end |
+|---|---|---|---|---|---|
+| echo | factory sketch, `eecd5a71…` | matches | echoed after 1.0 s | KEPT, exit 0, 13.7 s | 25962.0 to 25975.5 |
+| factory, forced bad | echo | matches | `method cov_bench_echo not available` for 20 s | REVERTED, exit 1; echo read back, echoed after 1.0 s | 25983.5 to 26024.5 |
+| scrambled, forced bad | echo | matches | the same, 20 s | REVERTED, exit 1; echo read back, echoed after 1.0 s | 26024.8 to 26066.1 |
+| factory, stock restore | echo | matches | none named; read-back is the gate | KEPT, exit 0 | 26195.4 to 26207.7 |
+
+After the stock restore, `tools/mcuread.py` read the whole flash: the
+bank's SHA-256 was `e57e9acf…7eda4b`, the same as the 2026-12-17 backup.
+
+**Resync,** `mcuflash.py --health-timeout 5 resync`, with the echo
+sketch on the chip:
+
+| State | What it did |
+|---|---|
+| answering | echoed at once; no reset; exit 0 |
+| silenced by 5 notifications of 224 bytes (the stall in the Bridge entry below) | no echo in 5 s; one reset; echoed after 1.0 s; exit 0 |
+| `current.json` pointed at a method nothing provides | no echo, three resets, no echo after each; `STILL SILENT`, exit 1 |
+
+**BOOT0,** `mcuflash.py boot0`: line 47 of GPIO chip 2 set, the reset
+line pulsed, the USB device read with `lsusb` 3 s later:
+
+| Line 47 | The MCU presented |
+|---|---|
+| 0 | `1209:ca01` Generic Arduino |
+| 1 | `0483:df11` STMicroelectronics STM Device in DFU Mode |
+| 0 | `1209:ca01` Generic Arduino |
+
+So line 47 is the MCU's BOOT0: high, the part starts ST's bootloader
+from system memory, which presents a USB device firmware upgrade (DFU)
+device. Attaching over SWD without a reset did not read the program
+counter in any of the three states.
+
+**Not shown:** the resync unit run by systemd across a real Linux
+reboot; it was run by hand above. Writing over the bootloader, which no
+tool here does.
+
 ## 2026-12-18, stock Bridge calls to the MCU, both directions
 
 **Board:** Ventuno Q, `arduino-router` 0.9.0, MCU bootloader as shipped.

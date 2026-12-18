@@ -38,18 +38,6 @@ import sys
 # states it, why it is not yet evidence, and what would exercise it.
 GAPS = [
     {
-        "key": "vq-mcu-boot0",
-        "board": "Ventuno Q",
-        "claim": "MD_GPIO_47 drives the microcontroller's BOOT0",
-        "why": "read from the schematic. SWD on lines 70 and 71 and reset "
-               "on 78 were exercised on 2026-12-17; line 47 the stock "
-               "router unit only drives low, 'to put the micro in a ready "
-               "state', which does not show what it is wired to",
-        "exercise": "Phase 2: drive line 47 high across a reset and read "
-                    "back over SWD whether the part started from system "
-                    "memory",
-    },
-    {
         "key": "vq-pg9-pg14-spi",
         "board": "Ventuno Q",
         "claim": "PG9 to PG14 and the matching QCS8275 GPIOs can form an SPI "

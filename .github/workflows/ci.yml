@@ -42,6 +42,9 @@ jobs:
       - name: the compiler the shared-library selftests use
         run: gcc --version | head -1
 
+      - name: the one package from PyPI, pinned in QUICKSTART.md
+        run: python -m pip install cryptography==50.0.2
+
       - name: every selftest in tools/
         run: python tools/selftests.py
 

@@ -2,10 +2,13 @@
 
 ## Host tools and selftests (no board)
 
-Python 3.13 or newer and a C compiler. Nothing to install from the Python
-Package Index (PyPI).
+Python 3.13 or newer, a C compiler, and one package from the Python Package
+Index (PyPI), `cryptography`, at the version in the table below: the
+signed microcontroller images of `tools/mcuimg.py` need it, and its
+selftest fails without it.
 
 ```
+python -m pip install cryptography==50.0.2
 python tools/selftests.py       every selftest, one line each, then the gaps
 python tools/buildpins.py       this file's versions against west.yml and CI
 python tools/ledgercheck.py     every LEDGER.md row has a license and a date
@@ -31,6 +34,7 @@ table, `west.yml` and `.github/workflows/ci.yml` disagree.
 | `hal_stm32` / `cmsis` modules | `c9550199186236d610092f4005f8c9bae2a6bfcf` / `512cc7e895e8491696b61f7ba8066b4a182569b8` |
 | Zephyr software development kit (SDK) | **1.0.1** |
 | Python | **3.13** or newer |
+| Python `cryptography` package | **50.0.2** |
 
 Zephyr v4.5.0 is the first pin because it already carries the STM32H5F5 with
 its high-speed Universal Serial Bus (USB) controller. The evidence is
@@ -40,8 +44,11 @@ in [`docs/PROVENANCE.md`](docs/PROVENANCE.md).
 
 The Phase 1 tools reach a Ventuno Q over Android Debug Bridge (adb), named
 by `--adb` or the `ADB` environment variable. Each records what it ran and
-leaves nothing installed on the board. Measured results are in
-[`docs/MEASURED.md`](docs/MEASURED.md).
+leaves nothing installed on the board. The Phase 2 flasher is the
+exception: it runs on the board from a folder you copy there, keeps its
+rollback image in `~/.local/state/cov-mcu`, and its boot-time check is a
+systemd unit, `board/systemd/cov-mcu-resync.service`. Measured results are
+in [`docs/MEASURED.md`](docs/MEASURED.md).
 
 | Tool | Does | Needs |
 |---|---|---|
@@ -50,6 +57,8 @@ leaves nothing installed on the board. Measured results are in
 | `tools/kernelbench.py` | Times the reference kernels on each core | an aarch64 Linux gcc (`--cc`; `--wsl DISTRO` on Windows) |
 | `tools/bridgebench.py` | Times Bridge calls and notifications through the router | Python 3 on the board; copy it there and run it |
 | `tools/dspcheck.py` | Answers whether unsigned code runs on the compute digital signal processor | the aarch64 gcc, and a clang listing the Hexagon target (`--hexagon-cc`, `--hexagon-wsl`) |
+| `tools/mcuimg.py sign` | Signs a sketch image with this project's key | the private key, kept outside the repository; `cryptography` |
+| `tools/mcuflash.py flash` | Writes a signed image to the microcontroller, reads it back, health-gates it, keeps or reverts | copy it, `mcuimg.py`, `bridgebench.py` and `keys/mcu-sketch-p256.pub.pem` to the board; the board's own `cryptography` and OpenOCD |
 
 Keep `--out` folders outside the repository: a backup is the board's whole
 storage, credentials and all.

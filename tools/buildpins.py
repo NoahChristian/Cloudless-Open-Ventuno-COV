@@ -63,6 +63,12 @@ def quickstart_pins(text):
         pins["sdk"] = m.group(1)
     else:
         missing.append("sdk")
+    m = re.search(r"^\| Python `cryptography` package \| \*\*([0-9][0-9.]*)\*\*",
+                  text, re.M)
+    if m:
+        pins["cryptography"] = m.group(1)
+    else:
+        missing.append("cryptography")
     return pins, missing
 
 
@@ -77,6 +83,12 @@ def workflow_sdk(text):
     """The sdk-version the workflow passes to the setup action, or None."""
     m = re.search(r"^[ \t]+sdk-version:[ \t]*['\"]?([0-9][0-9.]*)['\"]?[ \t]*$",
                   text, re.M)
+    return m.group(1) if m else None
+
+
+def workflow_cryptography(text):
+    """The cryptography version the workflow installs, or None."""
+    m = re.search(r"pip install[^\n]*\bcryptography==([0-9][0-9.]*)", text)
     return m.group(1) if m else None
 
 
@@ -126,6 +138,8 @@ def run(use_west):
     others = {
         "west.yml": ("zephyr", west_yml_zephyr(read(WEST_YML))),
         ".github/workflows/ci.yml": ("sdk", workflow_sdk(read(WORKFLOW))),
+        ".github/workflows/ci.yml pip": ("cryptography",
+                                         workflow_cryptography(read(WORKFLOW))),
     }
     if use_west:
         listing = subprocess.run(
@@ -160,6 +174,7 @@ def selftest():
     good =("| Zephyr | **v4.5.0**, `%s` |\n"
             "| `hal_stm32` / `cmsis` modules | `%s` / `%s` |\n"
             "| Zephyr software development kit (SDK) | **1.0.1** |\n"
+            "| Python `cryptography` package | **50.0.2** |\n"
             % ("a" * 40, "b" * 40, "c" * 40))
     yml = ("  projects:\n    - name: zephyr\n      remote: z\n"
            "      revision: %s   # v4.5.0\n" % ("a" * 40))
@@ -167,10 +182,19 @@ def selftest():
     checks = []
 
     pins, missing = quickstart_pins(good)
-    checks.append(("all four pins read from the table",
+    checks.append(("all five pins read from the table",
                    not missing and pins == {"zephyr": "a" * 40,
                                             "hal_stm32": "b" * 40,
-                                            "cmsis": "c" * 40, "sdk": "1.0.1"}))
+                                            "cmsis": "c" * 40, "sdk": "1.0.1",
+                                            "cryptography": "50.0.2"}))
+    pipline = "        run: python -m pip install cryptography==50.0.2\n"
+    checks.append(("workflow cryptography pin read",
+                   workflow_cryptography(pipline) == "50.0.2"))
+    checks.append(("a different cryptography pin is refused",
+                   compare(pins, missing, {"p": ("cryptography",
+                           workflow_cryptography(pipline.replace("50.0.2", "46.0.5")))}) == 1))
+    checks.append(("an unpinned pip install is not read as a pin",
+                   workflow_cryptography(pipline.replace("==50.0.2", "")) is None))
     checks.append(("west.yml revision read past other keys",
                    west_yml_zephyr(yml) == "a" * 40))
     checks.append(("workflow sdk-version read", workflow_sdk(wf) == "1.0.1"))

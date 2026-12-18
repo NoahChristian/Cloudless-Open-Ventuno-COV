@@ -7,16 +7,18 @@ containers. Every component is listed with its license in
 [`LEDGER.md`](LEDGER.md), and every closed part is named there with its
 measured cost.
 
-**Status: Phases 0 and 1 passed; Phase 2 is next.** The stock storage and
+**Status: Phases 0 to 2 passed; Phase 3 is next.** The stock storage and
 microcontroller flash are backed up, and the central processing unit (CPU)
 kernels, stock Bridge in both directions and the compute digital signal
-processor (DSP) have been measured on the board.
+processor (DSP) have been measured on the board. Linux writes the
+microcontroller only from signed images, reads each one back, and reverts
+one that fails its health check by itself.
 [`STATUS.md`](STATUS.md) lists what is proved and where the proof is.
 
 ## What you need
 
-- Python 3.13 or newer, standard library only, for the host tools and
-  selftests.
+- Python 3.13 or newer for the host tools and selftests, with one package,
+  `cryptography`, at the version [`QUICKSTART.md`](QUICKSTART.md) pins.
 - A C compiler (gcc, clang or cc) for the shared-library selftests. On
   Windows, MSYS2's gcc works: set `CC` to it.
 - For board work: a Ventuno Q running its stock image, reached over Android
