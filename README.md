@@ -30,8 +30,10 @@ where the proof is.
 - `shared/`: portable, MIT-licensed C libraries with no operating system
   dependency. Self-delimiting frames for a byte pipe (`linkframe`), a verb
   table (`linkverb`), a transport self-description (`linkstatus`), an
-  acquisition seam with a synthetic source (`acq`), and the identity report
-  glue (`whoami_app`).
+  acquisition seam with a synthetic source (`acq`), the identity report
+  glue (`whoami_app`), and the reference signal-processing kernels every
+  compute engine is checked against (`dspref`).
+- `bench/`: programs built on a board to time those kernels.
 - `vendor/whoami-spec/`: the identity report reference, pinned by hash.
 - `tools/`: the host tools and the selftests that gate every commit.
 

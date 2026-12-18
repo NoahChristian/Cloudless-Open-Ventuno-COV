@@ -17,6 +17,7 @@
 #include <string.h>
 
 #include "acq.h"
+#include "dspref.h"
 #include "linkframe.h"
 #include "linkstatus.h"
 #include "linkverb.h"
@@ -65,6 +66,8 @@ int main(int argc, char **argv)
 	fails += report("acq", n, acq_selftest_failed_case);
 	n = whoami_app_selftest();
 	fails += report("whoami_app", n, whoami_app_selftest_failed_case);
+	n = dspref_selftest();
+	fails += report("dspref", n, dspref_selftest_failed_case);
 
 	printf("RESULT %s\n", fails == 0 ? "pass" : "fail");
 	return fails == 0 ? 0 : 1;

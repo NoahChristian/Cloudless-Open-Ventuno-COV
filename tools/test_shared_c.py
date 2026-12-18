@@ -41,7 +41,7 @@ SHARED = os.path.join(REPO, "shared")
 SPEC = os.path.join(REPO, "vendor", "whoami-spec")
 SPEC_C = os.path.join(SPEC, "ref", "c")
 
-LIBS = ["linkframe", "linkverb", "linkstatus", "acq", "whoami_app"]
+LIBS = ["linkframe", "linkverb", "linkstatus", "acq", "whoami_app", "dspref"]
 EXTRA_SRC = [os.path.join(SHARED, "acq_synth.c"),
              os.path.join(SPEC_C, "whoami_core.c")]
 
@@ -76,8 +76,10 @@ def run(argv, cwd=None):
         return "could not start: %s" % e, ""
 
 
-def build(cc, sources, out, extra=()):
-    argv = [cc] + CFLAGS + list(extra) + sources + ["-o", out]
+def build(cc, sources, out, extra=(), libs=()):
+    # Libraries after the sources: a linker that drops unreferenced
+    # libraries, as Ubuntu's does by default, drops one named before them.
+    argv = [cc] + CFLAGS + list(extra) + sources + list(libs) + ["-o", out]
     return run(argv)
 
 
@@ -137,7 +139,7 @@ def main():
             sources.append(os.path.join(SHARED, lib + "_selftest.c"))
         sources += EXTRA_SRC
         rc, out = build(cc, sources, exe,
-                        ["-I" + SHARED, "-I" + SPEC_C, TOKEN])
+                        ["-I" + SHARED, "-I" + SPEC_C, TOKEN], ["-lm"])
         if rc == 0:
             rc, out = run([exe])
         lines = out.splitlines()

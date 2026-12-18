@@ -52,8 +52,9 @@ Measure before changing anything.
   Phase 8 Hexagon steps and for the NPU section, so it is answered before
   any transport work, not after it.
 - The four Phase 8 reference kernels on the central processing unit (CPU),
-  built with GCC on the stock image and nothing else installed: throughput
-  and latency, both boards. These are the numbers every Phase 8 engine is
+  cross-compiled with GCC into one static binary and run on the stock image
+  with nothing installed (it ships no compiler): throughput and latency,
+  each core separately, both boards. These are the numbers every Phase 8 engine is
   compared against, and they say whether the CPU alone keeps up with
   Phase 6 rates.
 

@@ -62,4 +62,5 @@ Design points, each carried from a prior bring-up where it was paid for:
 | `mcu/` | The MCU firmware (Phase 3) |
 | `tools/` | Host tools and selftests |
 | `tests/host/` | The host build of the shared libraries' selftests |
+| `bench/` | Programs built and run on a board's Linux side to produce the numbers in `docs/MEASURED.md` |
 | `docs/` | The evidence: measurements, provenance, licensing, plan |
