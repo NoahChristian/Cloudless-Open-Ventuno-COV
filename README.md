@@ -7,10 +7,15 @@ containers. Every component is listed with its license in
 [`LEDGER.md`](LEDGER.md), and every closed part is named there with its
 measured cost.
 
-**Status: Phases 0 to 3 passed; Phase 4 is next.** The microcontroller
+**Status: Phases 0 to 4 passed; Phase 5 is next.** The microcontroller
 runs this project's own Zephyr image in place of Arduino's bootloader. It
 answers `whoami` over USB and renders a status page with its own values,
-which Linux serves over HTTP. The stock storage and
+which Linux serves over HTTP. Its own USB bulk link carries the same
+frames from Linux user space, with no kernel module: with deep idle held
+off, a round trip of 1 to 224 bytes takes 132 to 249 microseconds median,
+against 1515 to 3376 for stock Bridge, and payloads reach 1013 bytes where
+Bridge stops at 232. Its three CAN controllers appear on Linux as `can0`
+to `can2`. The stock storage and
 microcontroller flash are backed up, and the central processing unit (CPU)
 kernels, stock Bridge in both directions and the compute digital signal
 processor (DSP) have been measured on the board. Linux writes the

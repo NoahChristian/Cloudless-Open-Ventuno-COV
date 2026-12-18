@@ -18,6 +18,8 @@ once, in shared/linkframe.h. They are not repeated here, because two copies of
 a rationale drift exactly like two copies of a format.
 """
 
+import binascii
+
 SYNC0 = 0xA5
 SYNC1 = 0x5A
 LEN_ESCAPE = 0xFF
@@ -55,7 +57,18 @@ class FrameError(Exception):
 
 
 def crc16(data, crc=0xFFFF):
-    """CRC-16/CCITT-FALSE. Check value over b"123456789" is 0x29B1."""
+    """CRC-16/CCITT-FALSE. Check value over b"123456789" is 0x29B1.
+
+    binascii.crc_hqx is this exact algorithm - polynomial 0x1021, the
+    initial value given, no reflection, no final XOR - computed in C. The
+    bitwise loop in crc16_bitwise is kept as its reference, and the two are
+    compared in tools/test_linkframe.py.
+    """
+    return binascii.crc_hqx(bytes(data), crc)
+
+
+def crc16_bitwise(data, crc=0xFFFF):
+    """The same check, one bit at a time: the readable definition."""
     for byte in data:
         crc ^= byte << 8
         for _ in range(8):
@@ -156,21 +169,23 @@ class Decoder:
         return True
 
     def feed(self, data):
+        """Every frame completed by these bytes, in order.
+
+        All of the data is appended before parsing. That gives the same frames
+        and counts as feeding one byte at a time, because each decision in
+        _parse_front reads only bytes already present and a longer buffer
+        never changes one: test_whole_equals_bytewise feeds a hostile stream
+        both ways and compares. The buffer stays below MAX_FRAME afterwards,
+        since a front of that length always parses to a frame or a shift.
+        """
         out = []
-        for byte in bytes(data):
-            if len(self._buf) == MAX_FRAME:
-                # Full, and the front still is not a valid frame, so it cannot
-                # be one. Shift by one for the same reason as every other
-                # rejection here.
-                self.stats.resyncs += 1
-                del self._buf[0]
-            self._buf.append(byte)
-            while True:
-                frame = self._parse_front()
-                if frame is None:
-                    break
-                if frame is not True:
-                    out.append(frame)
+        self._buf.extend(bytes(data))
+        while True:
+            frame = self._parse_front()
+            if frame is None:
+                break
+            if frame is not True:
+                out.append(frame)
         return out
 
     def idle(self):

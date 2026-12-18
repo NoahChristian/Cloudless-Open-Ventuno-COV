@@ -57,6 +57,11 @@ def quickstart_pins(text):
         pins["hal_stm32"], pins["cmsis"] = m.group(1), m.group(2)
     else:
         missing += ["hal_stm32", "cmsis"]
+    m = re.search(r"^\| CANnectivity module \| \*\*v[0-9.]+\*\*, " + SHA, text, re.M)
+    if m:
+        pins["cannectivity"] = m.group(1)
+    else:
+        missing.append("cannectivity")
     m = re.search(r"^\| Zephyr software development kit \(SDK\) \| "
                   r"\*\*([0-9][0-9.]*)\*\*", text, re.M)
     if m:
@@ -72,11 +77,18 @@ def quickstart_pins(text):
     return pins, missing
 
 
+def west_yml_revision(text, name="zephyr"):
+    """A project's pinned revision in west.yml, or None. The remote entry of
+    the same name has no revision, so the match needs one before the next
+    list item."""
+    m = re.search(r"- name: " + re.escape(name) + r"\n(?:[ \t]+[^-\s][^\n]*\n)*?"
+                  r"[ \t]+revision:[ \t]*([0-9a-f]{40})", text)
+    return m.group(1) if m else None
+
+
 def west_yml_zephyr(text):
     """The zephyr project's revision in west.yml, or None."""
-    m = re.search(r"- name: zephyr\n(?:[ \t]+[^\n]*\n)*?[ \t]+revision:"
-                  r"[ \t]*([0-9a-f]{40})", text)
-    return m.group(1) if m else None
+    return west_yml_revision(text, "zephyr")
 
 
 def workflow_sdk(text):
@@ -137,6 +149,8 @@ def run(use_west):
     pins, missing = quickstart_pins(read(QUICKSTART))
     others = {
         "west.yml": ("zephyr", west_yml_zephyr(read(WEST_YML))),
+        "west.yml cannectivity": ("cannectivity",
+                                  west_yml_revision(read(WEST_YML), "cannectivity")),
         ".github/workflows/ci.yml": ("sdk", workflow_sdk(read(WORKFLOW))),
         ".github/workflows/ci.yml pip": ("cryptography",
                                          workflow_cryptography(read(WORKFLOW))),
@@ -144,14 +158,14 @@ def run(use_west):
     if use_west:
         listing = subprocess.run(
             ["west", "list", "-f", "{name} {revision}",
-             "zephyr", "hal_stm32", "cmsis"],
+             "zephyr", "hal_stm32", "cmsis", "cannectivity"],
             stdin=subprocess.DEVNULL, capture_output=True, text=True)
         if listing.returncode != 0:
             print("FAIL  west list exited %d: %s"
                   % (listing.returncode, listing.stderr.strip()))
             return 1
         got = west_revisions(listing.stdout)
-        for name in ("zephyr", "hal_stm32", "cmsis"):
+        for name in ("zephyr", "hal_stm32", "cmsis", "cannectivity"):
             others["west list " + name] = (name, got.get(name))
     fails = compare(pins, missing, others)
     print("buildpins: %s" % ("%d disagreement(s)" % fails if fails
@@ -173,20 +187,30 @@ def selftest():
     compare = quiet_compare             # noqa: the planted cases print FAIL
     good =("| Zephyr | **v4.5.0**, `%s` |\n"
             "| `hal_stm32` / `cmsis` modules | `%s` / `%s` |\n"
+            "| CANnectivity module | **v1.5.0**, `%s` |\n"
             "| Zephyr software development kit (SDK) | **1.0.1** |\n"
             "| Python `cryptography` package | **50.0.2** |\n"
-            % ("a" * 40, "b" * 40, "c" * 40))
+            % ("a" * 40, "b" * 40, "c" * 40, "e" * 40))
     yml = ("  projects:\n    - name: zephyr\n      remote: z\n"
            "      revision: %s   # v4.5.0\n" % ("a" * 40))
     wf = "        with:\n          sdk-version: 1.0.1\n"
     checks = []
 
     pins, missing = quickstart_pins(good)
-    checks.append(("all five pins read from the table",
+    checks.append(("all six pins read from the table",
                    not missing and pins == {"zephyr": "a" * 40,
                                             "hal_stm32": "b" * 40,
-                                            "cmsis": "c" * 40, "sdk": "1.0.1",
+                                            "cmsis": "c" * 40,
+                                            "cannectivity": "e" * 40,
+                                            "sdk": "1.0.1",
                                             "cryptography": "50.0.2"}))
+    both = ("  remotes:\n    - name: cannectivity\n      url-base: https://x\n"
+            "  projects:\n    - name: zephyr\n      revision: %s\n"
+            "    - name: cannectivity\n      remote: cannectivity\n"
+            "      revision: %s   # v1.5.0\n" % ("a" * 40, "e" * 40))
+    checks.append(("a module's revision read past its remote entry",
+                   west_yml_revision(both, "cannectivity") == "e" * 40
+                   and west_yml_zephyr(both) == "a" * 40))
     pipline = "        run: python -m pip install cryptography==50.0.2\n"
     checks.append(("workflow cryptography pin read",
                    workflow_cryptography(pipline) == "50.0.2"))

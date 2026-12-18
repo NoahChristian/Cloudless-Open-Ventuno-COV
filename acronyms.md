@@ -37,12 +37,15 @@ python tools/acrocheck.py --staged || exit 1
 | `AHB` | Advanced High-performance Bus, the STM32's main on-chip bus; `APB1` to `APB3` are its slower peripheral buses |
 | `AI` | artificial intelligence |
 | `CAN` | Controller Area Network, a vehicle and industrial bus; `gs_usb` carries it over USB |
+| `CANH` | CAN high, one wire of the CAN bus pair |
+| `CANL` | CAN low, the other wire of the CAN bus pair |
 | `CCITT-FALSE` | the CRC-16 variant with polynomial 0x1021 and initial value 0xFFFF, named after the standards body that defined the polynomial |
 | `CDC` | communications device class, a USB device class |
 | `CDC-ACM` | USB communications device class, abstract control model: a device that presents as a serial port |
 | `CI` | continuous integration |
 | `CPU` | central processing unit |
 | `CRC` | cyclic redundancy check |
+| `CRC-CCITT` | the CRC with polynomial 0x1021; `binascii.crc_hqx` computes it from a given initial value |
 | `DFU` | device firmware upgrade, the USB class ST's built-in bootloader presents |
 | `DSP` | digital signal processor |
 | `ECDSA` | Elliptic Curve Digital Signature Algorithm |
@@ -52,6 +55,7 @@ python tools/acrocheck.py --staged || exit 1
 | `FIR` | finite impulse response, a filter type |
 | `GCC` | the GNU Compiler Collection |
 | `GPIO` | general-purpose input/output |
+| `GPL` | GNU General Public License |
 | `GPU` | graphics processing unit |
 | `HAL` | hardware abstraction layer |
 | `HMX` | Hexagon matrix extensions, the matrix unit in Qualcomm's Hexagon processor |
@@ -70,6 +74,7 @@ python tools/acrocheck.py --staged || exit 1
 | `MIT` | the MIT License, named after the Massachusetts Institute of Technology |
 | `MOSI` | master out, slave in: the SPI line carrying data from the master |
 | `MPU` | memory protection unit, the Arm core's per-region access control |
+| `NAK` | not acknowledged, a USB handshake that tells the host to try again later |
 | `NPU` | neural processing unit |
 | `ONNX` | Open Neural Network Exchange, a model format |
 | `OTG` | on-the-go, the USB controller type that can act as device or host |

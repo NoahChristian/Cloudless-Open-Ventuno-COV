@@ -49,6 +49,8 @@ at that commit, and all 46 files matched.
 `mcu/` (the own image and its page templates), `boards/cov/ventunoq_mcu/`
 (its board definition), `tools/mcuwhoami.py`, `shared/linkpage.*`,
 `tools/pageproxy.py`,
+`mcu/src/usb_link.*` (the bulk link class), `shared/linkstream.*`,
+`tools/usblink.py`, `tools/canloop.py`, `board/udev/60-cov-mcu.rules`,
 `bench/bridge_echo/` (the sketch and `sketchflash.cfg`),
 `tools/mcuimg.py`, `tools/mcuflash.py`, `keys/mcu-sketch-p256.pub.pem`
 (this project's own key, made with `mcuimg.py keygen`),
@@ -212,6 +214,30 @@ for facts only; the board definition and `mcu/` were written fresh.
 | `0x40036400`, where Arduino's upload writes `0xCAFFEEEE`, is the backup SRAM | Zephyr v4.5.0, `dts/arm/st/h5/stm32h5.dtsi` |
 | A NULL destination makes `ring_buf_get()` discard only with `CONFIG_RING_BUFFER` | Zephyr v4.5.0, `include/zephyr/sys/ring_buffer.h` |
 | The CDC-ACM class sends a zero-length packet first and waits `CONFIG_USBD_CDC_ACM_TX_DELAY_MS` (100) before data, so a Linux tty can turn echo off | Zephyr v4.5.0, `subsys/usb/device_next/class/usbd_cdc_acm.c` |
+
+### USB and CAN facts for Phase 4, read 2026-12-18
+
+Read for facts only; `mcu/src/usb_link.c`, the CAN glue in `mcu/src/main.c`
+and the udev rule were written fresh. CANnectivity is built from its own
+source as a west module, not copied.
+
+| Fact | Source |
+|---|---|
+| A `device_next` class is a `struct usbd_class_api` with `request`, `get_desc`, `enable`, `disable` and `init`, defined by `USBD_DEFINE_CLASS`, with separate full- and high-speed descriptor lists | Zephyr v4.5.0, `subsys/usb/device_next/class/loopback.c` |
+| `udc_ep_buf_set_zlp()` asks the controller to end a transfer with a zero-length packet | Zephyr v4.5.0, `include/zephyr/drivers/usb/udc.h` |
+| `handle_msg_data_in()` marks an IN endpoint not busy before removing the finished buffer, and `udc_stm32_ep_enqueue()` starts a new buffer whenever the endpoint is not busy | Zephyr v4.5.0, `drivers/usb/udc/udc_stm32.c` |
+| `gs_usb_register(dev, channels, n, ops, user_data)` registers the CAN channels; `ops.event` may be NULL; a request for a channel uses that channel's device | CANnectivity v1.5.0 (`fe5e830`), Apache-2.0, `subsys/usb/device_next/class/gs_usb.c`, `include/cannectivity/usb/class/gs_usb.h` |
+| CANnectivity's own application registers `gs_usb` before any other class | same, `app/src/usb.c` |
+| v1.5.0 targets Zephyr's v4.5 branch | same, `west.yml` |
+| Linux's `gs_usb` driver knows CANnectivity's identity from 6.15; before that a udev rule adds it with `new_id` | same, `99-cannectivity.rules` at its top level, and the copy Arduino installed on the board at `/etc/udev/rules.d/` |
+| `fdcan1` is on `PD0`/`PD1` with transceiver `can_phy0` (`nxp,tja1051`, `can-transceiver-gpio`, enable `PI11` active low, 5 Mbit/s); `fdcan2` on `PD9`/`PA10`; `fdcan3` on `PF7`/`PF6`; the CAN kernel clock is the crystal | the board's own Arduino core, `llext-edk/.../devicetree_generated.h` for `arduino_ventuno_q_stm32h5f5xx` |
+| Arduino's build enables three `gs_usb` channels and CAN FD | same, the variant's `.conf` |
+| The MCU is STM32H5F5LJH7Q, so its pin file is `stm32h5f5ljhxq-pinctrl.dtsi`; the CAN transceiver is an ATA6563 (U7) with split termination of two 60.4 ohm resistors; terminal J8, `TERMINAL_CAN_PHY`, carries CANH and CANL | schematic V1.0: the MCU (PDF page 12), sheet 48 "CAN PHY" (PDF page 64), the power sheet (PDF page 50) |
+| `binascii.crc_hqx(data, crc)` is CRC-CCITT with polynomial 0x1021 and the initial value given, no reflection, so with 0xFFFF it is CRC-16/CCITT-FALSE: check value 0x29B1 over `123456789` | the Python documentation for `binascii`, and computed |
+
+The interface-0 behavior of Linux 6.8's `gs_usb` driver was found by
+experiment on the board ([`MEASURED.md`](MEASURED.md)); the driver's
+source is GPL and was not read.
 
 ### Server-side include syntax, read 2026-12-18
 

@@ -3,16 +3,19 @@
  *
  * SPDX-License-Identifier: MIT
  *
- * ONLY WHAT THE FIRST IMAGES USE: the clock tree and the USB high-speed
- * port wired to the Linux processor. Pins arrive with the verbs that need
- * them. Every value here is recorded with its source in docs/PROVENANCE.md,
- * "Board definition facts".
+ * ONLY WHAT THE IMAGES USE: the clock tree, the USB high-speed port wired
+ * to the Linux processor, and the three CAN controllers with the board's one
+ * CAN transceiver. Pins arrive with the verbs that need them. Every value
+ * here is recorded with its source in docs/PROVENANCE.md, "Board definition
+ * facts".
  *
  * See docs/notes/mcu/board.md.
  */
 
 /dts-v1/;
 #include <st/h5/stm32h5f5Xj.dtsi>
+#include <st/h5/stm32h5f5ljhxq-pinctrl.dtsi>
+#include <zephyr/dt-bindings/gpio/gpio.h>
 
 / {
 	model = "Arduino Ventuno Q microcontroller (cloudless-open-ventuno)";
@@ -22,6 +25,38 @@
 		zephyr,sram = &sram1;
 		zephyr,flash = &flash0;
 	};
+
+	/*
+	 * The ATA6563 on FDCAN1, to the board's CAN terminal. Its STBY pin is
+	 * high for standby, so the driver holds it low while the channel is up.
+	 */
+	can_phy0: can-phy0 {
+		compatible = "can-transceiver-gpio";
+		standby-gpios = <&gpioi 11 GPIO_ACTIVE_HIGH>;
+		max-bitrate = <5000000>;
+		#phy-cells = <0>;
+	};
+};
+
+&fdcan1 {
+	pinctrl-0 = <&fdcan1_rx_pd0 &fdcan1_tx_pd1>;
+	pinctrl-names = "default";
+	phys = <&can_phy0>;
+	status = "okay";
+};
+
+/* FDCAN2 and FDCAN3 have no transceiver on this board: logic-level lines
+ * to the expansion header. */
+&fdcan2 {
+	pinctrl-0 = <&fdcan2_rx_pd9 &fdcan2_tx_pa10>;
+	pinctrl-names = "default";
+	status = "okay";
+};
+
+&fdcan3 {
+	pinctrl-0 = <&fdcan3_rx_pf7 &fdcan3_tx_pf6>;
+	pinctrl-names = "default";
+	status = "okay";
 };
 
 /* A 48 MHz crystal, not an external clock signal. */
@@ -55,6 +90,12 @@ zephyr_udc0: &usbotg_hs {
 
 	cdc_acm_uart0: cdc_acm_uart0 {
 		compatible = "zephyr,cdc-acm-uart";
+	};
+
+	/* CANnectivity's USB CAN interface, the protocol Linux's gs_usb
+	 * driver speaks. */
+	gs_usb0: gs_usb0 {
+		compatible = "gs_usb";
 	};
 };
 

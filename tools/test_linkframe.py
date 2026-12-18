@@ -124,6 +124,32 @@ def test_byte_at_a_time():
     check(out == [(0x01, b"dribble")], "reassembled from single bytes")
 
 
+def test_crc_fast_matches_bitwise():
+    """The C-backed check against its bitwise definition."""
+    cases = [b"", b"\x00", b"\xff" * 3, b"123456789", bytes(range(256)) * 5]
+    same = all(lf.crc16(c) == lf.crc16_bitwise(c) for c in cases)
+    same = same and all(lf.crc16(c, 0x1D0F) == lf.crc16_bitwise(c, 0x1D0F) for c in cases)
+    check(same, "the fast frame check equals the bitwise definition")
+
+
+def test_whole_equals_bytewise():
+    """Feeding a stream whole gives the frames and counts of byte at a time."""
+    good = lf.encode(0x01, b"ok")
+    big = lf.encode(0x02, bytes(range(256)) * 3)
+    bad = bytearray(lf.encode(0x01, b"broken"))
+    bad[-1] ^= 0xFF
+    stream = (b"\x00\xa5\x13" + good + bytes(bad) + big + b"\xa5\x5a\x01\xff\x05\x00"
+              + good + b"\xa5" + big + good)
+    whole = lf.Decoder(known_types={0x01, 0x02})
+    a = whole.feed(stream)
+    each = lf.Decoder(known_types={0x01, 0x02})
+    b = []
+    for i in range(len(stream)):
+        b += each.feed(stream[i:i + 1])
+    check(a == b and len(a) >= 4, "whole and byte-at-a-time give the same frames")
+    check(repr(whole.stats) == repr(each.stats), "whole and byte-at-a-time give the same counts")
+
+
 def test_length_boundary():
     """254 and 255 bytes - either side of the escape. The likeliest divergence."""
     short = bytes(range(254))
@@ -313,6 +339,7 @@ def test_back_to_back():
 
 def main():
     for fn in (test_agreement, test_roundtrip, test_byte_at_a_time,
+               test_crc_fast_matches_bitwise, test_whole_equals_bytewise,
                test_length_boundary, test_max_payload, test_reject_too_long,
                test_reject_truncation, test_reject_bad_crc,
                test_crc_policy,

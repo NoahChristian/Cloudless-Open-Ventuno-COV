@@ -24,14 +24,15 @@ $env:CC = "C:\msys64\ucrt64\bin\gcc.exe"
 
 ## Versions
 
-The firmware does not exist yet (Phase 3). These are the versions continuous
-integration (CI) will build it with. `tools/buildpins.py` fails CI when this
+These are the versions the firmware is built with, here and in continuous
+integration (CI). `tools/buildpins.py` fails CI when this
 table, `west.yml` and `.github/workflows/ci.yml` disagree.
 
 | | |
 |---|---|
 | Zephyr | **v4.5.0**, `41d10b59730406bbab4ca9f1fbbe9e96aafb4966` |
 | `hal_stm32` / `cmsis` modules | `c9550199186236d610092f4005f8c9bae2a6bfcf` / `512cc7e895e8491696b61f7ba8066b4a182569b8` |
+| CANnectivity module | **v1.5.0**, `fe5e83019ec5b256c9310ff3396b4a6fea1a027a` |
 | Zephyr software development kit (SDK) | **1.0.1** |
 | Python | **3.13** or newer |
 | Python `cryptography` package | **50.0.2** |
@@ -61,6 +62,8 @@ in [`docs/MEASURED.md`](docs/MEASURED.md).
 | `tools/mcuflash.py flash` | Writes a signed image to the microcontroller, reads it back, health-gates it, keeps or reverts | copy it, `mcuimg.py`, `bridgebench.py`, `mcuwhoami.py`, `linkframe.py`, `vendor/whoami-spec/ref/python/whoami.py` and `keys/mcu-sketch-p256.pub.pem` to the board; the board's own `cryptography` and OpenOCD |
 | `tools/mcuwhoami.py --count 20` | Asks the own image `whoami` over its USB port and parses each reply with the specification's reference parser | copied to the board with the files above |
 | `tools/pageproxy.py` | Serves the own image's pages over HTTP on 127.0.0.1:8080 (`--bind` to widen); `--count 20` checks the index page | copied to the board beside `mcuwhoami.py` |
+| `tools/usblink.py` | Talks to the own image's bulk link from user space: `whoami`, `lengths`, `latency`, `stream`, `sink` | copied to the board beside `linkframe.py`; the udev rule below, and group `plugdev` |
+| `tools/canloop.py` | Sends classic and FD frames through each CAN channel in the controller's internal loopback | copied to the board; root, to set the links' mode |
 
 Keep `--out` folders outside the repository: a backup is the board's whole
 storage, credentials and all.
@@ -88,3 +91,13 @@ sudo systemctl disable --now arduino-router-serial.path arduino-app-cli \
 
 and after reverting to Arduino's bootloader, `enable --now` the same four.
 See [`docs/notes/mcu/flash.md`](docs/notes/mcu/flash.md).
+
+For the bulk link and CAN, once per board:
+
+```sh
+sudo install -m 0644 board/udev/60-cov-mcu.rules /etc/udev/rules.d/
+sudo udevadm control --reload-rules && sudo udevadm trigger
+sudo usermod -aG plugdev arduino
+```
+
+See [`docs/notes/mcu/usb_link.md`](docs/notes/mcu/usb_link.md).

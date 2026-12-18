@@ -16,6 +16,165 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-18, Phase 4: the USB bulk link and CAN
+
+**Board:** Ventuno Q, the same session as the entries below (`boot_id`
+`5e92d936…`; no Linux restart). **Tools:** `mcu/` at 0.3.0 to 0.3.3, built
+as before with CANnectivity v1.5.0 added to `west.yml`;
+`tools/mcuflash.py`, `tools/usblink.py`, `tools/canloop.py`,
+`tools/pageproxy.py` and `board/udev/60-cov-mcu.rules` on the board.
+`usblink.py` ran as `arduino` through group `plugdev` (`sg plugdev`), except
+where deep idle was held off, which needs root; `canloop.py` ran as root,
+since setting a CAN link's mode needs it. How it works:
+[`docs/notes/mcu/usb_link.md`](notes/mcu/usb_link.md).
+
+**Flashes:** four images through the signed path, each read back matching,
+health-checked by `whoami` over the serial port and kept: 0.3.0 (the bulk
+link and CAN), 0.3.1 (CAN and link counters on the status page; a fatal
+error restarts the MCU and reports itself), 0.3.2 (CAN registered first),
+0.3.3 (one transfer in flight). The Linux session was unbroken throughout.
+0.3.3 is on the board: 72980 bytes, SHA-256 `39a0a24b…d500`.
+
+**Enumeration:** high speed, `speed` 480, on every image. On 0.3.3:
+interface 0 vendor class bound to `gs_usb`; 1 and 2 CDC-ACM bound to
+`cdc_acm`; 3 vendor class, subclass 0xC0, protocol 0x01, endpoints 0x04 and
+0x84, 512 bytes, no driver. The udev rule made the device node
+`root:plugdev 0660`.
+
+**CAN was not there on 0.3.0, and why.** `can0` to `can2` did not appear.
+The kernel log:
+
+```
+gs_usb 3-1:1.3: Configuring for 3 interfaces
+gs_usb 3-1:1.3: Couldn't get bit timing const for channel 0 (-EPIPE)
+```
+
+0.3.1's status page then read registration `0`, the transceiver and all
+three controllers ready, each at 48000000 Hz, so the devices were not the
+cause. The bit-timing request for channels 0 to 2 sent from user space
+through usbfs, addressed to interface 3, was answered, 40 bytes each:
+feature `0x00002503`, clock 48000000, phase segment 1 2 to 256, phase
+segment 2 2 to 128, jump width up to 128, prescaler 1 to 512. Addressed to
+interface 2 or 0, it was refused. 0.3.2 registers CAN first, as interface
+0, and `can0` to `can2` appeared.
+
+**CAN loopback, `sudo python3 canloop.py --count 200`,** each channel in
+the controller's internal loopback at 500 kbit/s with a 2 Mbit/s data
+phase, 100 classic and 100 FD frames per channel, both identifier kinds,
+every FD length:
+
+| Channel | Sent | Missing | Damaged | Extra |
+|---|---|---|---|---|
+| `can0` | 200 | 0 | 0 | 0 |
+| `can1` | 200 | 0 | 0 | 0 |
+| `can2` | 200 | 0 | 0 | 0 |
+
+Run eight times in all on 0.3.2 and 0.3.3, with the same result each
+time. This stops at the controllers' pins; see `vq-can-transceiver` in
+`tools/linkgaps.py`.
+
+**Every frame length, `usblink.py lengths`, 0.3.3:** `echo` with every
+argument length 0 to 1014, so every request frame length from 8 to 1024
+bytes and every reply frame length from 9 to 1024 that the format can
+produce crossed the link, including 512 and 1024, which take a zero-length
+packet. 1014 answered intact, 0 errors; the one argument length whose
+reply cannot fit a frame, 1014, was refused with status 4 as specified.
+
+**Latency, `usblink.py latency --iters 1000`, 0.3.3,** Phase 1's method:
+round trip timed on Linux, once stock and once with `/dev/cpu_dma_latency`
+held at 0. Times in microseconds; every echo came back intact:
+
+| Size | min | median | p99 | calls/s | median, deep idle off | p99, deep idle off | Phase 1 Bridge median, stock / deep idle off |
+|---|---|---|---|---|---|---|---|
+| 1 B | 103.1 | 156.0 | 2284.3 | 1651 | 131.8 | 166.9 | 2757.6 / 1515.2 |
+| 16 B | 104.8 | 140.5 | 1647.4 | 4586 | 159.6 | 196.6 | 3188.8 / 1736.4 |
+| 64 B | 117.9 | 505.2 | 3859.9 | 1159 | 165.5 | 188.9 | 3258.6 / 2047.1 |
+| 128 B | 321.2 | 2733.4 | 5170.1 | 364 | 171.2 | 229.2 | 3609.9 / 2536.9 |
+| 192 B | 220.7 | 598.6 | 3587.5 | 1029 | 248.9 | 253.6 | 4782.6 / 3028.2 |
+| 224 B | 345.8 | 2879.4 | 5162.7 | 351 | 248.7 | 275.2 | 4479.7 / 3376.2 |
+| 512 B | 311.9 | 861.4 | 3210.2 | 990 | 373.6 | 414.8 | Bridge refuses above 232 |
+| 1000 B | 494.7 | 1820.9 | 2499.8 | 554 | 498.9 | 796.2 | Bridge refuses above 232 |
+
+Stock medians vary from run to run: an earlier stock run on 0.3.2 gave
+132.6, 157.7, 163.0, 203.3, 248.5, 248.5, 914.9 and 1817.8 for the same
+sizes. With deep idle held off they repeat to within a few microseconds,
+and sit near multiples of 125 µs, the USB high-speed microframe: about 160
+up to 128 bytes, 249 at 192 and 224, 374 at 512, 499 at 1000. That pattern
+is observed; its cause was not traced.
+
+**The first latency run measured Python, not USB.** Before the change,
+latency grew about 3.3 µs a byte with deep idle held off (1000 bytes:
+3438.9 µs median). `tools/linkframe.py` computed the frame check one bit at
+a time in Python and parsed one byte per call. It now uses
+`binascii.crc_hqx`, the same check computed in C, and parses a whole
+transfer at once; `tools/test_linkframe.py` compares the two checks and
+whole against byte-at-a-time parsing, and each was seen to fail with a
+planted defect.
+
+**Streams, 20000 chunks each, `usblink.py stream` and `sink`, 0.3.3.**
+Megabytes (MB) per second of chunk data, timed on Linux:
+
+| Direction | Chunk data | Stock | Deep idle off | Lost, late or damaged |
+|---|---|---|---|---|
+| MCU to Linux | 1011 B | 0.719 | 3.332 | 0 |
+| MCU to Linux | 507 B | 0.386 | 2.839 | 0 |
+| MCU to Linux | 64 B | 0.103 | 0.548 | 0 |
+| Linux to MCU | 1011 B | 1.281 | 2.935 | 0 |
+| Linux to MCU | 507 B | 0.701 | 2.712 | 0 |
+| Linux to MCU | 64 B | 0.822 | 1.033 | 0 |
+
+Phase 1's best was 0.94 MB/s, Bridge notifications from the MCU at 224
+bytes; a burst of notifications from Linux stopped the MCU's Bridge. Here
+the MCU counted all 20000 chunks from Linux at each size with 0 frame check
+errors. `--no-wait`, where the MCU drops a chunk it has no room for: 2054
+sent, 17946 dropped and numbered, 2054 received, 17934 gaps, 0 late; the
+12 drops after the last chunk received leave no gap. The host reads one
+transfer per system call in Python, which may be what bounds these rates;
+that was not tested.
+
+**Streams stopped on 0.3.0 to 0.3.2, with eight transfers in flight.** The
+first 20000-chunk stream of 1011 bytes got no chunk and no reply. Read over
+SWD with the MCU halted and resumed (`halt`, `mdw`, `resume`, each wrapped
+in `capture`, since OpenOCD prints nothing from a script otherwise):
+
+| Read | Value | Meaning |
+|---|---|---|
+| verb requests | 33018 | the stream request arrived |
+| IN transfers completed | 33017 | every reply before it went out; none of its chunks did |
+| `in_slots` | count 0 of 8, main thread waiting on it | eight chunks queued, none completed |
+| sends that found no slot | 762 | the stream waiting one second per chunk |
+| receive buffers queued | 0 | so every later write timed out |
+
+It happened in two of eleven streams of 1011-byte chunks, which make
+1024-byte frames and so take a zero-length packet, and in none of the
+smaller ones. The mechanism read in Zephyr's driver is in
+[`docs/notes/mcu/usb_link.md`](notes/mcu/usb_link.md), "One transfer in
+flight". 0.3.3 keeps one transfer in flight and ends a waiting stream at its
+first send that times out; then five rounds of `canloop.py` followed by a
+20000-chunk stream of 1011 bytes passed, 100000 chunks, none lost, late or
+damaged.
+
+**Linux drivers.** With the dynamic ID, `gs_usb` probed the link interface
+too and logged `Couldn't send data format (err=-32)` and
+`probe of 3-1:1.3 failed with error -32`; the interface stayed free and
+`usblink.py` claimed it.
+
+**Corrections to this session's own notes.** An earlier OpenOCD attach was
+first read as having reset the MCU; it had not, since the uptime it was
+judged by counted from the flash. Its reads printed nothing because they
+were not wrapped in `capture`. And `mcuflash.py resync` run under `sudo`
+reads root's state directory, finds no image recorded and does nothing;
+run as `arduino`, as the service does, it reset the stuck MCU once and it
+answered.
+
+**The status page on 0.3.3 after the gate:** frames refused for their check
+field 0 on both transports; transfers in 221552, out 239094; failed sends
+0; replies dropped 0; buffer pool empty 0; receive queue full 0. The 17946
+sends that found no free slot are the `--no-wait` run's drops.
+
+**Not shown:** a frame on a real CAN bus; which controller the schematic
+routes to the transceiver; throughput with a host reader in C.
+
 ## 2026-12-18, the page verb: the MCU's page, served over HTTP
 
 **Board:** Ventuno Q, the same session as the entry below (`boot_id`

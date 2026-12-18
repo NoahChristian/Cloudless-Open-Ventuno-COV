@@ -12,6 +12,8 @@ manifest:
   remotes:
     - name: zephyrproject-rtos
       url-base: https://github.com/zephyrproject-rtos
+    - name: cannectivity
+      url-base: https://github.com/CANnectivity
 
   projects:
     - name: zephyr
@@ -22,6 +24,12 @@ manifest:
           - cmsis
           - cmsis_6
           - hal_stm32
+
+    # The USB CAN interface (gs_usb). v1.5.0 targets Zephyr's v4.5 branch.
+    - name: cannectivity
+      remote: cannectivity
+      revision: fe5e83019ec5b256c9310ff3396b4a6fea1a027a   # v1.5.0
+      path: modules/lib/cannectivity
 
   self:
     path: cloudless-open-ventuno

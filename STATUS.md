@@ -79,4 +79,20 @@ item, the `page` verb, is done on image 0.2.0, which passed the same gate.
 The own image is on the board now, with Arduino's router and App Lab
 disabled while it is.
 
+## Phase 4: the USB transport
+
+| Claim | Board | Evidence |
+|---|---|---|
+| The MCU's own image is one high-speed (480 Mbit/s) USB device with three interfaces: CAN, the serial port, and this project's bulk link | Ventuno Q | [2026-12-18, Phase 4](docs/MEASURED.md#2026-12-18-phase-4-the-usb-bulk-link-and-can) |
+| Linux reaches the bulk link from user space through usbfs, with no kernel module and without root | Ventuno Q | [2026-12-18, Phase 4](docs/MEASURED.md#2026-12-18-phase-4-the-usb-bulk-link-and-can) |
+| Every request and reply frame length the format can produce, 8 to 1024 bytes, crosses the link with zero check errors | Ventuno Q | [2026-12-18, Phase 4](docs/MEASURED.md#2026-12-18-phase-4-the-usb-bulk-link-and-can) |
+| Round trips of 1 to 224 bytes take 132 to 249 µs median with deep idle held off, against 1515 to 3376 µs for stock Bridge, and payloads reach 1013 bytes | Ventuno Q | [2026-12-18, Phase 4](docs/MEASURED.md#2026-12-18-phase-4-the-usb-bulk-link-and-can) |
+| Numbered streams of 20000 chunks cross both ways with none lost, late or damaged, up to 3.3 MB/s; a stream that drops numbers every drop | Ventuno Q | [2026-12-18, Phase 4](docs/MEASURED.md#2026-12-18-phase-4-the-usb-bulk-link-and-can) |
+| `can0` to `can2` appear on Linux through CANnectivity, and carry classic and FD frames through each controller's internal loopback intact | Ventuno Q | [2026-12-18, Phase 4](docs/MEASURED.md#2026-12-18-phase-4-the-usb-bulk-link-and-can) |
+
+**Phase 4 gate: passed 2026-12-18.** Every transfer length both ways with
+zero check errors, and latency and throughput measured against Phase 1 by
+the same method. Not yet shown: a frame on a real CAN bus
+(`vq-can-transceiver` in `tools/linkgaps.py`).
+
 See [`docs/PLAN.md`](docs/PLAN.md) for the order and the gates.

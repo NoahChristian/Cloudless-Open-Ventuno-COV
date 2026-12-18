@@ -40,6 +40,9 @@ extern "C" {
  * of the numbers mean. */
 #define LINKV_V_WHOAMI   0x01u
 #define LINKV_V_PAGE     0x02u  /* shared/linkpage.h */
+#define LINKV_V_ECHO     0x03u  /* the arguments back: transfer lengths, latency */
+#define LINKV_V_STREAM   0x04u  /* numbered chunks to the host: shared/linkstream.h */
+#define LINKV_V_SINKSTAT 0x05u  /* counts of chunks from the host */
 
 /* Status byte in a reply. */
 #define LINKV_S_OK          0x00u

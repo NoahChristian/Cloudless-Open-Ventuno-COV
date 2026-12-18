@@ -51,6 +51,20 @@ GAPS = [
                     "PG14 and the QCS8275 pin multiplexing for GPIO 69, 92, "
                     "42, 63, 95 and 96, both cited",
     },
+    {
+        "key": "vq-can-transceiver",
+        "board": "Ventuno Q",
+        "claim": "fdcan1 on PD0 and PD1 reaches the board's ATA6563 CAN "
+                 "transceiver, whose standby pin is PI11, high for standby",
+        "why": "taken from Arduino's generated devicetree, which drives PI11 "
+               "as an active-low enable. The schematic's text places the "
+               "transceiver near the label uC_FDCAN3 and does not name the "
+               "MCU pin on its standby net, and no frame has crossed a real "
+               "bus: the loopback test stops at the controller's pins",
+        "exercise": "trace CAN_PHY's TXD, RXD and STBY nets on schematic "
+                    "pages 1, 12 and 64, then exchange frames between can0 "
+                    "with loopback off and a second CAN node on J8",
+    },
 ]
 
 BOARDS = ("Ventuno Q", "UNO Q", "both")

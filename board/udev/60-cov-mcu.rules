@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+#
+# The MCU's own image on the Ventuno Q, USB identity 1209:0001 (pid.codes'
+# test identity; mcu/src/main.c). Install on the board:
+#
+#   sudo install -m 0644 60-cov-mcu.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules && sudo udevadm trigger
+#   sudo usermod -aG plugdev arduino          # then log in again
+#
+# The device node is group plugdev, so tools/usblink.py can claim the link
+# interface without root.
+#
+# Linux's gs_usb driver knows CANnectivity's own identity only from kernel
+# 6.15; this board runs 6.8, so the CAN interface needs a dynamic ID. It is
+# added on every arrival of the device, not when the driver loads, because
+# the driver may already be loaded then. A dynamic ID matches by interface
+# class alone, so gs_usb also probes the link interface (class ff too); see
+# docs/notes/mcu/usb_link.md, "Linux drivers", for what that probe does.
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", \
+  ATTR{idVendor}=="1209", ATTR{idProduct}=="0001", MODE="0660", GROUP="plugdev", \
+  RUN+="/bin/sh -c '/sbin/modprobe -b gs_usb && echo 1209 0001 ff > /sys/bus/usb/drivers/gs_usb/new_id; true'"

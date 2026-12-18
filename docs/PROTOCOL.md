@@ -33,6 +33,16 @@ reasoning is in [`notes/shared/linkframe.md`](notes/shared/linkframe.md).
 `tools/linkframe.py` is a Python mirror for host tools and is tested
 against vectors from the C code, which is the reference.
 
+Frame types: the high bit set means host to device, clear means device to
+host.
+
+| Type | Direction | Meaning |
+|---|---|---|
+| 0x83 | host to device | verb request |
+| 0x04 | device to host | verb reply |
+| 0x05 | device to host | stream chunk |
+| 0x85 | host to device | stream chunk |
+
 ## Verbs: `shared/linkverb.h`
 
 A request names a verb and carries arguments; a reply carries a status byte
@@ -70,9 +80,39 @@ A transport describes itself as text `key=value` lines, so a host can read
 what it is talking to without a version table. See
 [`notes/shared/linkstatus.md`](notes/shared/linkstatus.md).
 
-## Not yet defined
+## Transport: the Ventuno Q's USB device
 
-- The USB descriptors and endpoint layout of the Ventuno Q's vendor
-  interface (Phase 4).
+One high-speed USB device, 1209:0001, with three interfaces. Frames cross
+both the serial port and the bulk interface; the verbs are the same on
+each, except `stream`, which only the bulk interface answers.
 
-Each is specified here before its first image is flashed.
+| Interface | Class, subclass, protocol | Carries |
+|---|---|---|
+| 0 | 0xFF, 0x00, 0x00 | CAN, as `gs_usb`; not frames |
+| 1, 2 | USB communications device class, abstract control model (CDC-ACM) | frames |
+| 3 | 0xFF, 0xC0, 0x01 | frames, over bulk endpoints of 512 bytes |
+
+A host finds the bulk interface by class, subclass and protocol, never by
+number. On it, each frame from the device is one transfer, ended by a
+zero-length packet when its length is a multiple of 512; frames from the
+host may be written in any split, since the device reads a byte stream.
+The layout, its order and the reasons are in
+[`notes/mcu/usb_link.md`](notes/mcu/usb_link.md).
+
+## Test verbs and streams: `shared/linkstream.h`
+
+| Verb | Request after verb and sequence | Reply, status 0 |
+|---|---|---|
+| 0x03 `echo` | any bytes | the same bytes; status 4 if they cannot fit one reply |
+| 0x04 `stream` | count(4) size(2) flags(1) | sent(4) dropped(4) elapsed_us(4), after the chunks |
+| 0x05 `sinkstat` | flags(1); bit 0 resets after reading | received(4) lost(4) late(4) bytes(4) bad_data(4) crc_errors(4) replies_dropped(4) |
+
+A stream chunk is a frame whose payload is `stream(1) seq(4)` then data,
+the sequence little-endian. Type 0x05 carries chunks from the device, sent
+by `stream`; type 0x85 carries chunks from the host, counted by the device
+and read with `sinkstat`. In both directions a test chunk's data byte `j`
+is the low byte of its sequence number plus `j`, so the receiver checks
+the bytes as well as the count. `stream` flag bit 0 waits for room to send
+each chunk and ends the stream at the first wait that times out; without
+it a chunk with no room is dropped and its number skipped. How the counts
+add up is in [`notes/shared/linkstream.md`](notes/shared/linkstream.md).

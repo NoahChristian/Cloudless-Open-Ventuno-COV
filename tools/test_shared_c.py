@@ -41,8 +41,8 @@ SHARED = os.path.join(REPO, "shared")
 SPEC = os.path.join(REPO, "vendor", "whoami-spec")
 SPEC_C = os.path.join(SPEC, "ref", "c")
 
-LIBS = ["linkframe", "linkverb", "linkpage", "linkstatus", "acq", "whoami_app",
-        "dspref"]
+LIBS = ["linkframe", "linkverb", "linkpage", "linkstream", "linkstatus", "acq",
+        "whoami_app", "dspref"]
 EXTRA_SRC = [os.path.join(SHARED, "acq_synth.c"),
              os.path.join(SPEC_C, "whoami_core.c")]
 

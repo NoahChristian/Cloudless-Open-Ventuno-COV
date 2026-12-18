@@ -21,6 +21,7 @@
 #include "linkframe.h"
 #include "linkpage.h"
 #include "linkstatus.h"
+#include "linkstream.h"
 #include "linkverb.h"
 #include "vectors.h"
 #include "whoami_app.h"
@@ -63,6 +64,8 @@ int main(int argc, char **argv)
 	fails += report("linkverb", n, linkv_selftest_failed_case);
 	n = linkp_selftest();
 	fails += report("linkpage", n, linkp_selftest_failed_case);
+	n = linkst_selftest();
+	fails += report("linkstream", n, linkst_selftest_failed_case);
 	n = links_selftest();
 	fails += report("linkstatus", n, links_selftest_failed_case);
 	n = acq_selftest();

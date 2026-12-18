@@ -36,6 +36,22 @@ and read out over USB by the Linux processor, which serves it here.</p>
 <tr><th>Pages rendered</th><td><!--#echo var="page_renders" --></td></tr>
 <tr><th>Stale chunk requests</th><td><!--#echo var="page_stale" --></td></tr>
 </table>
+<h2>USB bulk link</h2>
+<table>
+<tr><th>Frames received</th><td><!--#echo var="link_frames" --></td></tr>
+<tr><th>Frames refused for their check field</th><td><!--#echo var="link_crc_errors" --></td></tr>
+<tr><th>Transfers in, out</th><td><!--#echo var="link_out_transfers" -->, <!--#echo var="link_in_transfers" --></td></tr>
+<tr><th>Sends that found no free slot</th><td><!--#echo var="link_in_busy" --></td></tr>
+<tr><th>Failed sends</th><td><!--#echo var="link_in_errors" --></td></tr>
+<tr><th>Replies dropped</th><td><!--#echo var="link_replies_dropped" --></td></tr>
+<tr><th>Buffer pool empty</th><td><!--#echo var="link_alloc_failures" --></td></tr>
+<tr><th>Receive queue full</th><td><!--#echo var="link_rx_queue_full" --></td></tr>
+</table>
+<h2>CAN</h2>
+<table>
+<tr><th>Interface registration</th><td><!--#echo var="can_register" --> (0 is registered)</td></tr>
+<tr><th>Devices at start</th><td><!--#echo var="can_devices" --></td></tr>
+</table>
 <footer>cloudless-open-ventuno. This page refreshes every 5 seconds.</footer>
 </body>
 </html>
