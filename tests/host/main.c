@@ -19,6 +19,7 @@
 #include "acq.h"
 #include "dspref.h"
 #include "linkframe.h"
+#include "linkpage.h"
 #include "linkstatus.h"
 #include "linkverb.h"
 #include "vectors.h"
@@ -60,6 +61,8 @@ int main(int argc, char **argv)
 	fails += report("linkframe", n, linkf_selftest_failed_case);
 	n = linkv_selftest();
 	fails += report("linkverb", n, linkv_selftest_failed_case);
+	n = linkp_selftest();
+	fails += report("linkpage", n, linkp_selftest_failed_case);
 	n = links_selftest();
 	fails += report("linkstatus", n, links_selftest_failed_case);
 	n = acq_selftest();

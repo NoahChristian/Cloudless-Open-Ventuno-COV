@@ -46,8 +46,9 @@ at that commit, and all 46 files matched.
 
 ### Written fresh for this repository
 
-`mcu/` (the own image), `boards/cov/ventunoq_mcu/` (its board definition),
-`tools/mcuwhoami.py`,
+`mcu/` (the own image and its page templates), `boards/cov/ventunoq_mcu/`
+(its board definition), `tools/mcuwhoami.py`, `shared/linkpage.*`,
+`tools/pageproxy.py`,
 `bench/bridge_echo/` (the sketch and `sketchflash.cfg`),
 `tools/mcuimg.py`, `tools/mcuflash.py`, `keys/mcu-sketch-p256.pub.pem`
 (this project's own key, made with `mcuimg.py keygen`),
@@ -211,6 +212,19 @@ for facts only; the board definition and `mcu/` were written fresh.
 | `0x40036400`, where Arduino's upload writes `0xCAFFEEEE`, is the backup SRAM | Zephyr v4.5.0, `dts/arm/st/h5/stm32h5.dtsi` |
 | A NULL destination makes `ring_buf_get()` discard only with `CONFIG_RING_BUFFER` | Zephyr v4.5.0, `include/zephyr/sys/ring_buffer.h` |
 | The CDC-ACM class sends a zero-length packet first and waits `CONFIG_USBD_CDC_ACM_TX_DELAY_MS` (100) before data, so a Linux tty can turn echo off | Zephyr v4.5.0, `subsys/usb/device_next/class/usbd_cdc_acm.c` |
+
+### Server-side include syntax, read 2026-12-18
+
+`shared/linkpage.c` follows Apache httpd 2.4's `mod_include` for the parts
+it implements. Read for facts only, from
+<https://httpd.apache.org/docs/2.4/mod/mod_include.html>:
+
+| Fact | Section |
+|---|---|
+| An element is `<!--#element attribute=value ... -->`, and `<!--#` is one token with no whitespace in it | "Available Elements" |
+| `echo` prints the variable named by `var` | "The echo Element" |
+| An unset variable echoes as `(none)` by default | "SSIUndefinedEcho Directive" |
+| A failed directive prints `[an error occurred while processing this directive]` by default | "SSIErrorMsg Directive" |
 
 ### Licenses read 2026-12-10
 

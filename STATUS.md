@@ -69,10 +69,14 @@ a silent MCU back after a forced reboot.
 | A signed own image that fails its health gate reverts by itself to the own image before it, which then answers | Ventuno Q | [2026-12-18, the MCU's own image](docs/MEASURED.md#2026-12-18-the-mcus-own-image-whoami-over-usb) |
 | An own image that fails reverts by itself to Arduino's bootloader, read back identical to the flash backup | Ventuno Q | [2026-12-18, the MCU's own image](docs/MEASURED.md#2026-12-18-the-mcus-own-image-whoami-over-usb) |
 | Linux can attach to the running own image over SWD without resetting it, and read its state | Ventuno Q | [2026-12-18, the MCU's own image](docs/MEASURED.md#2026-12-18-the-mcus-own-image-whoami-over-usb) |
+| The MCU renders a server-side-include template with its own live values; Linux reads it in chunks, 20 of 20 whole and fully rendered, each a new render with a later uptime | Ventuno Q | [2026-12-18, the page verb](docs/MEASURED.md#2026-12-18-the-page-verb-the-mcus-page-served-over-http) |
+| A chunk naming an older render is refused, and every other `page` refusal answers as specified | Ventuno Q | [2026-12-18, the page verb](docs/MEASURED.md#2026-12-18-the-page-verb-the-mcus-page-served-over-http) |
+| Linux serves the page over HTTP: 200 for a page, 404 for none, 10 concurrent requests all 200 | Ventuno Q | [2026-12-18, the page verb](docs/MEASURED.md#2026-12-18-the-page-verb-the-mcus-page-served-over-http) |
 
 **Phase 3 gate: passed 2026-12-18.** `whoami` 20 of 20, parsed by the
 reference parser, and the health gate passes on it. The phase's second
-item, the `page` verb, is not started. The own image is on the board now,
-with Arduino's router and App Lab disabled while it is.
+item, the `page` verb, is done on image 0.2.0, which passed the same gate.
+The own image is on the board now, with Arduino's router and App Lab
+disabled while it is.
 
 See [`docs/PLAN.md`](docs/PLAN.md) for the order and the gates.

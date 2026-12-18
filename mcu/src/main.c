@@ -1,20 +1,23 @@
 /*
- * The Ventuno Q microcontroller's own image: `whoami` over USB, and nothing else.
+ * The Ventuno Q microcontroller's own image: `whoami` and `page` over USB.
  *
  * SPDX-License-Identifier: MIT
  *
  * Phase 3 in docs/PLAN.md. The MCU presents one USB serial port to the Linux
  * processor; each request arriving on it is a linkframe frame, answered by
- * the verb table below. One verb, whoami, served by shared/whoami_app.c.
+ * the verb table below. Two verbs: whoami, served by shared/whoami_app.c,
+ * and page, which renders a template in pages/ with this image's own
+ * values (shared/linkpage.c) for tools/pageproxy.py to serve over HTTP.
  *
  * RECEIVE IN THE INTERRUPT, PARSE IN A THREAD: the USB callback only moves
  * bytes into a ring, so the parser and the verb run where they may take
  * their time. Send the other way: replies go into a ring that the transmit
  * interrupt drains.
  *
- * See docs/notes/mcu/whoami.md.
+ * See docs/notes/mcu/whoami.md and docs/notes/mcu/page.md.
  */
 
+#include <stdio.h>
 #include <string.h>
 
 #include <zephyr/device.h>
@@ -27,6 +30,7 @@
 #include <zephyr/app_version.h>
 
 #include "linkframe.h"
+#include "linkpage.h"
 #include "linkverb.h"
 #include "whoami_app.h"
 
@@ -178,8 +182,23 @@ static void port_send(void *ctx, const uint8_t *data, size_t n)
 
 /* ---------------------------------------------------------------- verbs */
 
+static struct linkp_state pages;
+
+/* The table hands every verb the same context, so page's is bound here. */
+static uint8_t page_verb(void *ctx, const uint8_t *args, uint16_t args_len,
+			 uint8_t *out, size_t out_cap, size_t *out_len)
+{
+	ARG_UNUSED(ctx);
+	return linkp_verb(&pages, args, args_len, out, out_cap, out_len);
+}
+
+/*
+ * Both verbs are open: whoami is meant to be asked by anyone, and page
+ * shows only what whoami and the link counters already disclose.
+ */
 static const struct linkv_row rows[] = {
 	{ LINKV_V_WHOAMI, LINKV_OPEN, "whoami", whoami_app_verb },
+	{ LINKV_V_PAGE, LINKV_OPEN, "page", page_verb },
 };
 
 /* No verb here needs authorization, so no hook: a missing hook denies. */
@@ -255,16 +274,111 @@ static const struct whoami_app_cfg who = {
 	.link = "USB CDC-ACM 1209:0001 to the Linux processor",
 };
 
+/* ---------------------------------------------------------------- pages */
+
+static struct linkf_rx rx;
+
+static const uint8_t index_tmpl[] = {
+#include "pages/index.inc"
+};
+
+static const struct linkp_page page_list[] = {
+	{ "index", index_tmpl, sizeof(index_tmpl) },
+};
+
+/* The rendered page; the index template renders to about 2 KiB. */
+static uint8_t page_snap[8192];
+
+static int put_u32(char *buf, size_t cap, uint32_t v)
+{
+	return snprintf(buf, cap, "%u", (unsigned int)v);
+}
+
+static int put_text(char *buf, size_t cap, const char *s)
+{
+	return snprintf(buf, cap, "%s", s != NULL ? s : "(none)");
+}
+
+/*
+ * The values a template may name. Each is read at render time, so a page
+ * shows the moment it was rendered. A name not listed here renders as
+ * "(none)" and is counted (shared/linkpage.h).
+ */
+static int lookup(void *ctx, const char *name, char *buf, size_t cap)
+{
+	ARG_UNUSED(ctx);
+
+	if (strcmp(name, "fw") == 0) {
+		return put_text(buf, cap, who.fw);
+	}
+	if (strcmp(name, "board") == 0) {
+		return put_text(buf, cap, who.board);
+	}
+	if (strcmp(name, "link") == 0) {
+		return put_text(buf, cap, who.link);
+	}
+	if (strcmp(name, "restart") == 0) {
+		return put_text(buf, cap, restart_reason());
+	}
+	if (strcmp(name, "uptime") == 0) {
+		uint64_t s = uptime_ms() / 1000u;
+
+		return snprintf(buf, cap, "%ud %02u:%02u:%02u", (unsigned int)(s / 86400u),
+				(unsigned int)(s / 3600u % 24u), (unsigned int)(s / 60u % 60u),
+				(unsigned int)(s % 60u));
+	}
+	if (strcmp(name, "uptime_ms") == 0) {
+		/* By hand: 64-bit printf support is a library build option. */
+		char digits[21];
+		size_t i = sizeof(digits);
+		uint64_t v = uptime_ms();
+
+		digits[--i] = '\0';
+		do {
+			digits[--i] = (char)('0' + (int)(v % 10u));
+			v /= 10u;
+		} while (v != 0u && i > 0u);
+		return put_text(buf, cap, &digits[i]);
+	}
+	if (strcmp(name, "core_clock_mhz") == 0) {
+		return put_u32(buf, cap, who.cpu_hz / 1000000u);
+	}
+	if (strcmp(name, "verb_requests") == 0) {
+		return put_u32(buf, cap, counters.requests);
+	}
+	if (strcmp(name, "verb_unknown") == 0) {
+		return put_u32(buf, cap, counters.unknown_verb);
+	}
+	if (strcmp(name, "frames") == 0) {
+		return put_u32(buf, cap, rx.stats.frames);
+	}
+	if (strcmp(name, "crc_errors") == 0) {
+		return put_u32(buf, cap, rx.stats.crc_errors);
+	}
+	if (strcmp(name, "frame_timeouts") == 0) {
+		return put_u32(buf, cap, rx.stats.timeouts);
+	}
+	if (strcmp(name, "page_renders") == 0) {
+		return put_u32(buf, cap, pages.counters.renders);
+	}
+	if (strcmp(name, "page_stale") == 0) {
+		return put_u32(buf, cap, pages.counters.stale);
+	}
+	return -1;
+}
+
 /* ----------------------------------------------------------------- main */
 
 static uint8_t rx_frame[LINKF_MAX_FRAME];
 
 int main(void)
 {
-	static struct linkf_rx rx;
-
 	read_restart_reason();
 	whoami_app_init(&who);
+	if (linkp_init(&pages, page_list, ARRAY_SIZE(page_list), lookup, NULL,
+		       page_snap, sizeof(page_snap)) != 0) {
+		return 0;
+	}
 	if (linkf_rx_init(&rx, rx_frame, sizeof(rx_frame), on_frame, NULL) != LINKF_OK) {
 		return 0;
 	}

@@ -16,6 +16,73 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-18, the page verb: the MCU's page, served over HTTP
+
+**Board:** Ventuno Q, the same session as the entry below (`boot_id`
+`5e92d936…`; no Linux restart). **Tools:** `mcu/` at 0.2.0, built as
+before; `tools/mcuflash.py`, `tools/mcuwhoami.py` and `tools/pageproxy.py`
+on the board, run as `arduino`; for the refusals, a script asking the
+device directly through `mcuwhoami.Port`. How it works:
+[`docs/notes/mcu/page.md`](notes/mcu/page.md) and
+[`docs/notes/shared/linkpage.md`](notes/shared/linkpage.md).
+
+**Flash:** image 0.2.0, 57484 bytes, SHA-256 `804bd04a…377c`, over the
+0.1.0 image. Rollback 65536 bytes from 0x08000000; read back matches;
+`whoami` answered with the token after 0.6 s; KEPT, exit 0.
+
+**Gate, on 0.2.0:** `mcuwhoami.py --count 20`, 20 of 20 parsed cleanly
+with token `ventunoq-mcu-whoami`, reporting `fw 0.2.0`.
+
+**Pages:** `pageproxy.py --count 20`, twice. Each fetch was required to be
+a whole page, fully rendered, with a later uptime than the one before.
+
+| Run | Result | Page | Time per fetch |
+|---|---|---|---|
+| 1 | 20 of 20; renders 1 to 20; 0 stale restarts | 1576 to 1577 bytes, 2 chunks | 5.5 to 9.9 ms for fetches 1 to 10, 16.6 to 29.5 ms for 11 to 20 |
+| 2 | 20 of 20; renders 24 to 43; 0 stale restarts | 1577 to 1579 bytes | 6.2 to 9.3 ms for fetches 1 to 4, 18.0 to 30.0 ms for 5 to 20 |
+
+The time is measured on Linux around one whole fetch, both chunks and the
+50 ms pause between fetches excluded. **Not explained:** the step from
+about 9 ms to about 29 ms. In run 1 it came with the page growing by one
+byte; in run 2 it came between two fetches of the same size, so the size
+is not the cause.
+
+**Refusals,** asked of the device directly:
+
+| Request | Answer |
+|---|---|
+| render 0, `index` | status 0: render 21, total 1577, offset 0, 1000 bytes |
+| chunk at 1000 of render 21 | status 0: 577 bytes |
+| render 0 again | status 0: render 22 |
+| chunk at 1000 naming render 21 | status 5, "stale render; ask again with render 0" |
+| chunk at 1000 naming render 22 | status 0: 577 bytes |
+| offset 1578 | status 3, "offset past the end" |
+| offset 1577, the total | status 0: no bytes |
+| render 0 with offset 5 | status 3, "render 0 needs offset 0" |
+| page `absent` | status 3, "no such page" |
+| page `../x` | status 3, "bad page name" |
+| verb 0x7E | status 1, "no such verb on this build" |
+
+**HTTP,** `pageproxy.py` on 127.0.0.1:8080, asked with curl on the board:
+
+| Request | Answer |
+|---|---|
+| `GET /` | 200, 1579 bytes, `text/html; charset=utf-8`, 11.9 ms |
+| `GET /index` | 200, 1579 bytes, 7.3 ms |
+| `GET /index?x=1` | 200, 1579 bytes |
+| `GET /absent` | 404, "no such page: absent" |
+| `GET /a/b` | 404, without asking the device |
+| `HEAD /` | 200, `Cache-Control: no-store`, `X-Render: 47` |
+| 10 `GET /` at once | all 200 |
+
+The rendered page showed `fw` 0.2.0, the board and link text `whoami`
+reports, uptime, 240 MHz, restart "reset pin", and the counters: 74
+requests, 1 unknown verb, 74 frames, 0 check-field errors, 0 abandoned
+frames, 22 renders, 1 stale request. No variable rendered as `(none)`.
+
+**Not shown:** the server reached from another machine (`--bind`); the
+image across a Linux reboot.
+
 ## 2026-12-18, the MCU's own image: whoami over USB
 
 **Board:** Ventuno Q, the same session as the entry below (`boot_id`

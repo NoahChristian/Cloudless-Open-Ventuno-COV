@@ -39,6 +39,7 @@ extern "C" {
  * every version of this protocol - it is how a host finds out what the rest
  * of the numbers mean. */
 #define LINKV_V_WHOAMI   0x01u
+#define LINKV_V_PAGE     0x02u  /* shared/linkpage.h */
 
 /* Status byte in a reply. */
 #define LINKV_S_OK          0x00u

@@ -1,4 +1,4 @@
-# The Ventuno Q microcontroller's own image: whoami over USB.
+# The Ventuno Q microcontroller's own image: whoami and page over USB.
 #
 # SPDX-License-Identifier: MIT
 #
@@ -25,5 +25,15 @@ target_sources(app PRIVATE
   src/main.c
   ${REPO}/shared/linkframe.c
   ${REPO}/shared/linkverb.c
+  ${REPO}/shared/linkpage.c
   ${REPO}/shared/whoami_app.c
   ${REPO}/vendor/whoami-spec/ref/c/whoami_core.c)
+
+# Each template in pages/ is compiled in as a byte array, included by
+# src/main.c as pages/NAME.inc from the build directory.
+set(PAGES_OUT ${ZEPHYR_BINARY_DIR}/include/generated/pages)
+foreach(page index)
+  generate_inc_file_for_target(app
+    ${CMAKE_CURRENT_LIST_DIR}/pages/${page}.shtml
+    ${PAGES_OUT}/${page}.inc)
+endforeach()

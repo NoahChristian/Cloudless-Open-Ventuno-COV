@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="refresh" content="5">
+<title>Ventuno Q microcontroller</title>
+<style>
+body { font-family: system-ui, sans-serif; margin: 2em; color: #222; }
+h1 { font-size: 1.4em; }
+table { border-collapse: collapse; }
+th, td { text-align: left; padding: 0.25em 1em 0.25em 0; border-bottom: 1px solid #ddd; }
+th { font-weight: normal; color: #555; }
+td { font-family: ui-monospace, monospace; }
+footer { margin-top: 2em; font-size: 0.85em; color: #666; }
+</style>
+</head>
+<body>
+<h1>Ventuno Q microcontroller</h1>
+<p>Rendered by the microcontroller from this template, with its own values,
+and read out over USB by the Linux processor, which serves it here.</p>
+<table>
+<tr><th>Firmware</th><td><!--#echo var="fw" --></td></tr>
+<tr><th>Board</th><td><!--#echo var="board" --></td></tr>
+<tr><th>Uptime</th><td><!--#echo var="uptime" --> (<!--#echo var="uptime_ms" --> ms)</td></tr>
+<tr><th>Core clock</th><td><!--#echo var="core_clock_mhz" --> MHz</td></tr>
+<tr><th>Last restart</th><td><!--#echo var="restart" --></td></tr>
+<tr><th>Link</th><td><!--#echo var="link" --></td></tr>
+</table>
+<h2>Counters since restart</h2>
+<table>
+<tr><th>Requests answered</th><td><!--#echo var="verb_requests" --></td></tr>
+<tr><th>Unknown verbs</th><td><!--#echo var="verb_unknown" --></td></tr>
+<tr><th>Frames received</th><td><!--#echo var="frames" --></td></tr>
+<tr><th>Frames refused for their check field</th><td><!--#echo var="crc_errors" --></td></tr>
+<tr><th>Partial frames abandoned</th><td><!--#echo var="frame_timeouts" --></td></tr>
+<tr><th>Pages rendered</th><td><!--#echo var="page_renders" --></td></tr>
+<tr><th>Stale chunk requests</th><td><!--#echo var="page_stale" --></td></tr>
+</table>
+<footer>cloudless-open-ventuno. This page refreshes every 5 seconds.</footer>
+</body>
+</html>

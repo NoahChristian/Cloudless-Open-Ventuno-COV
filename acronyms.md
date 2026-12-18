@@ -56,6 +56,7 @@ python tools/acrocheck.py --staged || exit 1
 | `HAL` | hardware abstraction layer |
 | `HMX` | Hexagon matrix extensions, the matrix unit in Qualcomm's Hexagon processor |
 | `HSE` | high-speed external oscillator, an STM32 clock source |
+| `HTML` | Hypertext Markup Language |
 | `HTTP` | Hypertext Transfer Protocol |
 | `HVX` | Hexagon vector extensions |
 | `I2C` | Inter-Integrated Circuit, a two-wire bus |
@@ -113,6 +114,8 @@ repository adds its own exceptions.
 | Term | Why it is capitalized |
 |---|---|
 | `TOP` | the name of sheet 1 of the Ventuno Q schematic |
+| `NAME` | a placeholder for a name, as in `<!--#echo var="NAME" -->` |
+| `GET`, `HEAD` | HTTP request methods, written as the protocol spells them |
 | `NULL` | the C null pointer, as the language spells it |
 | `ACTION` | from the MIT License text in `vendor/whoami-spec/LICENSE.md`, which is written in capitals and is quoted unmodified |
 | `AN` | MIT License text, as above |

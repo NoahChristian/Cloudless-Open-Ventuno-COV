@@ -61,16 +61,16 @@ def find_port(vid=VID, pid=PID):
     return found
 
 
-def request(seq, args=b""):
-    return linkframe.encode(T_REQUEST, bytes([V_WHOAMI, seq & 0xFF]) + args)
+def request(seq, args=b"", verb=V_WHOAMI):
+    return linkframe.encode(T_REQUEST, bytes([verb, seq & 0xFF]) + args)
 
 
-def match_reply(frame, seq):
+def match_reply(frame, seq, verb=V_WHOAMI):
     """(status, body) if `frame` is the reply to request `seq`, else None."""
     ftype, payload = frame
     if ftype != T_REPLY or len(payload) < 3:
         return None
-    if payload[0] != V_WHOAMI or payload[1] != (seq & 0xFF):
+    if payload[0] != verb or payload[1] != (seq & 0xFF):
         return None
     return payload[2], bytes(payload[3:])
 
@@ -84,8 +84,8 @@ class Port:
         termios.tcflush(self.fd, termios.TCIOFLUSH)
         self.dec = linkframe.Decoder()
 
-    def ask(self, seq, timeout):
-        os.write(self.fd, request(seq))
+    def ask(self, seq, timeout, verb=V_WHOAMI, args=b""):
+        os.write(self.fd, request(seq, args, verb))
         deadline = time.monotonic() + timeout
         while True:
             left = deadline - time.monotonic()
@@ -95,7 +95,7 @@ class Port:
             if not r:
                 return None
             for frame in self.dec.feed(os.read(self.fd, 4096)):
-                got = match_reply(frame, seq)
+                got = match_reply(frame, seq, verb)
                 if got is not None:
                     return got
 

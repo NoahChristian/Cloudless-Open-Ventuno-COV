@@ -48,6 +48,22 @@ itself, with its own appid token. The Ventuno Q's own image answers as
 `ventunoq-mcu-whoami`, registered 2026-12-18 and defined by
 `mcu/CMakeLists.txt`.
 
+## Pages: `shared/linkpage.h`
+
+Verb 0x02, `page`. The device renders a Hypertext Markup Language (HTML)
+template with its own live values; the host reads the result in chunks.
+
+| Direction | Bytes after verb and sequence | Notes |
+|---|---|---|
+| request | render(2) offset(2) name | little-endian; render 0 means "render now" and needs offset 0; name is 1 to 32 of `[a-z0-9-]` |
+| reply, status 0 | render(2) total(2) offset(2) then page bytes | at most 1000 page bytes per reply; render is never 0 |
+
+A host reads offset 0 with render 0, then each later offset under the
+render number it was given, until it holds `total` bytes. A chunk naming a
+render or page that is no longer current is refused with status 5, and the
+host starts again from render 0. The refusals, and why a page is a
+snapshot, are in [`notes/shared/linkpage.md`](notes/shared/linkpage.md).
+
 ## Transport status: `shared/linkstatus.h`
 
 A transport describes itself as text `key=value` lines, so a host can read
@@ -58,6 +74,5 @@ what it is talking to without a version table. See
 
 - The USB descriptors and endpoint layout of the Ventuno Q's vendor
   interface (Phase 4).
-- The `page` verb's request and stream format (Phase 3).
 
 Each is specified here before its first image is flashed.

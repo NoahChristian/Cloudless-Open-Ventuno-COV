@@ -60,6 +60,7 @@ in [`docs/MEASURED.md`](docs/MEASURED.md).
 | `tools/mcuimg.py sign` | Signs a sketch (default) or this project's own image (`--target app`) with this project's key | the private key, kept outside the repository; `cryptography` |
 | `tools/mcuflash.py flash` | Writes a signed image to the microcontroller, reads it back, health-gates it, keeps or reverts | copy it, `mcuimg.py`, `bridgebench.py`, `mcuwhoami.py`, `linkframe.py`, `vendor/whoami-spec/ref/python/whoami.py` and `keys/mcu-sketch-p256.pub.pem` to the board; the board's own `cryptography` and OpenOCD |
 | `tools/mcuwhoami.py --count 20` | Asks the own image `whoami` over its USB port and parses each reply with the specification's reference parser | copied to the board with the files above |
+| `tools/pageproxy.py` | Serves the own image's pages over HTTP on 127.0.0.1:8080 (`--bind` to widen); `--count 20` checks the index page | copied to the board beside `mcuwhoami.py` |
 
 Keep `--out` folders outside the repository: a backup is the board's whole
 storage, credentials and all.
