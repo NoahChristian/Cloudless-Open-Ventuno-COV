@@ -85,6 +85,11 @@ times, checking after each. With no health method recorded it does
 nothing. `board/systemd/cov-mcu-resync.service` runs it once after the
 router starts.
 
+On a clean reboot the stock router unit already resets the MCU as it
+stops, so the MCU comes back answering. The unit is for the reboot where
+that stop never runs: a crash, a power cut, a forced reboot. That is the
+case it was tested in.
+
 ## BOOT0
 
 Line 47 of GPIO chip 2 is the MCU's BOOT0. Held high across a reset, the

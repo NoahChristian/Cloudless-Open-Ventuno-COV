@@ -49,13 +49,14 @@ refuses them, so that is the top of the Bridge baseline, not 64 KiB.
 | A signed image that fails its health gate reverts by itself to the image before it, which then answers | Ventuno Q | [2026-12-18, signed MCU flash from Linux](docs/MEASURED.md#2026-12-18-signed-mcu-flash-from-linux-keep-revert-resync-boot0) |
 | Linux is not restarted by any of it: the same `boot_id` before and after every run | Ventuno Q | [2026-12-18, signed MCU flash from Linux](docs/MEASURED.md#2026-12-18-signed-mcu-flash-from-linux-keep-revert-resync-boot0) |
 | The stock factory sketch is restored from backup, and the whole MCU flash reads back identical to it | Ventuno Q | [2026-12-18, signed MCU flash from Linux](docs/MEASURED.md#2026-12-18-signed-mcu-flash-from-linux-keep-revert-resync-boot0) |
+| After a forced Linux reboot with the MCU silent, the resync unit finds it silent, resets it once, and it answers | Ventuno Q | [2026-12-18, signed MCU flash from Linux](docs/MEASURED.md#2026-12-18-signed-mcu-flash-from-linux-keep-revert-resync-boot0) |
 | The resync check answers without a reset when the MCU answers, resets once when it is silent, and stops after three | Ventuno Q | [2026-12-18, signed MCU flash from Linux](docs/MEASURED.md#2026-12-18-signed-mcu-flash-from-linux-keep-revert-resync-boot0) |
 | Line 47 of GPIO chip 2 is the MCU's BOOT0 | Ventuno Q | [2026-12-18, signed MCU flash from Linux](docs/MEASURED.md#2026-12-18-signed-mcu-flash-from-linux-keep-revert-resync-boot0) |
 
 **Phase 2 gate: passed 2026-12-18.** Flash, gate and confirm, two
 forced-bad images reverted by themselves, Linux uptime unbroken
 throughout, and the stock firmware restored from backup and read back
-identical. Not yet shown: the resync unit installed and run by systemd
-across a real reboot; its logic was run by hand.
+identical. The boot-time resync unit is installed on the board and brought
+a silent MCU back after a forced reboot.
 
 See [`docs/PLAN.md`](docs/PLAN.md) for the order and the gates.

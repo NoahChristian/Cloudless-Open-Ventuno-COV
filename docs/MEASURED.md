@@ -78,9 +78,30 @@ from system memory, which presents a USB device firmware upgrade (DFU)
 device. Attaching over SWD without a reset did not read the program
 counter in any of the three states.
 
-**Not shown:** the resync unit run by systemd across a real Linux
-reboot; it was run by hand above. Writing over the bootloader, which no
-tool here does.
+**The resync unit across a reboot.** `board/systemd/cov-mcu-resync.service`
+installed and enabled; the echo sketch flashed and kept; the MCU silenced
+with the same 5-notification burst; then, after `sync`, a forced reboot
+(`systemctl reboot --force --force`), which skips stopping services. That
+matters: the stock router unit resets the MCU when it is stopped, so after
+a clean reboot the MCU comes back answering whatever this unit does. A
+forced reboot is the case of a crash or power cut. From that boot's
+journal (seconds since boot):
+
+| Time | Event |
+|---|---|
+| 19.5 | the unit starts, after `arduino-router` |
+| 39.7 | check 0: `method cov_bench_echo not available` for 20 s; reset 1 of 3 |
+| 40.6 | the router reopens `/dev/ttyACM0` |
+| 40.8 | check 1: echoed after 1.0 s; in step after 1 reset |
+| 40.9 | the unit exits, status 0 |
+
+The `boot_id` changed across the reboot, as it must. The root file
+system's journal was replayed at mount (`recovery complete`), with no
+errors logged. The stock factory sketch was then written back the same way
+and kept, and the unit left enabled: with no health method recorded for
+the stock sketch, it does nothing at boot.
+
+**Not shown:** writing over the bootloader, which no tool here does.
 
 ## 2026-12-18, stock Bridge calls to the MCU, both directions
 
