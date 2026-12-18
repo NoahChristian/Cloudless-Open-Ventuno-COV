@@ -47,9 +47,19 @@ Measure before changing anything.
   procedure call (RPC) protocol and never against the router's source:
   round-trip latency (50th and 99th percentile) and sustained throughput,
   both directions, for `call` and `notify`, payloads 1 B to 64 KiB.
+- Ventuno Q only: whether the stock image lets unsigned user code run on
+  the compute digital signal processor (DSP). This is a go or no-go for the
+  Phase 8 Hexagon steps and for the NPU section, so it is answered before
+  any transport work, not after it.
+- The four Phase 8 reference kernels on the central processing unit (CPU),
+  built with GCC on the stock image and nothing else installed: throughput
+  and latency, both boards. These are the numbers every Phase 8 engine is
+  compared against, and they say whether the CPU alone keeps up with
+  Phase 6 rates.
 
-**Gate:** stock numbers in `MEASURED.md` with method and command. This is
-the bar every later phase is measured against.
+**Gate:** stock numbers in `MEASURED.md` with method and command, the DSP
+answer recorded with how it was established, and the CPU kernel numbers.
+This is the bar every later phase is measured against.
 
 ## Phase 2: Linux owns the MCU flash over SWD
 
@@ -121,8 +131,8 @@ functions allow an SPI there.
 
 ## Phase 8: compute engines on the SoC (Ventuno Q NPU; CPU and GPU on both)
 
-The same reference kernels on each engine, checked against the central
-processing unit (CPU) result: a 64-tap finite impulse response (FIR) filter,
+The same reference kernels on each engine, checked against the Phase 1 CPU
+result: a 64-tap finite impulse response (FIR) filter,
 a 4096-point fast Fourier transform (FFT), decimate-by-16, and 24-bit
 converter blocks to 32-bit floating point.
 
@@ -133,10 +143,9 @@ converter blocks to 32-bit floating point.
 | Hexagon V73 vector extensions (HVX) | `toolchain_for_hexagon`, QEMU for tests | DSP runtime and firmware |
 | Hexagon V73 matrix extensions (HMX) | llama.cpp `ggml-hexagon` | as HVX, plus QNN if used |
 
-DSP is digital signal processor; QNN is Qualcomm AI Engine Direct. First
-check whether the image allows unsigned user code on the compute DSP; if it
-does not, HVX and HMX are QNN-only, and that is recorded and the HVX and HMX
-steps stop.
+QNN is Qualcomm AI Engine Direct. If Phase 1 found that the image does not
+allow unsigned user code on the compute DSP, HVX and HMX are QNN-only, and
+that is recorded and the HVX and HMX steps stop.
 
 **Gate:** a table of throughput, latency, power if measurable, and which
 closed parts each engine needed.
