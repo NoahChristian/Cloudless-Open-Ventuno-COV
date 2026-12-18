@@ -2,10 +2,15 @@
 #
 # Boot-time resync of the Ventuno Q microcontroller (MCU) link. The MCU has
 # its own reset line, so a Linux reboot leaves it running whatever state it
-# was in. After the router is up, this calls the health method recorded for
-# the image on the chip; only if that goes unanswered does it reset the MCU,
-# at most three times. See tools/mcuflash.py, `resync`, and
+# was in. This calls the health check recorded for the image on the chip -
+# a Bridge method through the router for a sketch, whoami on the USB port
+# for this project's own image - and only if that goes unanswered does it
+# reset the MCU, at most three times. See tools/mcuflash.py, `resync`, and
 # docs/notes/mcu/flash.md.
+#
+# ORDERED AFTER THE ROUTER, NEVER REQUIRING IT: a requirement would start
+# the router at boot even while it is disabled for an own image, and the
+# router would then take that image's port.
 #
 # Install, as root, with the tools copied to /home/arduino/cov:
 #   install -m 644 cov-mcu-resync.service /etc/systemd/system/
@@ -14,7 +19,6 @@
 [Unit]
 Description=Resync the MCU link after boot (cloudless-open-ventuno)
 After=arduino-router.service
-Requires=arduino-router.service
 
 [Service]
 Type=oneshot

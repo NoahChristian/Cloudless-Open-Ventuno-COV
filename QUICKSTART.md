@@ -57,8 +57,33 @@ in [`docs/MEASURED.md`](docs/MEASURED.md).
 | `tools/kernelbench.py` | Times the reference kernels on each core | an aarch64 Linux gcc (`--cc`; `--wsl DISTRO` on Windows) |
 | `tools/bridgebench.py` | Times Bridge calls and notifications through the router | Python 3 on the board; copy it there and run it |
 | `tools/dspcheck.py` | Answers whether unsigned code runs on the compute digital signal processor | the aarch64 gcc, and a clang listing the Hexagon target (`--hexagon-cc`, `--hexagon-wsl`) |
-| `tools/mcuimg.py sign` | Signs a sketch image with this project's key | the private key, kept outside the repository; `cryptography` |
-| `tools/mcuflash.py flash` | Writes a signed image to the microcontroller, reads it back, health-gates it, keeps or reverts | copy it, `mcuimg.py`, `bridgebench.py` and `keys/mcu-sketch-p256.pub.pem` to the board; the board's own `cryptography` and OpenOCD |
+| `tools/mcuimg.py sign` | Signs a sketch (default) or this project's own image (`--target app`) with this project's key | the private key, kept outside the repository; `cryptography` |
+| `tools/mcuflash.py flash` | Writes a signed image to the microcontroller, reads it back, health-gates it, keeps or reverts | copy it, `mcuimg.py`, `bridgebench.py`, `mcuwhoami.py`, `linkframe.py`, `vendor/whoami-spec/ref/python/whoami.py` and `keys/mcu-sketch-p256.pub.pem` to the board; the board's own `cryptography` and OpenOCD |
+| `tools/mcuwhoami.py --count 20` | Asks the own image `whoami` over its USB port and parses each reply with the specification's reference parser | copied to the board with the files above |
 
 Keep `--out` folders outside the repository: a backup is the board's whole
 storage, credentials and all.
+
+## The microcontroller's own image
+
+`mcu/` is a Zephyr application for the board defined in
+`boards/cov/ventunoq_mcu/`. In a west workspace made from this repository's
+`west.yml`, with the SDK above:
+
+```sh
+west build -b ventunoq_mcu mcu
+python tools/mcuimg.py sign --key PRIVATE.pem --name NAME --target app \
+    --health whoami:ventunoq-mcu-whoami build/zephyr/zephyr.bin OUT.covimg
+```
+
+It replaces Arduino's bootloader at 0x08000000, so while it is on the chip
+the Arduino router and App Lab are stopped and disabled: the router opens
+the same serial port. On the board, before the first own-image flash:
+
+```sh
+sudo systemctl disable --now arduino-router-serial.path arduino-app-cli \
+    arduino-router-serial arduino-router
+```
+
+and after reverting to Arduino's bootloader, `enable --now` the same four.
+See [`docs/notes/mcu/flash.md`](docs/notes/mcu/flash.md).

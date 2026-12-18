@@ -1,0 +1,10 @@
+# The Arduino Ventuno Q's STM32H5F5 microcontroller, as this project runs it.
+#
+# SPDX-License-Identifier: MIT
+
+board:
+  name: ventunoq_mcu
+  full_name: Arduino Ventuno Q microcontroller (cloudless-open-ventuno)
+  vendor: cov
+  socs:
+    - name: stm32h5f5xx

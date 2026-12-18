@@ -44,8 +44,9 @@ and a body. Verbs are a table, so adding one is a row. See
 The first verb on every image. The report format is the whoami
 specification, vendored under `vendor/whoami-spec/`; `shared/whoami_app.c`
 fills in this project's fields. Each microcontroller image reports for
-itself, with its own appid token. Tokens are not registered yet
-(`tools/linkgaps.py`, `whoami-tokens`).
+itself, with its own appid token. The Ventuno Q's own image answers as
+`ventunoq-mcu-whoami`, registered 2026-12-18 and defined by
+`mcu/CMakeLists.txt`.
 
 ## Transport status: `shared/linkstatus.h`
 

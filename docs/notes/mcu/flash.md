@@ -1,6 +1,6 @@
 # Writing the microcontroller from Linux
 
-Phase 2 of [`docs/PLAN.md`](../../PLAN.md): Linux writes the Ventuno Q's
+Phases 2 and 3 of [`docs/PLAN.md`](../../PLAN.md): Linux writes the Ventuno Q's
 microcontroller unit (MCU) only from a signed image, checks what landed,
 and keeps it only if the MCU then answers. The tools are
 `tools/mcuimg.py` (the image format, signing and verifying) and
@@ -75,6 +75,55 @@ found on the chip. The stock factory sketch stays recoverable from the
 Phase 1 flash backup: it is bytes 0x100000 to 0x115348 of `bank0.bin`,
 signed like any other image with no health method.
 
+**Every session connects halted at the reset vector** (`reset halt`),
+before any image code runs. OpenOCD's flash routine runs from static random-access memory (SRAM), and an
+image that turns on the memory protection unit (MPU) marks SRAM
+non-executable. Phase 2 connected with `reset` then `halt`, which let the
+image run first; that worked under Arduino's bootloader, and every write
+timed out once this project's own image was on the chip.
+
+## Own images
+
+Phase 3's image (`mcu/`, target `ventunoq-mcu-app`) goes at 0x08000000 in
+place of Arduino's bootloader, so `flash` differs in four steps:
+
+- **Step 2: no bootloader is required, and the router must be stopped.**
+  The router opens `/dev/ttyACM0` by name, which is the name the own
+  image's port takes. Four units are involved, and stopping the router
+  alone is undone within seconds: it restarts itself
+  (`Restart=always`), `arduino-app-cli` wants it, and
+  `arduino-router-serial.path` restarts the serial proxy, which requires
+  it. All four live in `/etc/systemd/system`, so a runtime mask in `/run`
+  does not hold them either. The flasher cannot stop them without root;
+  it refuses (`router-running`) and prints the command:
+
+      sudo systemctl disable --now arduino-router-serial.path \
+          arduino-app-cli arduino-router-serial arduino-router
+
+  `enable --now` the same four after reverting to Arduino's bootloader.
+- **Step 3: the rollback covers every byte the write can erase.** It is
+  read from 0x08000000, the larger of what is there now and the new image,
+  rounded up to the 8 KiB erase sector. What is there now is the own image
+  `current.json` records, or else Arduino's bootloader, whose reach is the
+  size of the `.bin` shipped beside its `.elf`. The rollback is always read
+  from the chip, never rebuilt from the shipped file: the two differ in two
+  4-byte words.
+- **Step 4: the new image is padded with 0xFF to the rollback's length,**
+  so nothing of a longer old occupant is left behind it.
+- **Step 6: the health gate is `whoami:<token>`.** `tools/mcuwhoami.py`
+  asks over the own image's port until a reply parses with the
+  specification's reference parser and carries the token.
+
+A revert from an own image to Arduino's bootloader cannot check the
+bootloader's health, because that goes through the router, which is
+stopped; the read-back is the evidence, and the flasher says so.
+
+**Line 95 of GPIO chip 2.** The router unit drives it high after starting
+and low after stopping. After a reset with it low, Arduino's bootloader
+presented no USB device for as long as it was watched (45 s); about 11 s
+after it went high, the bootloader presented 1209:ca01. Taking it low again
+did not remove a device already present. The own image does not read it.
+
 ## Resync at boot
 
 The MCU has its own reset line, so rebooting Linux leaves the MCU in
@@ -82,8 +131,11 @@ whatever state it was in, the router's included. `mcuflash.py resync`
 reads `current.json`, calls the recorded health method, and only if it
 goes unanswered pulses the reset line (78, low for 0.1 s), up to three
 times, checking after each. With no health method recorded it does
-nothing. `board/systemd/cov-mcu-resync.service` runs it once after the
-router starts.
+nothing. For an own image the check is `whoami` on its port.
+`board/systemd/cov-mcu-resync.service` runs it once at boot, ordered after
+the router but not requiring it: a requirement would start the router
+while it is disabled for an own image, and the router would take the
+image's port.
 
 On a clean reboot the stock router unit already resets the MCU as it
 stops, so the MCU comes back answering. The unit is for the reboot where

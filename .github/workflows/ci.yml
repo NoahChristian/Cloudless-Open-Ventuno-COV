@@ -1,6 +1,6 @@
-# Continuous integration: the host selftests, the version pins and the
-# openness ledger. No firmware exists yet; the west build job arrives with
-# Phase 3, against the versions QUICKSTART.md names.
+# Continuous integration: the host selftests, the version pins, the
+# openness ledger, and a west build of the microcontroller's own image
+# against the versions QUICKSTART.md names.
 #
 # SPDX-License-Identifier: MIT
 #
@@ -54,11 +54,11 @@ jobs:
       - name: every LEDGER.md row has a license, a tier and a date
         run: python tools/ledgercheck.py
 
-  # No firmware is built yet. This job sets up the Zephyr workspace and the
-  # software development kit (SDK) so the pins are checked against what west
-  # actually fetched, from the first commit. Phase 3 adds the build steps.
+  # Sets up the Zephyr workspace and the software development kit (SDK),
+  # checks the pins against what west actually fetched, then builds the
+  # microcontroller's own image (mcu/) for the board defined in boards/.
   firmware:
-    name: Zephyr workspace resolves to the pinned revisions
+    name: Zephyr workspace resolves to the pinned revisions, and mcu/ builds
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -78,3 +78,6 @@ jobs:
 
       - name: west resolved the revisions QUICKSTART.md names
         run: python cloudless-open-ventuno/tools/buildpins.py --west
+
+      - name: the microcontroller's own image builds
+        run: west build -b ventunoq_mcu -d build/mcu cloudless-open-ventuno/mcu

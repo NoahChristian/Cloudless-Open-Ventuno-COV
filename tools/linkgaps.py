@@ -51,18 +51,6 @@ GAPS = [
                     "PG14 and the QCS8275 pin multiplexing for GPIO 69, 92, "
                     "42, 63, 95 and 96, both cited",
     },
-    {
-        "key": "whoami-tokens",
-        "board": "Ventuno Q",
-        "claim": "the firmware image answers to its own registered appid "
-                 "token",
-        "why": "no token is registered yet. shared/whoami_app.h refuses to "
-               "compile for any target until one is, and the host selftests "
-               "use a placeholder",
-        "exercise": "Phase 3: register the image's token, map the target "
-                    "to it in shared/whoami_app.h, and read it back from "
-                    "the board 20 times out of 20",
-    },
 ]
 
 BOARDS = ("Ventuno Q", "UNO Q", "both")

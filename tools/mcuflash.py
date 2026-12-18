@@ -35,6 +35,21 @@ flash, in order, each step able to stop the run:
 Linux is never restarted: each run prints the kernel's boot_id and uptime
 before and after, so an unbroken session is shown, not assumed.
 
+THIS PROJECT'S OWN IMAGE (target ventunoq-mcu-app, Phase 3) goes at
+0x08000000 in place of Arduino's bootloader, so steps 2 to 6 differ:
+
+  2. no bootloader is required. The arduino-router units must be stopped
+     instead, because the router opens /dev/ttyACM0 by name and the own
+     image presents that port; a running router stops the run: exit 2.
+  3. the rollback is read from 0x08000000, covering the larger of what is
+     there now and the new image, rounded up to the 8 KiB erase sector, so
+     every byte the write can erase is saved first.
+  6. the health gate asks whoami over the image's own USB port
+     (tools/mcuwhoami.py) and requires the manifest's appid token.
+
+Reverting an own image puts Arduino's bootloader back; the factory sketch
+at 0x08100000 was never touched, because an own image must end below it.
+
 State lives in ~/.local/state/cov-mcu: rollback.bin with rollback.json,
 and current.json, which records what was last written and its health
 method. See docs/notes/mcu/flash.md.
@@ -64,8 +79,18 @@ GPIOCHIP = "2"
 RESET_LINE = 78
 BOOT0_LINE = 47
 
+SECTOR = 8192
+# Stopped while an own image is on the chip; see docs/notes/mcu/flash.md.
+ROUTER_UNITS = ["arduino-router-serial.path", "arduino-app-cli",
+                "arduino-router-serial", "arduino-router"]
+
+# HALTED AT THE RESET VECTOR, before any image code runs. An image that
+# turns on the memory protection unit marks SRAM non-executable, and
+# OpenOCD's flash routine runs from SRAM: with `reset` then `halt`, this
+# project's own image ran first and every later write timed out
+# (2026-12-18, docs/MEASURED.md).
 CONNECT = ["reset_config srst_only srst_nogate srst_push_pull connect_assert_srst",
-           "init", "reset", "halt"]
+           "init", "reset halt"]
 # The stock upload's last steps, as recorded in docs/PROVENANCE.md: reset,
 # then the write to 0x40036400 that lets the sketch start.
 RESTART = ["reset", "sleep 100", "mww 0x40036400 0xCAFFEEEE"]
@@ -129,10 +154,10 @@ def inspect_chip(work, bootloader):
     return marker(log, "BOOTLOADER OK"), mcuimg.sketch_length(h + b"\0" * 16)
 
 
-def read_region(work, name, length):
+def read_region(work, name, length, addr=mcuimg.SKETCH_ADDR):
     out = os.path.join(work, name + ".bin")
     rc, log = ocd(work, name, CONNECT + [
-        "dump_image %s 0x%08x %d" % (out, mcuimg.SKETCH_ADDR, length),
+        "dump_image %s 0x%08x %d" % (out, addr, length),
         "echo \"COV READ\""] + RESTART)
     if not marker(log, "READ") or not os.path.isfile(out):
         return None
@@ -141,30 +166,85 @@ def read_region(work, name, length):
     return data if len(data) == length else None
 
 
-def write_region(work, name, image):
+def write_region(work, name, image, addr=mcuimg.SKETCH_ADDR):
     path = os.path.join(work, name + ".img")
     with open(path, "wb") as f:
         f.write(image)
     rc, log = ocd(work, name, CONNECT + [
-        "flash write_image erase %s 0x%08x bin" % (path, mcuimg.SKETCH_ADDR),
+        "flash write_image erase %s 0x%08x bin" % (path, addr),
         "echo \"COV WRITTEN\""])
     return marker(log, "WRITTEN")
 
 
-def write_and_read_back(work, tag, image):
+def write_and_read_back(work, tag, image, addr=mcuimg.SKETCH_ADDR):
     """Write, then read back in a separate session. True if they match."""
-    if not write_region(work, "write-" + tag, image):
+    if not write_region(work, "write-" + tag, image, addr):
         say("  write: OpenOCD did not report the write; see", work)
         return False
-    back = read_region(work, "readback-" + tag, len(image))
+    back = read_region(work, "readback-" + tag, len(image), addr)
     want = hashlib.sha256(image).hexdigest()
     got = hashlib.sha256(back).hexdigest() if back is not None else None
     say("  read back:", "sha256", got, "MATCHES" if got == want else "DIFFERS from %s" % want)
     return got == want
 
 
+def routers_active():
+    """The router units that are running now. An own image needs none."""
+    up = []
+    for u in ROUTER_UNITS:
+        p = subprocess.run(["systemctl", "is-active", "--quiet", u])
+        if p.returncode == 0:
+            up.append(u)
+    return up
+
+
+def shipped_bootloader_size(bootloader_elf):
+    """How far Arduino's bootloader reaches from 0x08000000: the size of the
+    .bin shipped beside its .elf. The rollback of an own-image write must
+    cover it, or a revert would leave part of the bootloader erased."""
+    b = os.path.splitext(bootloader_elf)[0] + ".bin"
+    return os.path.getsize(b) if os.path.isfile(b) else None
+
+
+def round_up(n, to=SECTOR):
+    return (n + to - 1) // to * to
+
+
+def whoami_health(token, timeout):
+    """Ask whoami on the own image's USB port until it answers with `token`."""
+    import mcuwhoami
+    deadline = time.monotonic() + timeout
+    last = "no attempt"
+    while time.monotonic() < deadline:
+        ports = mcuwhoami.find_port()
+        if len(ports) != 1:
+            last = "no single port with USB ID %s:%s (%r)" % (mcuwhoami.VID, mcuwhoami.PID, ports)
+        else:
+            try:
+                p = mcuwhoami.Port(ports[0])
+                try:
+                    got = p.ask(1, 2.0)
+                finally:
+                    p.close()
+                if got is None:
+                    last = "no reply on %s" % ports[0]
+                else:
+                    why = mcuwhoami.check(got[0], got[1], token)
+                    if why is None:
+                        return True, "whoami answered with %s after %.1f s" % (
+                            token, timeout - (deadline - time.monotonic()))
+                    last = why
+            except OSError as e:
+                last = str(e) or type(e).__name__
+        time.sleep(0.5)
+    return False, "no good whoami in %.0f s; last: %s" % (timeout, last)
+
+
 def health(method, timeout):
-    """Call `method` with a random payload until it is echoed, or give up."""
+    """The health gate: whoami:<token> for an own image, else a Bridge method
+    called with a random payload until it is echoed."""
+    if method.startswith("whoami:"):
+        return whoami_health(method[len("whoami:"):], timeout)
     import bridgebench
     deadline = time.monotonic() + timeout
     last = "no attempt"
@@ -212,7 +292,15 @@ def cmd_flash(a):
         say("REFUSED", e.code, "-", e, "(nothing touched)")
         return 2
     say("  signature good:", m["name"], "%d bytes" % m["size"], "sha256", m["sha256"],
-        "health", m["health"])
+        "health", m["health"], "target", m["target"])
+    if m["target"] == mcuimg.APP_TARGET:
+        rc, result = flash_app(a, m, image, up0)
+        boot_id2, up1 = session()
+        say(result)
+        say("mcuflash: boot_id", boot_id2, "uptime_s %.1f" % up1,
+            "- Linux session unbroken" if boot_id2 == boot_id and up1 > up0
+            else "- LINUX RESTARTED DURING THE RUN")
+        return rc
 
     work = tempfile.mkdtemp(prefix="cov-mcu-", dir="/dev/shm")
     try:
@@ -236,6 +324,7 @@ def cmd_flash(a):
         with open(os.path.join(STATE, "rollback.bin"), "wb") as f:
             f.write(rollback)
         save_json("rollback.json", {"sha256": rb_sha, "size": len(rollback),
+                                    "address": mcuimg.SKETCH_ADDR,
                                     "name": prev.get("name") if rb_health else "read from the chip",
                                     "health": rb_health, "saved_uptime_s": up0})
         say("  rollback saved: %d bytes, sha256 %s, health %s" % (len(rollback), rb_sha, rb_health))
@@ -250,7 +339,7 @@ def cmd_flash(a):
                 say("  health: none named in the manifest; the read-back is the gate")
         if healthy:
             save_json("current.json", {"sha256": m["sha256"], "size": m["size"], "name": m["name"],
-                                       "health": m["health"]})
+                                       "health": m["health"], "target": m["target"]})
             result, rc = "KEPT", 0
         else:
             say("  reverting to the rollback")
@@ -276,6 +365,75 @@ def cmd_flash(a):
     return rc
 
 
+def flash_app(a, m, image, up0):
+    """Steps 2 to 7 for an own image at 0x08000000. Returns (rc, result)."""
+    up = routers_active()
+    if up:
+        return 2, ("REFUSED router-running - %s still running; the router opens the own "
+                   "image's port. Stop them first: sudo systemctl disable --now %s "
+                   "(nothing written)" % (", ".join(up), " ".join(ROUTER_UNITS)))
+    addr = mcuimg.APP_ADDR
+    prev = load_json("current.json") or {}
+    if prev.get("target") == mcuimg.APP_TARGET and prev.get("size"):
+        occupant, occ_health = prev["size"], prev.get("health")
+        say("  on the chip now: own image %s, %d bytes" % (prev.get("name"), occupant))
+    else:
+        occupant = shipped_bootloader_size(a.bootloader or shipped_bootloader())
+        occ_health = None
+        if occupant is None:
+            return 2, "REFUSED no-rollback - cannot tell how far the bootloader reaches (nothing written)"
+        say("  on the chip now: Arduino's bootloader, reaching %d bytes" % occupant)
+    length = round_up(max(occupant, len(image)))
+    if length > mcuimg.APP_REGION:
+        return 2, "REFUSED no-rollback - the rollback would reach the sketch region (nothing written)"
+
+    work = tempfile.mkdtemp(prefix="cov-mcu-", dir="/dev/shm")
+    try:
+        rollback = read_region(work, "rollback", length, addr)
+        if rollback is None:
+            return 2, "REFUSED no-rollback - 0x%08x could not be read out (nothing written)" % addr
+        rb_sha = hashlib.sha256(rollback).hexdigest()
+        os.makedirs(STATE, exist_ok=True)
+        with open(os.path.join(STATE, "rollback.bin"), "wb") as f:
+            f.write(rollback)
+        save_json("rollback.json", {
+            "sha256": rb_sha, "size": len(rollback), "address": addr,
+            "target": prev.get("target") if occ_health else None,
+            "name": prev.get("name") if occ_health else "Arduino's bootloader, read from the chip",
+            "health": occ_health, "saved_uptime_s": up0})
+        say("  rollback saved: %d bytes from 0x%08x, sha256 %s" % (len(rollback), addr, rb_sha))
+
+        # Pad to the saved length with erased flash, so the write leaves
+        # nothing of the old occupant behind the new image.
+        padded = image + b"\xff" * (length - len(image))
+        good = write_and_read_back(work, "new", padded, addr)
+        healthy = good
+        if good and m["health"]:
+            healthy, why = health(m["health"], a.health_timeout)
+            say("  health:", m["health"], "-", why)
+        if healthy:
+            save_json("current.json", {"sha256": m["sha256"], "size": m["size"], "name": m["name"],
+                                       "health": m["health"], "target": m["target"]})
+            return 0, "KEPT"
+        say("  reverting to the rollback")
+        if not write_and_read_back(work, "revert", rollback, addr):
+            return 3, "REVERT FAILED - the chip holds neither image; run `mcuflash.py revert`"
+        if occ_health:
+            h_ok, why = health(occ_health, a.health_timeout)
+            say("  rollback health:", occ_health, "-", why)
+        else:
+            say("  rollback health: not checked - Arduino's bootloader answers through the "
+                "router, which is stopped; the read-back is the evidence")
+        save_json("current.json", {"sha256": rb_sha, "size": len(rollback), "name": "rollback",
+                                   "health": occ_health, "target": prev.get("target") if occ_health else None})
+        return 1, "REVERTED"
+    finally:
+        if a.keep_logs:
+            say("  logs kept in", work)
+        else:
+            shutil.rmtree(work, ignore_errors=True)
+
+
 def cmd_revert(a):
     path = os.path.join(STATE, "rollback.bin")
     meta = load_json("rollback.json")
@@ -287,18 +445,22 @@ def cmd_revert(a):
     if hashlib.sha256(rollback).hexdigest() != meta["sha256"]:
         say("mcuflash: rollback.bin does not match rollback.json; not writing it")
         return 2
+    addr = meta.get("address", mcuimg.SKETCH_ADDR)
     work = tempfile.mkdtemp(prefix="cov-mcu-", dir="/dev/shm")
     try:
-        ok, _ = inspect_chip(work, a.bootloader or shipped_bootloader())
-        if not ok:
-            say("REFUSED bootloader-differs (nothing written)")
-            return 2
-        if not write_and_read_back(work, "revert", rollback):
+        if addr == mcuimg.SKETCH_ADDR:
+            # A sketch runs under Arduino's bootloader; check it is there.
+            ok, _ = inspect_chip(work, a.bootloader or shipped_bootloader())
+            if not ok:
+                say("REFUSED bootloader-differs (nothing written)")
+                return 2
+        if not write_and_read_back(work, "revert", rollback, addr):
             return 3
     finally:
         shutil.rmtree(work, ignore_errors=True)
     save_json("current.json", {"sha256": meta["sha256"], "size": meta["size"],
-                               "name": "rollback", "health": meta.get("health")})
+                               "name": "rollback", "health": meta.get("health"),
+                               "target": meta.get("target")})
     say("REVERTED to", meta["sha256"])
     return 0
 

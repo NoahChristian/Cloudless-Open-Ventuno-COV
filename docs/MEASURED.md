@@ -16,6 +16,107 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-18, the MCU's own image: whoami over USB
+
+**Board:** Ventuno Q, the same session as the entry below (`boot_id`
+`5e92d936…` throughout; no Linux restart). **Tools:** `mcu/` built with
+west against the pinned workspace and Zephyr SDK 1.0.1 on the bench PC;
+`tools/mcuimg.py sign --target app`; on the board, `tools/mcuflash.py`,
+`tools/mcuwhoami.py`, `tools/linkframe.py` and the specification's
+reference parser, run as `arduino`. How the image works is in
+[`docs/notes/mcu/whoami.md`](notes/mcu/whoami.md); how it is flashed, in
+[`docs/notes/mcu/flash.md`](notes/mcu/flash.md), "Own images".
+
+**Images**, each `build/zephyr/zephyr.bin` in a signed `.covimg` for
+`ventunoq-mcu-app` at 0x08000000:
+
+| Image | Bytes | SHA-256 | Health |
+|---|---|---|---|
+| whoami 0.1.0, first build | 53332 | `89c6d1fe…5fb8` | `whoami:ventunoq-mcu-whoami` |
+| whoami 0.1.0, first build with debug kept alive in sleep | 53332 | `ca9a48ac…5888` | the same |
+| whoami 0.1.0, fixed | 53336 | `f5e0197a…d365` | the same |
+| the fixed image, forced bad | 53336 | `f5e0197a…d365` | `whoami:not-this-token` |
+| the fixed image past its vector table XORed with 0x5A, forced bad | 53336 | `e06deeb0…154c` | `whoami:ventunoq-mcu-whoami` |
+
+**Line 95 of GPIO chip 2,** which the router unit drives high after
+starting and low after stopping. With the four router units stopped, a
+script polled `lsusb` every 0.5 s:
+
+| Line 95 | Seen |
+|---|---|
+| left low after the router's stop (which also pulses the reset line) | no MCU USB device for 45 s |
+| set high by hand, router still stopped | 1209:ca01 appeared 10.9 s later |
+| set low again | 1209:ca01 still present 20 s later |
+
+**The router must be held down by four units.** `systemctl stop
+arduino-router` alone was cancelled: the unit is `Restart=always`,
+`arduino-app-cli` wants it, and `arduino-router-serial.path` restarts the
+serial proxy, which requires it. A runtime mask had no effect, because all
+four unit files are in `/etc/systemd/system`. Stopping all four held.
+
+**Refusal:** with the router running, `mcuflash.py flash` of the whoami
+image exited 2, `router-running`, nothing written.
+
+**First flash, and two faults found.** With the router units disabled:
+
+1. The first build was written and read back (`9436b12c…`, the image
+   padded to the 303104-byte rollback, matches). It enumerated as
+   1209:0001, but no whoami reply came in 20 s.
+2. The automatic revert then failed: OpenOCD reported `timeout waiting for
+   algorithm` writing at 0x08000000. Its connect sequence was `reset` then
+   `halt`, so the own image ran first and turned on the memory protection unit (MPU), and
+   OpenOCD's flash routine runs from static random-access memory (SRAM). With `reset halt` instead,
+   `mcuflash.py revert` wrote Arduino's bootloader back and read it back
+   matching (`bf7fd478…`, equal to the first 303104 bytes of the
+   2026-12-17 flash backup).
+3. The debug build was flashed through the flasher, which again reverted
+   by itself after 10 s with no reply. On a further flash, Linux attached
+   over SWD without a reset 25 s into the health window and read:
+
+   | Read | Value | Meaning |
+   |---|---|---|
+   | program counter | 0x0800ac78 | `arch_system_halt`, from `k_sys_fatal_error_handler` |
+   | `r0` | 0x19 | Zephyr's `K_ERR_ARM_BUS_PRECISE_DATA_BUS` |
+   | verb counters | requests 1, replies 1 | the request arrived and a reply was built |
+   | transmit ring | 339 bytes written, 0 read | the reply never left |
+   | exception frame | `r0` 0, stacked PC in `memcpy`, called from `ring_buf_get`, called from `mcu/src/main.c` line 149 | a copy to address 0 |
+
+   Line 149 was `ring_buf_get(&tx_ring, NULL, sent)`. In this Zephyr that
+   discards only with `CONFIG_RING_BUFFER`, which the build had dropped as
+   deprecated. The fix passes the buffer that already holds those bytes.
+
+**The gate,** fixed image, uptime in seconds:
+
+| Step | Result | Uptime start to end |
+|---|---|---|
+| flash whoami 0.1.0 | rollback Arduino's bootloader, 303104 bytes; read back matches; whoami answered with the token after 0.6 s; KEPT, exit 0 | 3893.4 to 3930.3 |
+| `mcuwhoami.py --count 20` | **20 of 20 parsed cleanly** by the reference parser with token `ventunoq-mcu-whoami`, 1.4 to 2.5 ms each | |
+| flash, wrong token | rollback the whoami image, 57344 bytes; read back matches; 20 s of replies naming the wrong token; reverted, rollback read back matching and answering after 0.6 s; REVERTED, exit 1 | 3930.6 to 3965.6 |
+| flash, scrambled | no USB device for 20 s; reverted the same way; REVERTED, exit 1 | 3965.8 to 4000.5 |
+| `mcuwhoami.py --count 20` | 20 of 20 | |
+| `mcuflash.py resync` | answered at once; 0 resets | |
+
+The times are measured on Linux around a Python call, port I/O included.
+The first report, as the board returned it:
+
+```
+schema     1.0005
+speaks     1
+appid      ventunoq-mcu-whoami fw 0.1.0
+project    cloudless-open-ventuno
+board      Arduino Ventuno Q, STM32H5F5 microcontroller
+built      Dec 18 2026 05:21:34
+uptime     0d 00:00:01
+attest     none
+link       USB CDC-ACM 1209:0001 to the Linux processor
+core clock 240 MHz
+restart    reset pin
+```
+
+**Not shown:** the own image across a Linux reboot; the health of Arduino's
+bootloader after a revert to it, which goes through the router and was
+checked only by read-back; the `page` verb.
+
 ## 2026-12-18, signed MCU flash from Linux: keep, revert, resync, BOOT0
 
 **Board:** Ventuno Q, MCU bootloader as shipped. **Tools:**

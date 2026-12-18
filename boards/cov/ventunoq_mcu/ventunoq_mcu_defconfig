@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: MIT
+
+CONFIG_ARM_MPU=y
+CONFIG_HW_STACK_PROTECTION=y
+
+# The image is written to 0x08000000 and starts there, with no bootloader
+# in front of it. See docs/notes/mcu/board.md.
+CONFIG_XIP=y

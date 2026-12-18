@@ -1,0 +1,71 @@
+/*
+ * The Arduino Ventuno Q's STM32H5F5 microcontroller, as this project runs it.
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ * ONLY WHAT THE FIRST IMAGES USE: the clock tree and the USB high-speed
+ * port wired to the Linux processor. Pins arrive with the verbs that need
+ * them. Every value here is recorded with its source in docs/PROVENANCE.md,
+ * "Board definition facts".
+ *
+ * See docs/notes/mcu/board.md.
+ */
+
+/dts-v1/;
+#include <st/h5/stm32h5f5Xj.dtsi>
+
+/ {
+	model = "Arduino Ventuno Q microcontroller (cloudless-open-ventuno)";
+	compatible = "cov,ventunoq-mcu";
+
+	chosen {
+		zephyr,sram = &sram1;
+		zephyr,flash = &flash0;
+	};
+};
+
+/* A 48 MHz crystal, not an external clock signal. */
+&clk_hse {
+	clock-frequency = <DT_FREQ_M(48)>;
+	status = "okay";
+};
+
+/* 48 MHz / 4 * 40 / 2 = 240 MHz, the rate Arduino's own image runs. */
+&pll {
+	div-m = <4>;
+	mul-n = <40>;
+	div-p = <2>;
+	div-q = <2>;
+	div-r = <2>;
+	clocks = <&clk_hse>;
+	status = "okay";
+};
+
+&rcc {
+	clocks = <&pll>;
+	clock-frequency = <DT_FREQ_M(240)>;
+	ahb-prescaler = <1>;
+	apb1-prescaler = <2>;
+	apb2-prescaler = <1>;
+	apb3-prescaler = <2>;
+};
+
+zephyr_udc0: &usbotg_hs {
+	status = "okay";
+
+	cdc_acm_uart0: cdc_acm_uart0 {
+		compatible = "zephyr,cdc-acm-uart";
+	};
+};
+
+/*
+ * THE PART'S OWN DEVICE TREE ASSUMES A 24 MHZ CRYSTAL; this one is
+ * 48 MHz. The port takes the crystal divided by 2 and the PHY is told its
+ * reference is 24 MHz, the selection ST's own 48 MHz STM32H5F5 board makes.
+ */
+&otghs_phy {
+	clocks = <&rcc STM32_CLOCK(AHB2, 13)>,
+		 <&rcc STM32_SRC_HSE OTGHS_SEL(2)>,
+		 <&rcc STM32_SRC_HSE OTGPHYREFCK_SEL(10)>;
+	status = "okay";
+};

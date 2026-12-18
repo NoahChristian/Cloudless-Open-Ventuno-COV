@@ -34,6 +34,7 @@ python tools/acrocheck.py --staged || exit 1
 
 | Term | Meaning |
 |---|---|
+| `AHB` | Advanced High-performance Bus, the STM32's main on-chip bus; `APB1` to `APB3` are its slower peripheral buses |
 | `AI` | artificial intelligence |
 | `CAN` | Controller Area Network, a vehicle and industrial bus; `gs_usb` carries it over USB |
 | `CCITT-FALSE` | the CRC-16 variant with polynomial 0x1021 and initial value 0xFFFF, named after the standards body that defined the polynomial |
@@ -67,8 +68,11 @@ python tools/acrocheck.py --staged || exit 1
 | `MISO` | master in, slave out: the SPI line carrying data to the master |
 | `MIT` | the MIT License, named after the Massachusetts Institute of Technology |
 | `MOSI` | master out, slave in: the SPI line carrying data from the master |
+| `MPU` | memory protection unit, the Arm core's per-region access control |
 | `NPU` | neural processing unit |
 | `ONNX` | Open Neural Network Exchange, a model format |
+| `OTG` | on-the-go, the USB controller type that can act as device or host |
+| `PLL` | phase-locked loop, the clock multiplier |
 | `PC` | personal computer |
 | `PDF` | Portable Document Format |
 | `PHY` | physical layer transceiver |
@@ -86,6 +90,7 @@ python tools/acrocheck.py --staged || exit 1
 | `RTS` | request to send, a UART flow-control line |
 | `SPDX` | Software Package Data Exchange: the standard license identifiers, such as `MIT` |
 | `SPI` | Serial Peripheral Interface |
+| `SRAM` | static random-access memory |
 | `ST` | STMicroelectronics, the maker of the STM32 |
 | `STM` | STMicroelectronics, as its own USB devices name it |
 | `SWD` | Serial Wire Debug, the two-wire Arm debug port |
@@ -108,6 +113,7 @@ repository adds its own exceptions.
 | Term | Why it is capitalized |
 |---|---|
 | `TOP` | the name of sheet 1 of the Ventuno Q schematic |
+| `NULL` | the C null pointer, as the language spells it |
 | `ACTION` | from the MIT License text in `vendor/whoami-spec/LICENSE.md`, which is written in capitals and is quoted unmodified |
 | `AN` | MIT License text, as above |
 | `ARISING` | MIT License text, as above |

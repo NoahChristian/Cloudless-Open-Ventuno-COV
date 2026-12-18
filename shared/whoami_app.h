@@ -37,9 +37,9 @@ extern "C" {
  * FIRMWARE ANSWERED: each image built for the Ventuno Q's STM32H5F5 gets
  * its own.
  *
- * NONE IS REGISTERED YET, so no target maps to one and every firmware build
- * stops here until Phase 3 registers them. The host selftests pass a
- * placeholder on the command line.
+ * The build supplies it: mcu/CMakeLists.txt defines `ventunoq-mcu-whoami`,
+ * registered 2026-12-18. The host selftests pass a placeholder on the
+ * command line. A build that supplies none stops here.
  */
 #if !defined(WHOAMI_APP_TOKEN)
 #    error "No appid token for this target. Define WHOAMI_APP_TOKEN, and add it \

@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MIT
+
+config BOARD_VENTUNOQ_MCU
+	select SOC_STM32H5F5XX

@@ -47,8 +47,9 @@ EXTRA_SRC = [os.path.join(SHARED, "acq_synth.c"),
 
 CFLAGS = ["-std=c11", "-Wall", "-Wextra", "-Werror", "-O1"]
 
-# The appid token is unregistered until Phase 3 (see shared/whoami_app.h),
-# so the host build supplies a placeholder that no firmware will ever carry.
+# The host build supplies a placeholder that no firmware carries; the
+# firmware's own token is defined by mcu/CMakeLists.txt (see
+# shared/whoami_app.h).
 TOKEN = '-DWHOAMI_APP_TOKEN="host-selftest"'
 
 TIMEOUT_S = 120

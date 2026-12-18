@@ -46,6 +46,8 @@ at that commit, and all 46 files matched.
 
 ### Written fresh for this repository
 
+`mcu/` (the own image), `boards/cov/ventunoq_mcu/` (its board definition),
+`tools/mcuwhoami.py`,
 `bench/bridge_echo/` (the sketch and `sketchflash.cfg`),
 `tools/mcuimg.py`, `tools/mcuflash.py`, `keys/mcu-sketch-p256.pub.pem`
 (this project's own key, made with `mcuimg.py keygen`),
@@ -191,6 +193,24 @@ was written from the first three facts.
 The last fact disagrees with what the board did, recorded in
 [`docs/notes/bench/bridge.md`](notes/bench/bridge.md): what ran refused
 fixint arguments.
+
+### Board definition facts, read 2026-12-18
+
+The values in `boards/cov/ventunoq_mcu/` and where each came from. Read
+for facts only; the board definition and `mcu/` were written fresh.
+
+| Fact | Source |
+|---|---|
+| The crystal is 48 MHz, not bypassed (`hse-bypass` 0) | the board's own Arduino core (above), `llext-edk/.../devicetree_generated.h` for `arduino_ventuno_q_stm32h5f5xx` |
+| The main phase-locked loop (PLL) is M 4, N 40, P 2, Q 2, R 2 from the crystal; the system clock is 240 MHz; Advanced High-performance Bus (AHB) 1, APB1 2, APB2 1, APB3 2 | same |
+| The flash is 4 MiB at 0x08000000; the static random-access memory (SRAM) Arduino's image runs in is 256 KiB at 0x20000000 | same |
+| The high-speed on-the-go (OTG) port (`otghs@42040000`) is enabled, with its PHY `otghs_phy` | same |
+| Arduino's image selects the port clock with `OTGHS_SEL(0)` and leaves the PHY reference at its reset value | same, decoded against `include/zephyr/dt-bindings/clock/stm32h5_clock.h` and `stm32_common_clocks.h` in Zephyr v4.5.0 |
+| The part's own device tree file sets the PHY clocks for a 24 MHz crystal | Zephyr v4.5.0, `dts/arm/st/h5/stm32h5e5.dtsi` |
+| ST's STM32H5F5J-DK, also a 48 MHz crystal, selects `OTGHS_SEL(2)` and `OTGPHYREFCK_SEL(10)`: the crystal divided by 2, a 24 MHz reference | Zephyr v4.5.0, `boards/st/stm32h5f5j_dk/stm32h5f5j_dk-common.dtsi` |
+| `0x40036400`, where Arduino's upload writes `0xCAFFEEEE`, is the backup SRAM | Zephyr v4.5.0, `dts/arm/st/h5/stm32h5.dtsi` |
+| A NULL destination makes `ring_buf_get()` discard only with `CONFIG_RING_BUFFER` | Zephyr v4.5.0, `include/zephyr/sys/ring_buffer.h` |
+| The CDC-ACM class sends a zero-length packet first and waits `CONFIG_USBD_CDC_ACM_TX_DELAY_MS` (100) before data, so a Linux tty can turn echo off | Zephyr v4.5.0, `subsys/usb/device_next/class/usbd_cdc_acm.c` |
 
 ### Licenses read 2026-12-10
 

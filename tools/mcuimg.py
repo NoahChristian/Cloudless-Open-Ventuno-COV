@@ -1,12 +1,23 @@
 #!/usr/bin/env python3
-"""Signed images for the Ventuno Q microcontroller's sketch region.
+"""Signed images for the Ventuno Q microcontroller: sketches, and this project's own image.
 
 SPDX-License-Identifier: MIT
 
     python tools/mcuimg.py keygen --key PRIVATE.pem --pub keys/mcu-sketch-p256.pub.pem
-    python tools/mcuimg.py sign --key PRIVATE.pem --name NAME [--health METHOD] IN.bin OUT.covimg
+    python tools/mcuimg.py sign --key PRIVATE.pem --name NAME [--target app] [--health H] IN.bin OUT.covimg
     python tools/mcuimg.py verify [--pub PUB.pem] FILE.covimg
     python tools/mcuimg.py --selftest
+
+Two targets, and an image names exactly one:
+
+    ventunoq-mcu-sketch   a sketch for Arduino's bootloader, at 0x08100000;
+                          health is a Bridge method name
+    ventunoq-mcu-app      this project's own image (mcu/), at 0x08000000 in
+                          place of Arduino's bootloader, ending before the
+                          sketch region; health is "whoami:<appid token>"
+
+The own image is held below 0x08100000 so that writing Arduino's bootloader
+back finds the factory sketch where it was left (Phase 3).
 
 Phase 2 in docs/PLAN.md: Linux writes the microcontroller unit (MCU) only
 from an image signed with this project's key, Elliptic Curve Digital
@@ -36,6 +47,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import struct
 import sys
 
@@ -46,7 +58,16 @@ SKETCH_ADDR = 0x08100000
 # The core reports a 1048576-byte maximum for a sketch; the region from
 # 0x08100000 up to the end of the first bank holds that.
 REGION_SIZE = 0x100000
+APP_TARGET = "ventunoq-mcu-app"
+APP_ADDR = 0x08000000
+APP_REGION = SKETCH_ADDR - APP_ADDR
+# The H5F5's SRAM starts at 0x20000000; its last block ends below
+# 0x20200000. An initial stack pointer outside this is not an image built
+# for this part.
+SRAM_LO, SRAM_HI = 0x20000000, 0x20200000
 ARDUINO_VID = 0x2341
+TARGETS = {TARGET: (SKETCH_ADDR, REGION_SIZE), APP_TARGET: (APP_ADDR, APP_REGION)}
+WHOAMI_HEALTH = re.compile(r"^whoami:[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_PUB = os.path.join(REPO, "keys", "mcu-sketch-p256.pub.pem")
 
@@ -69,6 +90,22 @@ def sketch_length(image):
         return None
     length, vid = struct.unpack_from("<II", image, 8)
     return length if vid == ARDUINO_VID else None
+
+
+def app_problem(image, addr=APP_ADDR):
+    """Why `image` is not a Cortex-M image that starts at `addr`, or None.
+
+    The first two words are the vector table: the initial stack pointer,
+    which must lie in SRAM and be 8-byte aligned, and the reset handler,
+    which must be a Thumb address (odd) inside the image itself."""
+    if len(image) < 8:
+        return "shorter than a vector table"
+    sp, reset = struct.unpack_from("<II", image, 0)
+    if not (SRAM_LO < sp <= SRAM_HI) or sp % 8:
+        return "initial stack pointer 0x%08x is not in SRAM" % sp
+    if reset % 2 == 0 or not (addr <= reset - 1 < addr + len(image)):
+        return "reset handler 0x%08x is not a Thumb address inside the image" % reset
+    return None
 
 
 def _crypto():
@@ -96,10 +133,36 @@ def load_private(path):
     return key
 
 
-def manifest_for(image, name, health):
-    return {"format": FORMAT, "target": TARGET, "address": SKETCH_ADDR,
+def manifest_for(image, name, health, target=TARGET):
+    return {"format": FORMAT, "target": target, "address": TARGETS[target][0],
             "size": len(image), "sha256": hashlib.sha256(image).hexdigest(),
             "name": name, "health": health}
+
+
+def image_problem(target, image):
+    """(code, why) if `image` is not right for `target`, else None."""
+    addr, region = TARGETS[target]
+    if len(image) > region:
+        return "too-large", "%d bytes, the region holds %d" % (len(image), region)
+    if target == APP_TARGET:
+        why = app_problem(image, addr)
+        return ("not-an-app", why) if why else None
+    n = sketch_length(image)
+    if n is None:
+        return "not-a-sketch", "no ELF header carrying the sketch tool's length"
+    if n != len(image):
+        return "not-a-sketch", "the header says %d bytes, the file is %d" % (n, len(image))
+    return None
+
+
+def health_problem(target, health):
+    if health is None:
+        return None
+    if not (isinstance(health, str) and health):
+        return "health must be a name or null"
+    if target == APP_TARGET and not WHOAMI_HEALTH.match(health):
+        return "an own image's health is whoami:<appid token>, not %r" % health
+    return None
 
 
 def pack(manifest, image, private_key):
@@ -111,16 +174,15 @@ def pack(manifest, image, private_key):
     return body + struct.pack(">I", len(sig)) + sig
 
 
-def sign(image, name, health, private_key):
-    """Check that `image` is a sketch, then pack it with its manifest."""
-    n = sketch_length(image)
-    if n is None:
-        raise Refusal("not-a-sketch", "no ELF header carrying the sketch tool's length")
-    if n != len(image):
-        raise Refusal("not-a-sketch", "the header says %d bytes, the file is %d" % (n, len(image)))
-    if len(image) > REGION_SIZE:
-        raise Refusal("too-large", "%d bytes, the region holds %d" % (len(image), REGION_SIZE))
-    return pack(manifest_for(image, name, health), image, private_key)
+def sign(image, name, health, private_key, target=TARGET):
+    """Check that `image` suits `target`, then pack it with its manifest."""
+    bad = image_problem(target, image)
+    if bad:
+        raise Refusal(*bad)
+    why = health_problem(target, health)
+    if why:
+        raise Refusal("bad-manifest", why)
+    return pack(manifest_for(image, name, health, target), image, private_key)
 
 
 def verify(blob, public_key):
@@ -159,22 +221,24 @@ def verify(blob, public_key):
         raise Refusal("bad-manifest", str(e))
     if m.get("format") != FORMAT:
         raise Refusal("bad-manifest", "format %r, this tool reads %d" % (m.get("format"), FORMAT))
-    if m.get("target") != TARGET:
-        raise Refusal("wrong-target", "made for %r, this is %r" % (m.get("target"), TARGET))
-    if m.get("address") != SKETCH_ADDR:
-        raise Refusal("wrong-address", "for 0x%x, the sketch region is 0x%08x"
-                      % (m.get("address") or 0, SKETCH_ADDR))
+    target = m.get("target")
+    if target not in TARGETS:
+        raise Refusal("wrong-target", "made for %r, this tool writes %s"
+                      % (target, " or ".join(sorted(TARGETS))))
+    addr = TARGETS[target][0]
+    if m.get("address") != addr:
+        raise Refusal("wrong-address", "for 0x%x, %s goes at 0x%08x"
+                      % (m.get("address") or 0, target, addr))
     if m.get("size") != len(image):
         raise Refusal("size-mismatch", "manifest says %r, image is %d" % (m.get("size"), len(image)))
-    if len(image) > REGION_SIZE:
-        raise Refusal("too-large", "%d bytes, the region holds %d" % (len(image), REGION_SIZE))
     if m.get("sha256") != hashlib.sha256(image).hexdigest():
         raise Refusal("hash-mismatch", "the image is not the one the manifest names")
-    if sketch_length(image) != len(image):
-        raise Refusal("not-a-sketch", "no ELF header carrying the sketch tool's length")
-    health = m.get("health")
-    if health is not None and not (isinstance(health, str) and health):
-        raise Refusal("bad-manifest", "health must be a method name or null")
+    bad = image_problem(target, image)
+    if bad:
+        raise Refusal(*bad)
+    why = health_problem(target, m.get("health"))
+    if why:
+        raise Refusal("bad-manifest", why)
     return m, image
 
 
@@ -186,6 +250,14 @@ def fake_sketch(n=4096, seed=1):
     body = bytearray(hashlib.sha256(b"cov%d" % seed).digest() * (n // 32 + 1))[:n]
     body[:4] = b"\x7fELF"
     struct.pack_into("<II", body, 8, n, ARDUINO_VID)
+    return bytes(body)
+
+
+def fake_app(n=4096, sp=0x20004e50, reset=None):
+    """A file shaped like a Cortex-M image for 0x08000000: a stack pointer
+    in SRAM and a Thumb reset handler inside the image, then filler."""
+    body = bytearray(hashlib.sha256(b"app%d" % n).digest() * (n // 32 + 1))[:n]
+    struct.pack_into("<II", body, 0, sp, APP_ADDR + 0x101 if reset is None else reset)
     return bytes(body)
 
 
@@ -253,6 +325,49 @@ def selftest():
         except Refusal:
             pass
 
+    # The own image, at 0x08000000 in place of Arduino's bootloader.
+    app = fake_app()
+    good_app = sign(app, "selftest", "whoami:ventunoq-mcu-whoami", key, APP_TARGET)
+    checks += 1
+    m, back = verify(good_app, pub)
+    if back != app or m["address"] != APP_ADDR or m["target"] != APP_TARGET:
+        fails.append("a good own image did not round-trip")
+
+    def app_resign(change, image=app, health="whoami:ventunoq-mcu-whoami"):
+        m = manifest_for(image, "selftest", health, APP_TARGET)
+        change(m)
+        return pack(m, image, key)
+
+    expect("wrong-address", app_resign(lambda m: m.update(address=SKETCH_ADDR)),
+           "own image at the sketch address")
+    expect("not-a-sketch", app_resign(lambda m: m.update(target=TARGET, address=SKETCH_ADDR)),
+           "own image relabeled as a sketch")
+    expect("not-an-app", pack(manifest_for(img, "x", None, APP_TARGET), img, key),
+           "sketch relabeled as an own image")
+    bad_sp = fake_app(sp=0x08000000)
+    expect("not-an-app", pack(manifest_for(bad_sp, "x", None, APP_TARGET), bad_sp, key),
+           "stack pointer in flash")
+    bad_rv = fake_app(reset=APP_ADDR + 0x10000 + 1)
+    expect("not-an-app", pack(manifest_for(bad_rv, "x", None, APP_TARGET), bad_rv, key),
+           "reset handler past the image")
+    even_rv = fake_app(reset=APP_ADDR + 0x100)
+    expect("not-an-app", pack(manifest_for(even_rv, "x", None, APP_TARGET), even_rv, key),
+           "reset handler not Thumb")
+    # One byte into the sketch region: reverting would cut the factory sketch.
+    # Written as literals, not from APP_REGION, so a wrong constant cannot
+    # move the test's boundary along with the limit it checks.
+    big_app = fake_app(0x08100000 - 0x08000000 + 1)
+    expect("too-large", pack(manifest_for(big_app, "x", None, APP_TARGET), big_app, key),
+           "own image reaching the sketch region")
+    expect("bad-manifest", app_resign(lambda m: None, health="cov_bench_echo"),
+           "own image with a Bridge health method")
+    checks += 1
+    try:
+        sign(app, "x", "cov_bench_echo", key, APP_TARGET)
+        fails.append("sign: own image with a Bridge health method: accepted")
+    except Refusal:
+        pass
+
     for f in fails:
         print("FAIL  " + f)
     print("mcuimg selftest: %d check(s), %d failed" % (checks, len(fails)))
@@ -269,7 +384,10 @@ def main():
     s = sub.add_parser("sign")
     s.add_argument("--key", required=True)
     s.add_argument("--name", required=True)
-    s.add_argument("--health", help="the method the flasher calls after writing")
+    s.add_argument("--health", help="a Bridge method for a sketch; whoami:<token> for an own image")
+    s.add_argument("--target", choices=("sketch", "app"), default="sketch",
+                   help="sketch: %s at 0x%08x; app: %s at 0x%08x"
+                   % (TARGET, SKETCH_ADDR, APP_TARGET, APP_ADDR))
     s.add_argument("image")
     s.add_argument("out")
     v = sub.add_parser("verify")
@@ -302,7 +420,8 @@ def main():
         with open(a.image, "rb") as f:
             image = f.read()
         try:
-            blob = sign(image, a.name, a.health, load_private(a.key))
+            blob = sign(image, a.name, a.health, load_private(a.key),
+                        APP_TARGET if a.target == "app" else TARGET)
         except Refusal as e:
             print("mcuimg: refused, %s" % e, file=sys.stderr)
             return 2

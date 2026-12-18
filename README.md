@@ -7,7 +7,9 @@ containers. Every component is listed with its license in
 [`LEDGER.md`](LEDGER.md), and every closed part is named there with its
 measured cost.
 
-**Status: Phases 0 to 2 passed; Phase 3 is next.** The stock storage and
+**Status: Phases 0 to 3 passed; the `page` verb and Phase 4 are next.**
+The microcontroller runs this project's own Zephyr image, which answers
+`whoami` over USB in place of Arduino's bootloader. The stock storage and
 microcontroller flash are backed up, and the central processing unit (CPU)
 kernels, stock Bridge in both directions and the compute digital signal
 processor (DSP) have been measured on the board. Linux writes the
