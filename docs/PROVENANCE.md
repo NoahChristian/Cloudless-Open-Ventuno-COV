@@ -87,12 +87,16 @@ the SoC side:
 |---|---|---|
 | `PK10` | `uC_PK10_3V3` to `FORCE_BOOT_3V3` | through Q4 to the SoC's `MD_FORCE_USB_BOOT_1V8` and `RTSS_FORCE_USB_BOOT_1V8` |
 | `PK11` | `uC_PK11_3V3` | the Q7A gate that pulls `POWER_DISABLE_7-24V`, the board's cold-reboot line |
-| `PK13` | `uC_PK13_3V3` | the vertical pushbutton; the resistor to `MD_GPIO_103` is not populated | The MCU has a
-`VDD11USB` supply pin, consistent with an embedded high-speed physical layer
-(PHY); whether the link enumerates at high speed is a gap
-(`tools/linkgaps.py`, `vq-usb-high-speed`).
+| `PK13` | `uC_PK13_3V3` | the vertical pushbutton; the resistor to `MD_GPIO_103` is not populated |
+
+The MCU has a `VDD11USB` supply pin, consistent with an embedded high-speed physical layer
+(PHY). It enumerates at high speed, 480 Mbit/s (`docs/MEASURED.md`,
+2026-12-18, Bridge link survey).
 
 ### UNO Q (ABX00162), schematic dated 30/09/2025
+
+Kept for reference: the UNO Q has been outside this project since
+2026-12-18 ([`PLAN.md`](PLAN.md)), and what follows is not maintained.
 
 Published at
 <https://docs.arduino.cc/resources/schematics/ABX00162-schematics.pdf>.

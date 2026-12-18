@@ -6,6 +6,299 @@ entry here is not a claim this project makes.
 
 Every entry names its board, or `none` for host-only work.
 
+The Phase 1 entries below cover the stock storage, the microcontroller unit
+(MCU), the central processing unit (CPU) cores, the compute digital signal
+processor (DSP) and the Bridge link over Universal Serial Bus (USB). They
+were taken on one Ventuno Q over Android Debug
+Bridge (adb), with times from the bench personal computer (PC): the board's
+own clock reads 2026-06-05, so times in its logs are wrong. Before the
+backup, the expired default password of the login user `arduino` was
+changed on the board's first-login prompt; nothing else was changed before
+it.
+
+## 2026-12-18, the compute DSP runs unsigned user code
+
+**Board:** Ventuno Q, kernel 6.8.0-1078-qcom, `qcom-fastrpc1`
+1.0.15+repack2. **Built on:** the PC, in Windows Subsystem for Linux (WSL):
+the module with Ubuntu clang 21.1.8 for Hexagon v75, the probe with
+aarch64-linux-gnu-gcc 11.4.0.
+
+**Command:**
+
+```
+python tools/dspcheck.py --wsl Ubuntu-22.04 --hexagon-wsl Ubuntu
+```
+
+**Result:** run as `arduino` (uid 1000, in group `fastrpc`), no root.
+
+```
+libcovdsp_skel.so sha256 437ee0eb4cd78f3feef1c4fb238980f26c482a5921df72e9c053deeaec6e7adf
+
+mode default
+open rc=0x80000406
+result REFUSED
+log: Successfully opened /usr/lib/dsp/cdsp/fastrpc_shell_3, domain 3
+log: Created user PD on domain 3, ... Unsigned:N, Signed:Y, ...
+log: ... dynamic loading failed for file:///libcovdsp_skel.so?... (dlerror signature verify start failed for libcovdsp_skel.so)
+
+mode unsigned
+session_control unsigned rc=0x0
+open rc=0x0
+invoke rc=0x0 sum=0x616a5909 expect=0x616a5909 mix=0xdd0e4eab expect=0xdd0e4eab magic=0x434f5644 dsp_cycles=12604
+close rc=0x0
+result PASS
+log: remote_session_control Unsigned PD enable 1 request for domain 3
+log: Successfully opened /usr/lib/dsp/cdsp/fastrpc_shell_unsigned_3, domain 3
+log: Created user PD on domain 3, ... Unsigned:Y, Signed:N, ...
+
+answer YES: unsigned user code runs on the compute DSP
+```
+
+**What it shows:** the Phase 1 DSP answer is **yes**. A module built with
+upstream clang, never signed, loads in an unsigned DSP process opened by the
+login user and returns the right sum and checksum. The same module is
+refused with a signature error when the unsigned request is left out, so
+the check tells the two apart. The stock image ships the unsigned process
+image (`fastrpc_shell_unsigned_3` in `/usr/lib/dsp/cdsp`), and the DSP
+firmware is `qcom/qcs8300/cdsp0.mbn`. The reasoning, and the link layout the
+DSP loader required, are in
+[`docs/notes/bench/dsp.md`](notes/bench/dsp.md).
+
+**Not shown:** Hexagon vector extensions (HVX), the matrix unit, or speed.
+The call times printed (139 to 345 microseconds mean for a 16 KiB call
+across three runs) vary too much to be a baseline.
+
+## 2026-12-18, Bridge link survey and the call latency spread
+
+**Board:** Ventuno Q. **Command:** read-only shell commands over adb
+(`systemctl cat`, `/proc/<pid>/fd`, `stty -a`, `/sys/bus/usb/devices`,
+`lsusb -v -t`, `dmesg`), then `tools/bridgebench.py` run on the board under
+six conditions, 500 calls and 200 notifications per size.
+
+**The link:**
+
+- `arduino-router` opens `/dev/ttyACM0` (and its socket
+  `/var/run/arduino-router.sock`). It is started by a generated drop-in with
+  `--serial-port /dev/ttyACM0 --serial-baudrate 115200`, and the drop-in
+  also drives general-purpose input/output (GPIO) chip 2: line 47 low
+  before start, line 95 high after
+  start, and on stop line 95 low then line 78 low and high again.
+- `/dev/ttyACM0` is the MCU as a USB device on the board's own bus 3:
+  `1209:ca01`, "Arduino Generic board", **480 Mbit/s (high speed)**, USB
+  2.00, `bcdDevice` 4.04. Three interfaces: a vendor-class interface bound
+  to `gs_usb` (Controller Area Network, CAN) with bulk endpoints 0x01, 0x02
+  and 0x81; the USB communications device class, abstract control model
+  (CDC-ACM) control interface with interrupt endpoint 0x82; and its data
+  interface with bulk endpoints 0x03 and 0x83, 512 bytes each.
+- The 115200 baud setting is carried to a CDC-ACM port, which has no baud
+  rate on the wire; the link runs at the USB bulk rate.
+- `arduino-router-serial` is `socat` between the USB gadget port
+  `/dev/ttyGS0` (9600 baud) and Transmission Control Protocol (TCP) port
+  7500 on the board.
+
+**How the stock image flashes the MCU** (read, not run):
+
+- `arduino-burn-bootloader-ventunoq.service` runs once, at first boot, until
+  `/var/lib/arduino-ventunoq-config/bootloader_burned.flag` exists:
+  `arduino-cli burn-bootloader -b arduino:zephyr:ventunoq -P jlink`.
+- The board's Arduino core (`0.56.3-0.head.monza-1.0.1.62+fcf3e1ab`) uploads
+  with `remoteocd`, which runs `/opt/openocd/bin/openocd` with
+  `/opt/openocd/openocd_gpiod.cfg` (Serial Wire Debug, SWD, bit-banged on
+  GPIO chip 2: clock 71, data 70, reset 78) and the variant's
+  `flash_sketch.cfg`. That script rewrites the bootloader only when
+  `flash verify_image` finds it different, writes the sketch at
+  **0x8100000**, resets, and writes 0xCAFFEEEE to 0x40036400.
+- `boards.txt` says `upload.address=0x80F0000`, but only the non-default
+  upload tools (OpenOCD direct, dfu-util, bossac) read it. The default tool
+  writes 0x8100000, which is where the read-back of 2026-12-17 found the
+  sketch.
+- The board carries no MCU compiler (`arm-zephyr-eabi` is not installed),
+  so sketches are built elsewhere.
+
+**The call latency spread**, 16-byte call median and 99th percentile in
+microseconds, from the same run:
+
+| Condition | 16 B median | 16 B p99 | 4 KiB median | 64 KiB median |
+|---|---|---|---|---|
+| A: stock | 1570.9 | 2558.1 | 2428.5 | 4347.0 |
+| B: both processes on cores 2-3 | 937.0 | 1592.2 | 973.5 | 2453.9 |
+| C: both on cores 4-7 | 2442.0 | 3565.5 | 2630.2 | 4726.1 |
+| D: deep idle held off | 351.2 | 472.4 | 441.6 | 2469.9 |
+| E: deep idle held off, cores 2-3 | 701.4 | 868.6 | 809.8 | 1621.9 |
+| F: stock again | 910.9 | 2445.4 | 1533.2 | 3204.4 |
+
+Deep idle was held off by holding `/dev/cpu_dma_latency` open with a value
+of 0 for the length of runs D and E; it ends when the file closes, so
+nothing outlived the script. The cores' idle states, from `cpuidle`: wait
+for interrupt (WFI, 1 microsecond exit), then `cpu-sleep` states with exit
+latencies of 1250 to 1763 microseconds.
+
+**What it shows:** the spread between fastest and median calls on the stock
+image is the cost of the cores waking from deep idle between messages of a
+call. Holding deep idle off cuts the 16-byte median by a factor of 2.6 to 4.5
+and the 99th percentile from about 2.5 ms to 0.47 ms. The stock numbers in
+the 2026-12-17 entry are what the stock image does, and they are kept as the
+baseline, with this as their explanation. Run E being slower than D was not
+investigated.
+
+The journal during these runs carried a graphical program on the board
+restarting in a loop (`Error 71 (Protocol error) dispatching to Wayland
+display`); its effect on these numbers, if any, was not measured.
+
+## 2026-12-17, Bridge loopback on the stock router
+
+**Board:** Ventuno Q, `arduino-router` 0.9.0. **Command,** run on the board
+as `arduino`:
+
+```
+python3 tools/bridgebench.py --iters 1000 --notifies 1000
+```
+
+It registers its own methods with the router and calls them through it, so
+every call crosses the router twice and never reaches the MCU. The provider
+runs as a separate process.
+
+**Result** (times in microseconds; notification throughput in megabytes,
+MB, per second, payload only):
+
+| Size | call min | call median | call p99 | calls/s | notify MB/s |
+|---|---|---|---|---|---|
+| 1 B | 706.9 | 1360.2 | 2562.1 | 666 | 0.013 |
+| 16 B | 257.4 | 857.0 | 1610.0 | 1111 | 0.223 |
+| 256 B | 785.3 | 1921.3 | 2860.2 | 557 | 4.285 |
+| 1 KiB | 262.6 | 961.7 | 1630.3 | 1142 | 16.329 |
+| 4 KiB | 485.9 | 2238.5 | 3151.7 | 471 | 31.583 |
+| 16 KiB | 454.0 | 2062.7 | 3591.2 | 487 | 73.645 |
+| 64 KiB | 977.9 | 4630.5 | 6477.1 | 226 | 126.685 |
+
+All 1000 notifications arrived at every size.
+
+**What it shows:** the router's own cost, Linux to Linux: about 0.9 to 4.6 ms
+per call at the median and up to 127 MB/s of one-way notifications. Why
+the median sits far above the minimum is in the 2026-12-18 entry.
+
+**Not shown:** anything over the USB link to the MCU. That needs an MCU
+sketch that answers calls, which replaces the factory sketch; it was not
+done in Phase 1.
+
+## 2026-12-17, CPU reference kernels on each core
+
+**Board:** Ventuno Q, kernel 6.8.0-1078-qcom. **Built on:** the PC, WSL
+Ubuntu 22.04, aarch64-linux-gnu-gcc 11.4.0, one static binary,
+`-std=c11 -Wall -Wextra -Werror -static -O2`.
+
+**Command:**
+
+```
+python tools/kernelbench.py --wsl Ubuntu-22.04 --out <report file>
+```
+
+**Cores**, as the run recorded them:
+
+```
+core 0-1 part=0xd4b (Cortex-A78C) max_khz=2112000 governor=schedutil
+core 2-3 part=0xd4b (Cortex-A78C) max_khz=2361600 governor=ondemand
+core 4-7 part=0xd05 (Cortex-A55)  max_khz=1958400 governor=schedutil
+```
+
+**Result:** the selftest passed on every core before timing. Median
+throughput in millions of samples per second; the cores within each group
+agreed to within 2%.
+
+| Kernel | cores 0-1 | cores 2-3 | cores 4-7 |
+|---|---|---|---|
+| 64-tap finite impulse response (FIR) filter | 18.6 | 20.8 | 3.30 |
+| decimate-by-16 (input samples) | 298 | 334 | 53.8 |
+| 4096-point fast Fourier transform (FFT) | 41.3 | 46.2 | 7.38 |
+| 24-bit to 32-bit float | 925 | 1030 | 130 |
+
+**What it shows:** the CPU numbers every Phase 8 engine is compared against,
+for this compiler and these flags, with the stock governors. The kernels
+are written for correctness, not speed
+([`docs/notes/shared/dspref.md`](notes/shared/dspref.md)), so these are a
+floor for the CPU, not its best.
+
+**Not shown:** any other board; the project covers the Ventuno Q only.
+
+## 2026-12-17, MCU flash read back over SWD
+
+**Board:** Ventuno Q. **Command:**
+
+```
+python tools/mcuread.py --out <backup folder>/mcu
+```
+
+It runs the board's own `/opt/openocd/bin/openocd` with the board's own
+`/opt/openocd/openocd_gpiod.cfg` as `arduino`, halts the MCU, reads every
+flash bank with `flash read_bank`, and resets it. Nothing was written to the
+MCU. Run twice, with identical results.
+
+**Result:**
+
+```
+device idcode = 0x1001647a (STM32HE5/H5F5X - Rev Z : 0x1001)
+TZEN = 0xC3 : TrustZone disabled by option bytes
+Product State = 0xED : 'Open'
+flash size = 4096kbytes
+bank0.bin  e57e9acf245cb26edd94f4d443439f51425836c422569e1a4cd38f908c7eda4b
+```
+
+OpenOCD lists two banks, at 0x08000000 and at the secure alias
+0x0C000000; both read back the same 4 MiB, with the same hash.
+
+- 0x08000000 to 0x0804A000 holds the bootloader. It matches the core's
+  shipped `zephyr-arduino_ventuno_q_stm32h5f5xx.bin` except two 4-byte
+  words, at 0x080247F4 and 0x08025CD4, which are 0x00000000 on the chip and
+  0xFFFFFFFF in the file. Both lie in alignment gaps between sections of the
+  matching `.elf`. That they come from writing the `.elf`, not the `.bin`, is
+  likely and was not verified.
+- 0x08100000 to 0x08116000 holds the sketch, an 86,856-byte loadable module
+  built with core `0.55.3-0.head.monza-1.0.1.62+fcf3e1ab`. Its strings
+  name light-emitting diodes (LEDs) and test steps (`FINGER`,
+  `STOP_FINGER`, `EndOfTest`), so it is likely a factory test.
+- Everything else, 90.8% of the flash, reads 0xFF.
+- The MCU came back up after each read: its USB device enumerated again and
+  the router reopened `/dev/ttyACM0`.
+
+**What it shows:** the MCU is not read-protected, the stock image can read
+and write it from Linux over SWD without a probe, and its whole stock
+content is now backed up. The images are kept off the repository.
+
+## 2026-12-17, stock storage backup
+
+**Board:** Ventuno Q, embedded MultiMediaCard (eMMC) of 63,652,757,504
+bytes with 71 partitions. **Command:**
+
+```
+python tools/boardbackup.py --out <backup folder>
+```
+
+It stops `arduino-app-cli`, `arduino-router-serial` and `arduino-router`,
+syncs, and streams each device through `dd`, `sha256sum` and `zstd` on the
+board, over adb, into this PC, where the stream is hashed while it arrives
+and hashed again by reading the saved file back.
+
+**Result:** 21:40 to 22:10 PC time.
+
+| Device | Bytes | Compressed | SHA-256 (board = stream = read-back) |
+|---|---|---|---|
+| `mmcblk0boot0` | 33,030,144 | 1,450 | `c6b2fc3b…dc1fb` |
+| `mmcblk0boot1` | 33,030,144 | 1,450 | `81c6dc06…f1de8` |
+| `mmcblk0` | 63,652,757,504 | 7,838,727,329 | `bd69c76b…7895e` |
+
+The whole device took 1737 seconds. The partition table (`sgdisk -p`,
+`sfdisk -d`) and package versions were saved beside the images.
+
+**What it shows:** a full, verified copy of the stock storage exists before
+anything on the board was changed. The three hashes agreeing show the file
+on the PC holds exactly the bytes the board read.
+
+**Not shown:** that the image is consistent as a filesystem. The router and
+its serial proxy restarted on their own within a second of being stopped,
+so only `arduino-app-cli` stayed stopped, and the image was taken from a
+running system: as consistent as after a power cut. It has not been restored
+to a board.
+
 ## 2026-12-11, Phase 0 gate in continuous integration
 
 **Board:** none. **Where:** GitHub Actions, run 48740883744, commit

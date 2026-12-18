@@ -34,8 +34,8 @@ extern "C" {
 /*
  * One token per firmware image, taken from the registry. The split is per
  * image rather than per project because a token's job is to say WHICH
- * FIRMWARE ANSWERED: the Ventuno Q's STM32H5F5 image and the UNO Q's
- * STM32U585 image each get their own.
+ * FIRMWARE ANSWERED: each image built for the Ventuno Q's STM32H5F5 gets
+ * its own.
  *
  * NONE IS REGISTERED YET, so no target maps to one and every firmware build
  * stops here until Phase 3 registers them. The host selftests pass a
@@ -112,7 +112,7 @@ struct whoami_app_cfg {
 
 	/*
 	 * How this image is reached, for the `link` line: for example the
-	 * USB vendor interface on the Ventuno Q, or SPI3 on the UNO Q. NULL
+	 * USB vendor interface, or Bridge's CDC-ACM port. NULL
 	 * reads `unreported`. There is no default transport to fall back on,
 	 * because a wrong one sends a reader to the wrong link when the
 	 * answers stop.

@@ -1,9 +1,11 @@
 # Openness ledger
 
-One row per software component on the Arduino Ventuno Q (ABX00181) and the
-Arduino UNO Q (ABX00162): what it is, where it runs, its license, whether its
-source is published, whether this project replaces it, whether it needs a
-cloud service or a container, and what the closed part costs.
+One row per software component on the Arduino Ventuno Q (ABX00181): what it
+is, where it runs, its license, whether its source is published, whether
+this project replaces it, whether it needs a cloud service or a container,
+and what the closed part costs. Rows marked `UNO Q` or `both` also cover the
+Arduino UNO Q (ABX00162), which was in scope until 2026-12-18; its parts are
+kept as read and are not maintained.
 
 **Facts, not accusations.** A row records what was read, where, and when.
 `unverified` means nobody has checked it yet; the row names the phase that
@@ -43,13 +45,13 @@ known board or a date, and runs in continuous integration (CI).
 | Zephyr real-time operating system (RTOS) | both | microcontroller | Apache-2.0 | [zephyrproject-rtos/zephyr](https://github.com/zephyrproject-rtos/zephyr) | no; this project builds on it | no | none | open | 2026-12-10 |
 | STM32 hardware abstraction layer (HAL) module, `hal_stm32` | both | microcontroller | BSD-3-Clause, Apache-2.0, MIT and ST SLA0044, per file (its `LICENSE`) | [zephyrproject-rtos/hal_stm32](https://github.com/zephyrproject-rtos/hal_stm32) | no | no | not measured | 1 | 2026-12-10 |
 | Bridge, microcontroller side (`Arduino_RouterBridge`) | both | microcontroller | MPL-2.0 | [arduino-libraries/Arduino_RouterBridge](https://github.com/arduino-libraries/Arduino_RouterBridge) | Phases 4 and 4b: an MIT transport beside it | no | not measured | 1 | 2026-12-10 |
-| Bridge router daemon (`arduino-router`) | both | Linux | GPL-3.0 | [arduino/arduino-router](https://github.com/arduino/arduino-router) | Phases 4 and 4b: an MIT user-space client for this project's transport | no | not measured; Phase 1 baseline | 1 | 2026-12-10 |
-| App manager (`arduino-app-cli`) | both | Linux | GPL-3.0 | [arduino/arduino-app-cli](https://github.com/arduino/arduino-app-cli) | no | unverified: Phase 1 | not measured | 1 | 2026-12-10 |
+| Bridge router daemon (`arduino-router`) | both | Linux | GPL-3.0 | [arduino/arduino-router](https://github.com/arduino/arduino-router) | Phases 4 and 4b: an MIT user-space client for this project's transport | no | no closed part; its own cost on the Ventuno Q, Linux to Linux through the router, is 0.9 to 4.6 ms median per call, most of it deep-idle wake-up ([MEASURED, 2026-12-17 and 2026-12-18](docs/MEASURED.md)) | 1 | 2026-12-18 |
+| App manager (`arduino-app-cli`) | both | Linux | GPL-3.0 | [arduino/arduino-app-cli](https://github.com/arduino/arduino-app-cli) | no | container: on the Ventuno Q its unit starts after `docker.service`, and the stock image holds eight container images, five from `ghcr.io/arduino/app-bricks`; none was running. Cloud: unverified | not measured | 1 | 2026-12-18 |
 | App Lab desktop application | both | PC | unverified: Phase 1 | unverified: Phase 1 | no | unverified: Phase 1 | not measured | unverified | 2026-12-10 |
 | Python `arduino.app_utils` and Bricks (`app-bricks-py`) | both | Linux | MPL-2.0 | [arduino/app-bricks-py](https://github.com/arduino/app-bricks-py) | optional: a `call` / `notify` / `provide` compatibility shim (`docs/PLAN.md`) | unverified: Phase 1 | not measured | 1 | 2026-12-10 |
 | Large language and vision model service (`genie`) container image | Ventuno Q | Linux, in a container | unverified: the image's license has not been read | no published source found | no | yes: distributed as a container image | not measured | unverified | 2026-12-10 |
 | FastRPC user-space library (`libcdsprpc`) | Ventuno Q | Linux | BSD-3-Clause (its `LICENSE.txt`) | [quic/fastrpc](https://github.com/quic/fastrpc) | no | no | none | open | 2026-12-10 |
-| Hexagon digital signal processor (DSP) runtime: QuRT and FastRPC skeleton libraries, from the Hexagon software development kit (SDK) | Ventuno Q | Hexagon DSP | unverified: SDK terms not yet read (Phase 8) | no | no | no | not measured | 4 | 2026-12-10 |
+| Hexagon digital signal processor (DSP) runtime: QuRT and FastRPC skeleton libraries, from the Hexagon software development kit (SDK) | Ventuno Q | Hexagon DSP | unverified: SDK terms not yet read (Phase 8) | no | no | no | not measured. Loading code does not need the SDK: an unsigned module built with upstream clang runs in the stock image's unsigned DSP process, `fastrpc_shell_unsigned_3` ([MEASURED, 2026-12-18](docs/MEASURED.md)) | 4 | 2026-12-18 |
 | Qualcomm AI Engine Direct (QNN) / QAIRT neural processing unit (NPU) libraries | Ventuno Q | Linux and Hexagon | unverified: terms not yet read (Phase 8) | no | no | no | not measured; Phase 8 | 4 | 2026-12-10 |
 | Hexagon compiler toolchain (`toolchain_for_hexagon`) | Ventuno Q | build host | BSD-3-Clause (as GitHub reports it) | [qualcomm/toolchain_for_hexagon](https://github.com/qualcomm/toolchain_for_hexagon) | no | no | none | open | 2026-12-10 |
 | llama.cpp | both | Linux | MIT | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) | no | no | none | open | 2026-12-10 |
@@ -59,6 +61,6 @@ known board or a date, and runs in continuous integration (CI).
 | Adreno GPU microcode | Ventuno Q | GPU | unverified: Phase 8 | no | no | no | not measured | 4 | 2026-12-10 |
 | QCS8275 boot firmware and secure-world firmware | Ventuno Q | system on chip (SoC) | unverified: Phase 1 reads the image | unverified: Phase 1 | no | no | not measured | unverified | 2026-12-10 |
 | QRB2210 boot firmware and secure-world firmware | UNO Q | SoC | unverified: Phase 1 reads the image | unverified: Phase 1 | no | no | not measured | unverified | 2026-12-10 |
-| Linux kernel in the stock image | both | SoC | unverified: which tree and which out-of-tree modules is Phase 1 | unverified: Phase 1 | no | no | not measured | unverified | 2026-12-10 |
-| Open On-Chip Debugger (OpenOCD), the microcontroller flasher | both | Linux | GPL-2.0-or-later (its `COPYING`) | [openocd-org/openocd](https://github.com/openocd-org/openocd) | no; Phase 2 drives it as a separate program | no | none | open | 2026-12-10 |
+| Linux kernel in the stock image | both | SoC | unverified: the source package's license file not yet read. On the Ventuno Q the kernel is Ubuntu's `linux-qcom` 6.8.0-1078.83, and no loaded module carries the out-of-tree or proprietary taint | unverified: where Ubuntu publishes `linux-qcom` not yet checked | no | no | not measured | unverified | 2026-12-18 |
+| Open On-Chip Debugger (OpenOCD), the microcontroller flasher | both | Linux | GPL-2.0-or-later (its `COPYING`) | [openocd-org/openocd](https://github.com/openocd-org/openocd); the Ventuno Q image ships Arduino's fork in `/opt/openocd`, 0.12.0+dev-g41b6a6ea4, from [arduino/OpenOCD](https://github.com/arduino/OpenOCD) | no; Phase 2 drives it as a separate program | no | none | open | 2026-12-18 |
 | This project: transport, tools and firmware | both | all | MIT | this repository | n/a | no | none | open | 2026-12-10 |

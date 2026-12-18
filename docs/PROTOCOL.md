@@ -9,14 +9,13 @@ in continuous integration (CI).
 ```
 verbs          linkverb      request / reply by verb number, a status byte
 frames         linkframe     self-delimiting frames with a CRC-16 check
-byte pipe      transport     USB bulk (Ventuno Q) or SPI exchanges (UNO Q)
+byte pipe      transport     USB bulk
 ```
 
-CRC is cyclic redundancy check; USB is Universal Serial Bus; SPI is Serial
-Peripheral Interface.
+CRC is cyclic redundancy check; USB is Universal Serial Bus.
 
-One framing layer and one verb layer, shared by both boards. Only the byte
-pipe differs, so everything above it is tested once.
+One framing layer and one verb layer, independent of the byte pipe, so
+everything above it is portable C tested once on the host.
 
 ## Frames: `shared/linkframe.h`
 
@@ -58,7 +57,6 @@ what it is talking to without a version table. See
 
 - The USB descriptors and endpoint layout of the Ventuno Q's vendor
   interface (Phase 4).
-- The SPI exchange format on the UNO Q (Phase 4b).
 - The `page` verb's request and stream format (Phase 3).
 
 Each is specified here before its first image is flashed.

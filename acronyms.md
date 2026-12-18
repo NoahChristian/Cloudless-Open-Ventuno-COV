@@ -57,8 +57,10 @@ python tools/acrocheck.py --staged || exit 1
 | `HVX` | Hexagon vector extensions |
 | `I2C` | Inter-Integrated Circuit, a two-wire bus |
 | `ID` | identifier |
+| `LED` | light-emitting diode |
 | `LF` | line feed, the Unix line ending; CRLF is carriage return then line feed |
 | `LLVM` | the compiler infrastructure project; the name is no longer an abbreviation |
+| `MB` | megabyte, 10^6 bytes; `MiB` and `KiB` are the powers of two |
 | `MCU` | microcontroller unit; here, the STM32 on each board |
 | `MISO` | master in, slave out: the SPI line carrying data to the master |
 | `MIT` | the MIT License, named after the Massachusetts Institute of Technology |
@@ -85,11 +87,14 @@ python tools/acrocheck.py --staged || exit 1
 | `ST` | STMicroelectronics, the maker of the STM32 |
 | `SWD` | Serial Wire Debug, the two-wire Arm debug port |
 | `TCM` | tightly-coupled memory |
+| `TCP` | Transmission Control Protocol |
 | `TX` | transmit |
 | `UART` | universal asynchronous receiver-transmitter |
 | `UNO` | the Arduino UNO board family name; not an abbreviation |
 | `USB` | Universal Serial Bus |
 | `USB-C` | the USB Type-C connector |
+| `WFI` | wait for interrupt: the Arm instruction, and the shallowest CPU idle state named after it |
+| `WSL` | Windows Subsystem for Linux |
 
 ## Not abbreviations
 

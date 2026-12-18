@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
     python tools/commentcheck.py FILE...      check these files
     python tools/commentcheck.py --selftest   planted cases, then the tree
 
-Two rules, over the C sources in mcu/, shared/ and tests/:
+Two rules, over the C sources in bench/, mcu/, shared/ and tests/:
 
   * no comment block longer than 20 lines. Reasoning and history go in
     docs/notes/<dir>/<stem>.md, and the comment keeps what the code does
@@ -25,7 +25,7 @@ import subprocess
 import sys
 
 LIMIT = 20
-ROOTS = ("mcu/", "shared/", "tests/")
+ROOTS = ("bench/", "mcu/", "shared/", "tests/")
 EXEMPT = ()
 POINTER_RE = re.compile(r'See (docs/[\w./-]+\.md), "([^"]+)"')
 HEAD_RE = re.compile(r"^#{1,6}\s+(.*?)\s*$", re.M)

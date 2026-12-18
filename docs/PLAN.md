@@ -5,23 +5,27 @@ previous gate passes and is recorded in [`MEASURED.md`](MEASURED.md). Every
 gate after Phase 0 also requires its [`LEDGER.md`](../LEDGER.md) rows
 updated.
 
-Two boards, one method. Every phase runs on both unless it says otherwise,
-and every measurement names its board.
+One board: the Arduino Ventuno Q (ABX00181). Every phase runs on it, and
+every measurement names it. The Arduino UNO Q (ABX00162) was in scope until
+2026-12-18 and is in no phase now; what Phase 0 read about it stays in
+[`PROVENANCE.md`](PROVENANCE.md) and `LEDGER.md` for reference and is not
+maintained.
 
-## The two boards
+## The board
 
-| | Arduino UNO Q (ABX00162) | Arduino Ventuno Q (ABX00181) |
-|---|---|---|
-| Linux system on chip (SoC) | Qualcomm QRB2210 | Qualcomm QCS8275 (Dragonwing IQ-8275) |
-| Microcontroller (MCU) | STM32U585 (Cortex-M33) | STM32H5F5 (Cortex-M33, 250 MHz) |
-| Stock Bridge link | low-power UART 1 (LPUART1) at 1 Mbit/s | Universal Serial Bus (USB) CDC-ACM |
-| SoC to MCU fast path available | SPI3, MCU as slave, `PG13` as ready line | USB 2.0 high speed; `PG9` to `PG14` as six GPIO lines |
-| Neural processing unit (NPU) | none marketed | Hexagon V73 |
+| | Arduino Ventuno Q (ABX00181) |
+|---|---|
+| Linux system on chip (SoC) | Qualcomm QCS8275 (Dragonwing IQ-8275) |
+| Microcontroller (MCU) | STM32H5F5 (Cortex-M33, 250 MHz) |
+| Stock Bridge link | Universal Serial Bus (USB) CDC-ACM, high speed |
+| SoC to MCU fast path available | USB 2.0 high speed; `PG9` to `PG14` as six GPIO lines |
+| Compute digital signal processor (DSP) and neural processing unit (NPU) | Hexagon v75 |
 
-UART is universal asynchronous receiver-transmitter; CDC-ACM is the USB
-communications device class, abstract control model, which is how a USB
-device presents itself as a serial port. SPI is Serial Peripheral Interface
-and GPIO is general-purpose input/output.
+CDC-ACM is the USB communications device class, abstract control model,
+which is how a USB device presents itself as a serial port. GPIO is
+general-purpose input/output. The Hexagon version is the one the board's
+own DSP libraries are built for, and code built for it runs there
+([`MEASURED.md`](MEASURED.md), 2026-12-18).
 
 The net-by-net connections, and where each fact came from, are in
 [`PROVENANCE.md`](PROVENANCE.md).
@@ -39,22 +43,21 @@ pass; `LEDGER.md` is seeded.
 Measure before changing anything.
 
 - A full backup of the stock storage first, verified by checksum.
-- How Bridge uses its link: on the Ventuno Q, `lsusb -v`, `dmesg` and
-  `/sys/bus/usb/devices` (class, endpoints, speed); on both, which `/dev`
-  node `arduino-router` opens and with which settings.
+- How Bridge uses its link: `lsusb -v`, `dmesg` and `/sys/bus/usb/devices`
+  (class, endpoints, speed), and which `/dev` node `arduino-router` opens
+  and with which settings.
 - How the stock image flashes the MCU: scripts and service units, read.
 - `tools/bridgebench.py`, written against the documented MessagePack remote
   procedure call (RPC) protocol and never against the router's source:
   round-trip latency (50th and 99th percentile) and sustained throughput,
   both directions, for `call` and `notify`, payloads 1 B to 64 KiB.
-- Ventuno Q only: whether the stock image lets unsigned user code run on
-  the compute digital signal processor (DSP). This is a go or no-go for the
-  Phase 8 Hexagon steps and for the NPU section, so it is answered before
-  any transport work, not after it.
+- Whether the stock image lets unsigned user code run on the compute DSP.
+  This is a go or no-go for the Phase 8 Hexagon steps and for the NPU
+  section, so it is answered before any transport work, not after it.
 - The four Phase 8 reference kernels on the central processing unit (CPU),
   cross-compiled with GCC into one static binary and run on the stock image
   with nothing installed (it ships no compiler): throughput and latency,
-  each core separately, both boards. These are the numbers every Phase 8 engine is
+  each core separately. These are the numbers every Phase 8 engine is
   compared against, and they say whether the CPU alone keeps up with
   Phase 6 rates.
 
@@ -80,24 +83,14 @@ all with Linux uptime unbroken. The stock firmware restorable from backup.
 ## Phase 3: this project's own MCU firmware
 
 - A board definition for the Ventuno Q's MCU if upstream Zephyr has none.
-  The UNO Q already has `arduino_uno_q` upstream.
-- First image: `whoami` and nothing else. Register one appid token per
-  image first.
+- First image: `whoami` and nothing else. Register its appid token first.
 - Then a `page` verb: the MCU renders a server-side-include template with
   its own live values and streams it; Linux serves HTTP and proxies.
 
 **Gate:** `whoami` answers 20 of 20 from Linux and parses cleanly with the
 specification's reference parser; the health gate passes on it.
 
-## Phase 4b: UNO Q, SPI transport (may run before Phase 4)
-
-Linux `spidev` master to the STM32U585's SPI3 slave, `PG13` as the ready and
-flow-control line. The stock LPUART1 router link keeps working beside it.
-
-**Gate:** every exchange length, both directions, zero check errors;
-throughput against the 1 Mbit/s UART baseline.
-
-## Phase 4: Ventuno Q, USB transport
+## Phase 4: USB transport
 
 - A composite USB device: the CDC interface stock Bridge uses, kept, plus a
   vendor interface with bulk IN and OUT endpoints for this transport. The
@@ -106,7 +99,8 @@ throughput against the 1 Mbit/s UART baseline.
 - The Linux side in user space (libusb or usbfs), so no kernel module.
 - `linkframe` over bulk, with numbered chunks and a dropped counter for
   streams.
-- Confirm high-speed enumeration (480 Mbit/s). Full speed stops the phase.
+- Keep high-speed enumeration (480 Mbit/s), which the stock device has
+  (Phase 1). Full speed stops the phase.
 
 **Gate:** every transfer length both directions with zero check errors, and
 throughput and latency against Phase 1 by the same method.
@@ -125,12 +119,12 @@ Stream the MCU's analog-to-digital converters through the `acq` seam.
 
 **Gate:** a lossless rate, and the rate where loss starts, both measured.
 
-## Phase 7: optional second Ventuno Q transport over PG9 to PG14
+## Phase 7: optional second transport over PG9 to PG14
 
 Only if both the QCS8275 pin multiplexing and the STM32H5F5 alternate
-functions allow an SPI there.
+functions allow a Serial Peripheral Interface (SPI) there.
 
-## Phase 8: compute engines on the SoC (Ventuno Q NPU; CPU and GPU on both)
+## Phase 8: compute engines on the SoC
 
 The same reference kernels on each engine, checked against the Phase 1 CPU
 result: a 64-tap finite impulse response (FIR) filter,
@@ -141,12 +135,11 @@ converter blocks to 32-bit floating point.
 |---|---|---|
 | Kryo CPU | GCC, LLVM | none |
 | Adreno 623 graphics processing unit (GPU) | Mesa freedreno and Rusticl (OpenCL) | GPU microcode |
-| Hexagon V73 vector extensions (HVX) | `toolchain_for_hexagon`, QEMU for tests | DSP runtime and firmware |
-| Hexagon V73 matrix extensions (HMX) | llama.cpp `ggml-hexagon` | as HVX, plus QNN if used |
+| Hexagon v75 vector extensions (HVX) | `toolchain_for_hexagon` or upstream clang, QEMU for tests | DSP runtime and firmware |
+| Hexagon v75 matrix extensions (HMX) | llama.cpp `ggml-hexagon` | as HVX, plus QNN if used |
 
-QNN is Qualcomm AI Engine Direct. If Phase 1 found that the image does not
-allow unsigned user code on the compute DSP, HVX and HMX are QNN-only, and
-that is recorded and the HVX and HMX steps stop.
+QNN is Qualcomm AI Engine Direct. Phase 1 found that the image allows
+unsigned user code on the compute DSP, so HVX and HMX are not QNN-only.
 
 **Gate:** a table of throughput, latency, power if measurable, and which
 closed parts each engine needed.

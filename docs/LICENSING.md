@@ -17,7 +17,7 @@ unclear is raised with the owner, not settled here.
   [`PROVENANCE.md`](PROVENANCE.md) with its source, license and date.
   Nothing is copied from them.
 - **The Linux side runs in user space.** The planned transport client uses
-  libusb or usbfs on the Ventuno Q and spidev on the UNO Q, so this project
+  libusb or usbfs, so this project
   ships no kernel module and no GPL-2.0 driver.
 - **Closed components are never linked statically.** Where a closed runtime
   is needed (the neural processing unit (NPU) backend, for example), it runs

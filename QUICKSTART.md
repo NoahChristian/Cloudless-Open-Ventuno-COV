@@ -33,11 +33,23 @@ table, `west.yml` and `.github/workflows/ci.yml` disagree.
 | Python | **3.13** or newer |
 
 Zephyr v4.5.0 is the first pin because it already carries the STM32H5F5 with
-its high-speed Universal Serial Bus (USB) controller, and the `arduino_uno_q`
-board. The evidence is
+its high-speed Universal Serial Bus (USB) controller. The evidence is
 in [`docs/PROVENANCE.md`](docs/PROVENANCE.md).
 
 ## Boards
 
-Nothing here touches a board yet. Phase 1 starts with a full backup of the
-stock image; see [`docs/PLAN.md`](docs/PLAN.md).
+The Phase 1 tools reach a Ventuno Q over Android Debug Bridge (adb), named
+by `--adb` or the `ADB` environment variable. Each records what it ran and
+leaves nothing installed on the board. Measured results are in
+[`docs/MEASURED.md`](docs/MEASURED.md).
+
+| Tool | Does | Needs |
+|---|---|---|
+| `tools/boardbackup.py --out DIR` | Images the whole storage, verified by hash | root on the board: `BOARD_SUDO_PASSWORD`, or passwordless sudo |
+| `tools/mcuread.py --out DIR` | Reads the microcontroller's whole flash with the board's own OpenOCD; writes nothing | nothing beyond adb |
+| `tools/kernelbench.py` | Times the reference kernels on each core | an aarch64 Linux gcc (`--cc`; `--wsl DISTRO` on Windows) |
+| `tools/bridgebench.py` | Times Bridge calls and notifications through the router | Python 3 on the board; copy it there and run it |
+| `tools/dspcheck.py` | Answers whether unsigned code runs on the compute digital signal processor | the aarch64 gcc, and a clang listing the Hexagon target (`--hexagon-cc`, `--hexagon-wsl`) |
+
+Keep `--out` folders outside the repository: a backup is the board's whole
+storage, credentials and all.

@@ -1,17 +1,17 @@
 # Cloudless Open Ventuno
 
-A fully open, cloud-free Arduino Ventuno Q (ABX00181), and the same method on
-the Arduino UNO Q (ABX00162).
+A fully open, cloud-free Arduino Ventuno Q (ABX00181).
 
 Every layer should be usable with no Arduino Cloud, no App Lab and no
 containers. Every component is listed with its license in
 [`LEDGER.md`](LEDGER.md), and every closed part is named there with its
 measured cost.
 
-**Status: Phase 0 passed; no board work yet.** The repository, the portable
-libraries, the host selftests and the seeded ledger exist. Nothing has been
-measured on either board. [`STATUS.md`](STATUS.md) lists what is proved and
-where the proof is.
+**Status: Phase 0 passed; Phase 1, the stock baseline, under way.** The
+stock storage and microcontroller flash are backed up, and the central
+processing unit (CPU) kernels, the stock Bridge router and the compute
+digital signal processor (DSP) have been measured on the board.
+[`STATUS.md`](STATUS.md) lists what is proved and where the proof is.
 
 ## What you need
 
@@ -19,8 +19,9 @@ where the proof is.
   selftests.
 - A C compiler (gcc, clang or cc) for the shared-library selftests. On
   Windows, MSYS2's gcc works: set `CC` to it.
-- For later phases: a Ventuno Q or an UNO Q running its stock image, and the
-  Zephyr toolchain named in [`QUICKSTART.md`](QUICKSTART.md).
+- For board work: a Ventuno Q running its stock image, reached over Android
+  Debug Bridge (adb), and the compilers and Zephyr toolchain named in
+  [`QUICKSTART.md`](QUICKSTART.md).
 
 ## What you get
 
@@ -33,13 +34,14 @@ where the proof is.
   acquisition seam with a synthetic source (`acq`), the identity report
   glue (`whoami_app`), and the reference signal-processing kernels every
   compute engine is checked against (`dspref`).
-- `bench/`: programs built on a board to time those kernels.
+- `bench/`: programs cross-built for the board: the kernel timings, and the
+  check that unsigned code runs on its compute DSP.
 - `vendor/whoami-spec/`: the identity report reference, pinned by hash.
 - `tools/`: the host tools and the selftests that gate every commit.
 
 Later phases add: a microcontroller unit (MCU) firmware image of this project's
-own, a fast transport (Universal Serial Bus (USB) bulk on the Ventuno Q,
-Serial Peripheral Interface (SPI) on the UNO Q) with an MIT user-space client,
+own, a fast transport (Universal Serial Bus (USB) bulk) with an MIT
+user-space client,
 a loader that flashes the MCU from Linux and reverts a bad image by itself,
 and measured compute benchmarks on the system on chip (SoC). The order and the
 gate for each are in [`docs/PLAN.md`](docs/PLAN.md).
