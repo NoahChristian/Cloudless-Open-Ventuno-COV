@@ -27,13 +27,17 @@ does not get a row. Claims believed but not yet exercised are printed by
 | The microcontroller unit's (MCU's) whole stock flash is backed up, read over Serial Wire Debug (SWD) by the board's own OpenOCD; the part is not read-protected | Ventuno Q | [2026-12-17, MCU flash read back over SWD](docs/MEASURED.md#2026-12-17-mcu-flash-read-back-over-swd) |
 | The four reference kernels have per-core central processing unit (CPU) numbers on the stock image | Ventuno Q | [2026-12-17, CPU reference kernels on each core](docs/MEASURED.md#2026-12-17-cpu-reference-kernels-on-each-core) |
 | Stock Bridge, through the router and back, takes 0.9 to 4.6 ms per call at the median and carries up to 127 megabytes (MB) per second of notifications | Ventuno Q | [2026-12-17, Bridge loopback on the stock router](docs/MEASURED.md#2026-12-17-bridge-loopback-on-the-stock-router) |
+| Stock Bridge calls to the MCU take 2.8 to 4.8 ms at the median from Linux and 2.4 to 5.0 ms from the MCU, for payloads of 1 to 224 bytes; the router refuses payloads above 232 bytes | Ventuno Q | [2026-12-18, stock Bridge calls to the MCU, both directions](docs/MEASURED.md#2026-12-18-stock-bridge-calls-to-the-mcu-both-directions) |
+| A burst of notifications from Linux stops the MCU's stock Bridge until the MCU is reset: 5 of 224 bytes, or 300 of 1 byte; bursts from the MCU of 1000 all arrive | Ventuno Q | [2026-12-18, stock Bridge calls to the MCU, both directions](docs/MEASURED.md#2026-12-18-stock-bridge-calls-to-the-mcu-both-directions) |
+| After the Bridge runs, the MCU flash reads back identical to the stock backup | Ventuno Q | [2026-12-18, stock Bridge calls to the MCU, both directions](docs/MEASURED.md#2026-12-18-stock-bridge-calls-to-the-mcu-both-directions) |
 | The call latency spread on the stock image is deep-idle wake-up | Ventuno Q | [2026-12-18, Bridge link survey and the call latency spread](docs/MEASURED.md#2026-12-18-bridge-link-survey-and-the-call-latency-spread) |
 | The MCU is a Universal Serial Bus (USB) high-speed device, and the router talks to it over its USB communications device class, abstract control model (CDC-ACM) port, `/dev/ttyACM0` | Ventuno Q | [2026-12-18, Bridge link survey and the call latency spread](docs/MEASURED.md#2026-12-18-bridge-link-survey-and-the-call-latency-spread) |
 | The stock image flashes the MCU from Linux over SWD, sketch at 0x8100000 | Ventuno Q | [2026-12-18, Bridge link survey and the call latency spread](docs/MEASURED.md#2026-12-18-bridge-link-survey-and-the-call-latency-spread) |
 | Unsigned user code, built with upstream clang, runs on the compute digital signal processor (DSP) | Ventuno Q | [2026-12-18, the compute DSP runs unsigned user code](docs/MEASURED.md#2026-12-18-the-compute-dsp-runs-unsigned-user-code) |
 
-**Phase 1 gate: not passed.** One part is missing: Bridge calls that reach
-the MCU, in both directions. They need an MCU sketch that answers calls,
-which replaces the factory sketch (now backed up).
+**Phase 1 gate: passed 2026-12-18.** The stock numbers, the DSP answer and
+the CPU kernel numbers are all in `MEASURED.md` with method and command.
+Payloads to and from the MCU stop at 232 bytes, where the stock router
+refuses them, so that is the top of the Bridge baseline, not 64 KiB.
 
 See [`docs/PLAN.md`](docs/PLAN.md) for the order and the gates.

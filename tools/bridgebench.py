@@ -27,7 +27,12 @@ Two targets:
                       and two Python clients: no serial link, no
                       microcontroller.
   --method NAME       calls NAME, provided by someone else (the MCU), with a
-                      binary payload, and expects the payload back.
+                      binary payload, and expects the payload back. With
+                      --sink and --count, notifications are counted too.
+  --mcu-calls         the reverse direction, with bench/bridge_echo on the
+                      MCU: this script provides the cov_host_* methods,
+                      asks the sketch to call them, and reads back the
+                      timings the MCU took with its own clock.
 
 For each payload size: call round trip (minimum, median, 99th percentile)
 and the sequential call rate, then notifications sent back to back, with a
@@ -48,6 +53,12 @@ DEFAULT_SIZES = "1,16,256,1024,4096,16384,65536"
 ECHO = "cov_bench_echo"
 SINK = "cov_bench_sink"
 COUNT = "cov_bench_count"
+# What Linux provides when the MCU is the caller. The MCU sketch registers
+# the cov_bench_* names itself, so a call it made to one of those would be
+# routed back to the MCU.
+HOST_NAMES = ("cov_host_echo", "cov_host_sink", "cov_host_count")
+MCU_RUN = "cov_mcu_run"
+MCU_RESULT = "cov_mcu_result"
 REQUEST, RESPONSE, NOTIFY = 0, 1, 2
 
 
@@ -60,7 +71,17 @@ class NeedMore(Exception):
     """The buffer ends inside an object."""
 
 
+class U32(int):
+    """An integer always sent as MessagePack uint 32 (0xce), never shorter.
+
+    The MCU sketch's uint32_t parameters refused small values sent in the
+    shortest form (fixint) with "Wrong type parameter", and accepted the
+    same arguments in the wider forms; see docs/notes/bench/bridge.md."""
+
+
 def pack(o):
+    if isinstance(o, U32):
+        return b"\xce" + struct.pack(">I", o)
     if o is None:
         return b"\xc0"
     if o is True:
@@ -224,10 +245,11 @@ class Conn:
         self.s.close()
 
 
-def provider(path, timeout, ready, stop):
-    """Serve ECHO, SINK (counted) and COUNT on one connection."""
+def provider(path, timeout, ready, stop, names=(ECHO, SINK, COUNT)):
+    """Serve an echo, a counted sink and the count, under `names`."""
+    echo_name, sink_name, count_name = names
     c = Conn(path, timeout)
-    for name in (ECHO, SINK, COUNT):
+    for name in names:
         err, _ = c.call("$/register", [name])
         if err is not None:
             ready.append("register %s: %r" % (name, err))
@@ -242,11 +264,11 @@ def provider(path, timeout, ready, stop):
             continue
         except (ConnectionError, OSError):
             break
-        if msg[0] == NOTIFY and msg[1] == SINK:
+        if msg[0] == NOTIFY and msg[1] == sink_name:
             sunk += 1
         elif msg[0] == REQUEST:
-            result = msg[3][0] if msg[2] == ECHO and msg[3] else sunk
-            if msg[2] == COUNT:
+            result = msg[3][0] if msg[2] == echo_name and msg[3] else sunk
+            if msg[2] == count_name:
                 sunk = 0
             c.send([RESPONSE, msg[1], None, result])
     c.close()
@@ -263,7 +285,33 @@ def pct(sorted_ns, p):
     return sorted_ns[min(len(sorted_ns) - 1, (len(sorted_ns) * p) // 100)]
 
 
-def bench_size(c, method, sink, size, iters, notifies, counted):
+def mcu_calls(c, size, iters, notifies, timeout):
+    """Have the MCU sketch call Linux: queue a run, wait for its result."""
+    err, ok = c.call(MCU_RUN, [U32(size), U32(iters), U32(notifies)])
+    if err is not None or ok is not True:
+        print("mcu size=%d run refused: %r" % (size, err if err is not None else ok))
+        return
+    deadline = time.monotonic() + timeout + iters * 0.05
+    while True:
+        err, r = c.call(MCU_RESULT, [])
+        if err is not None:
+            print("mcu size=%d result error %r" % (size, err))
+            return
+        if r and r[0] == 3:
+            break
+        if time.monotonic() > deadline:
+            print("mcu size=%d no result: state %r" % (size, r[0] if r else None))
+            return
+        time.sleep(0.05)
+    _, rsize, riters, errors, mn, med, p99, rnot, not_us = r
+    err, got = c.call(HOST_NAMES[2], [])
+    print("mcu call size=%d iters=%d errors=%d min_us=%d median_us=%d p99_us=%d"
+          % (rsize, riters, errors, mn, med, p99))
+    print("mcu notify size=%d sent=%d received=%s mcu_send_us=%d"
+          % (rsize, rnot, got if err is None else "error %r" % (err,), not_us))
+
+
+def bench_size(c, method, sink, size, iters, notifies, count):
     payload = os.urandom(size)
     ns = []
     t_all = time.perf_counter_ns()
@@ -289,13 +337,13 @@ def bench_size(c, method, sink, size, iters, notifies, counted):
     t0 = time.perf_counter_ns()
     for _ in range(notifies):
         c.send([NOTIFY, sink, [payload]])
-    err, got = c.call(COUNT, []) if counted else (None, None)
+    err, got = c.call(count, []) if count else (None, None)
     secs = (time.perf_counter_ns() - t0) / 1e9
     if err is not None:
         print("notify size=%d barrier error %r" % (size, err))
         return
     print("notify size=%d sent=%d received=%s seconds=%.3f payload_mb_per_s=%.3f"
-          % (size, notifies, got if counted else "(not counted)", secs,
+          % (size, notifies, got if count else "(not counted)", secs,
              size * notifies / secs / 1e6))
 
 
@@ -329,6 +377,8 @@ def selftest():
         got, n = unpack(enc)
         if got != want or n != len(enc):
             fails.append("spec bytes %r" % enc)
+    if pack([U32(1), U32(500)]) != b"\x92\xce\x00\x00\x00\x01\xce\x00\x00\x01\xf4":
+        fails.append("U32 layout")
     if pack([REQUEST, 50, "$/register", ["ping"]]) != (
             b"\x94\x00\x32\xaa$/register\x91\xa4ping"):
         fails.append("request layout")
@@ -340,7 +390,7 @@ def selftest():
     for f in fails:
         print("FAIL  " + f)
     print("bridgebench selftest: %d case(s), %d failed"
-          % (len(cases) + len(known) + 2, len(fails)))
+          % (len(cases) + len(known) + 3, len(fails)))
     return 1 if fails else 0
 
 
@@ -351,6 +401,10 @@ def main():
     ap.add_argument("--socket", default=DEFAULT_SOCKET)
     ap.add_argument("--method", help="call this method instead of the loopback echo")
     ap.add_argument("--sink", help="with --method: a method that takes notifications")
+    ap.add_argument("--count", help="with --sink: a method returning how many arrived")
+    ap.add_argument("--mcu-calls", action="store_true",
+                    help="the MCU sketch calls Linux (bench/bridge_echo)")
+    ap.add_argument("--names", help=argparse.SUPPRESS)
     ap.add_argument("--sizes", default=DEFAULT_SIZES)
     ap.add_argument("--iters", type=int, default=1000)
     ap.add_argument("--notifies", type=int, default=1000)
@@ -360,7 +414,8 @@ def main():
         return selftest()
 
     if a.serve:
-        provider(a.socket, a.timeout, PrintReady(), threading.Event())
+        names = tuple(a.names.split(",")) if a.names else (ECHO, SINK, COUNT)
+        provider(a.socket, a.timeout, PrintReady(), threading.Event(), names)
         return 0
 
     # The loopback provider is a separate process, not a thread: two threads
@@ -368,9 +423,11 @@ def main():
     # hand-over between them, and the number would describe this script.
     server = None
     if not a.method:
+        names = HOST_NAMES if a.mcu_calls else (ECHO, SINK, COUNT)
         server = subprocess.Popen(
             [sys.executable, os.path.abspath(__file__), "--serve",
-             "--socket", a.socket, "--timeout", str(a.timeout)],
+             "--socket", a.socket, "--timeout", str(a.timeout),
+             "--names", ",".join(names)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         line = server.stdout.readline().strip()
         if line != "ready ok":
@@ -381,14 +438,18 @@ def main():
     method = a.method or ECHO
     sink = a.sink if a.method else SINK
 
+    count = a.count if a.method else COUNT
+    target = ("mcu calls linux" if a.mcu_calls
+              else "method " + a.method if a.method else "loopback")
     print("bridgebench %s socket=%s target=%s"
-          % (time.strftime("%Y-%m-%d %H:%M:%S%z"), a.socket,
-             "loopback" if not a.method else "method " + a.method))
+          % (time.strftime("%Y-%m-%d %H:%M:%S%z"), a.socket, target))
     c = Conn(a.socket, a.timeout)
     try:
         for size in [int(s) for s in a.sizes.split(",")]:
-            bench_size(c, method, sink, size, a.iters, a.notifies,
-                       counted=not a.method)
+            if a.mcu_calls:
+                mcu_calls(c, size, a.iters, a.notifies, a.timeout)
+            else:
+                bench_size(c, method, sink, size, a.iters, a.notifies, count)
     except (socket.timeout, ConnectionError) as e:
         print("bridgebench: stopped: %s" % e)
         return 1

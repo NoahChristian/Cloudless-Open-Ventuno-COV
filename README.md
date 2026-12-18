@@ -7,10 +7,10 @@ containers. Every component is listed with its license in
 [`LEDGER.md`](LEDGER.md), and every closed part is named there with its
 measured cost.
 
-**Status: Phase 0 passed; Phase 1, the stock baseline, under way.** The
-stock storage and microcontroller flash are backed up, and the central
-processing unit (CPU) kernels, the stock Bridge router and the compute
-digital signal processor (DSP) have been measured on the board.
+**Status: Phases 0 and 1 passed; Phase 2 is next.** The stock storage and
+microcontroller flash are backed up, and the central processing unit (CPU)
+kernels, stock Bridge in both directions and the compute digital signal
+processor (DSP) have been measured on the board.
 [`STATUS.md`](STATUS.md) lists what is proved and where the proof is.
 
 ## What you need

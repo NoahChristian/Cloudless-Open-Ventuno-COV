@@ -46,6 +46,7 @@ at that commit, and all 46 files matched.
 
 ### Written fresh for this repository
 
+`bench/bridge_echo/` (the sketch and `sketchflash.cfg`),
 `shared/linkframe_port.h`, `tests/host/main.c`, `tools/test_shared_c.py`,
 `tools/ledgercheck.py`, `tools/whoami_vendor_check.py` (replacing the
 source's version, which compared against a neighboring checkout), and every
@@ -164,6 +165,29 @@ copied.
 
 The `PG9` power-button entry bears on Phase 7, where `PG9` to `PG14` would
 form an SPI: it is recorded here, and settled in that phase.
+
+### The board's own Arduino core and Bridge libraries, read 2026-12-18
+
+The copies installed on the Ventuno Q: the core `arduino:zephyr`
+`0.56.3-0.head.monza-1.0.1.62+fcf3e1ab` (Apache-2.0), `Arduino_RPClite`
+0.3.0 and `Arduino_RouterBridge` 0.4.3 (MPL-2.0) and `MsgPack` 0.4.2 (MIT).
+Read for facts only; nothing copied. `bench/bridge_echo/sketchflash.cfg`
+was written from the first three facts.
+
+| Fact | File |
+|---|---|
+| The sketch upload resets with `srst_only srst_nogate srst_push_pull connect_assert_srst`, then halts | `variants/arduino_ventuno_q_stm32h5f5xx/flash_sketch.cfg` |
+| It writes the sketch at `0x8100000`, and writes the bootloader whenever the bootloader verify fails | same |
+| After the final reset it writes `0xCAFFEEEE` to `0x40036400` | same |
+| The upload image is the build's `.elf-zsk.bin` | `boards.txt`, `platform.txt` |
+| The Bridge's request buffer is 256 bytes, a quarter of the 1024-byte decoder buffer | `Arduino_RPClite/src/request.h`, `Arduino_RPClite.h` |
+| At start the Bridge sends that size to the router as `$/setMaxMsgSize` | `Arduino_RouterBridge/src/bridge.h` |
+| Provided methods run in the library's own update thread, which also reads replies to the MCU's own calls | `Arduino_RouterBridge/src/bridge.h`, `README.md` |
+| An unsigned integer parameter accepts every MessagePack unsigned form no wider than itself, fixint included | `MsgPack/MsgPack/Unpacker.h` |
+
+The last fact disagrees with what the board did, recorded in
+[`docs/notes/bench/bridge.md`](notes/bench/bridge.md): what ran refused
+fixint arguments.
 
 ### Licenses read 2026-12-10
 

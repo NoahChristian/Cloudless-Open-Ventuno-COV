@@ -16,6 +16,86 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-18, stock Bridge calls to the MCU, both directions
+
+**Board:** Ventuno Q, `arduino-router` 0.9.0, MCU bootloader as shipped.
+**MCU side:** `bench/bridge_echo` in place of the factory sketch, built with
+the board's own core and Bridge libraries (`Arduino_RouterBridge` 0.4.3)
+and written to the sketch region only; image SHA-256 `8a61dd52…a525`. How,
+and how the factory sketch was put back, is in
+[`docs/notes/bench/bridge.md`](notes/bench/bridge.md).
+
+**Commands,** run on the board:
+
+```
+python3 tools/bridgebench.py --method cov_bench_echo --sizes 1,16,64,128,192,224 --iters 1000 --notifies 0
+python3 tools/bridgebench.py --mcu-calls --sizes 1,16,64,128,192,224 --iters 500 --notifies 0
+python3 tools/bridgebench.py --method cov_bench_echo --sink cov_bench_sink --count cov_bench_count --sizes S --iters 1 --notifies N
+python3 tools/bridgebench.py --mcu-calls --sizes S --iters 1 --notifies N
+```
+
+each call set once on the stock image and once with deep idle held off
+(`/dev/cpu_dma_latency` held at 0, as in the latency entry below). A call
+from Linux is timed by Linux; a call from the MCU is timed by the MCU's own
+microsecond clock and read back afterwards.
+
+**Linux calls the MCU** (times in microseconds; every echo came back
+intact):
+
+| Size | min | median | p99 | calls/s | median, deep idle off | calls/s, deep idle off |
+|---|---|---|---|---|---|---|
+| 1 B | 1093.3 | 2757.6 | 4334.5 | 355 | 1515.2 | 645 |
+| 16 B | 1241.2 | 3188.8 | 4840.4 | 310 | 1736.4 | 577 |
+| 64 B | 1661.8 | 3258.6 | 5021.5 | 293 | 2047.1 | 476 |
+| 128 B | 2225.6 | 3609.9 | 5647.3 | 268 | 2536.9 | 384 |
+| 192 B | 2687.9 | 4782.6 | 6431.8 | 217 | 3028.2 | 309 |
+| 224 B | 2835.9 | 4479.7 | 6576.7 | 209 | 3376.2 | 279 |
+
+**The MCU calls Linux** (500 calls per size, no errors):
+
+| Size | min | median | p99 | median, deep idle off |
+|---|---|---|---|---|
+| 1 B | 1273 | 2400 | 4599 | 1297 |
+| 16 B | 1198 | 2500 | 4694 | 1397 |
+| 64 B | 1515 | 3493 | 4836 | 1788 |
+| 128 B | 1891 | 3293 | 4435 | 2205 |
+| 192 B | 3664 | 4789 | 5960 | 2613 |
+| 224 B | 2773 | 4984 | 6263 | 2814 |
+
+**The largest payload is 232 bytes.** A 232-byte echo was answered; at 234
+bytes the router refused the call with `message size exceeds the limit`
+and logged `Request exceeded buffer limit`. The Bridge library tells the
+router its buffer size, 256 bytes, when it starts.
+
+**MCU to Linux notifications:** 1000 in a burst, every one received:
+16-byte payloads in 100.8 ms of sending on the MCU, 224-byte payloads in
+237.7 ms, which is 0.94 megabytes (MB) per second of payload.
+
+**Linux to MCU notifications stop the MCU's Bridge.** A burst of
+notifications sent back to back, followed by a call, either arrived whole
+or left the MCU answering nothing at all, calls included, until it was
+reset. Restarting `arduino-router` resets it, and it answered again.
+
+| Payload | largest burst that arrived whole | smallest burst that stopped it |
+|---|---|---|
+| 1 B | 100 | 300 |
+| 16 B | 50 | 60 |
+| 64 B | 10 | 15 |
+| 128 B | 6 | 8 |
+| 224 B | 3 | 5 |
+
+The bytes in the burst do not predict it: 1776 bytes of 128-byte
+notifications stopped it while 2100 bytes of 1-byte ones did not. The
+cause was not established.
+
+**Afterwards** the factory sketch was written back and the whole MCU flash
+read again: the bank's SHA-256 was `e57e9acf…7eda4b`, the same as the
+2026-12-17 backup.
+
+**Not shown:** payloads above 232 bytes, which the stock router refuses;
+sustained Linux-to-MCU notification throughput, which the stall above
+prevents measuring.
+
 ## 2026-12-18, the compute DSP runs unsigned user code
 
 **Board:** Ventuno Q, kernel 6.8.0-1078-qcom, `qcom-fastrpc1`
@@ -177,9 +257,8 @@ All 1000 notifications arrived at every size.
 per call at the median and up to 127 MB/s of one-way notifications. Why
 the median sits far above the minimum is in the 2026-12-18 entry.
 
-**Not shown:** anything over the USB link to the MCU. That needs an MCU
-sketch that answers calls, which replaces the factory sketch; it was not
-done in Phase 1.
+**Not shown:** anything over the USB link to the MCU; that is the
+2026-12-18 entry on Bridge calls to the MCU.
 
 ## 2026-12-17, CPU reference kernels on each core
 

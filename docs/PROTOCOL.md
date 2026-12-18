@@ -1,7 +1,7 @@
 # Protocol
 
 The wire formats this project defines. The transports that carry them
-arrive in Phases 4 and 4b; the formats exist now, and their selftests run
+arrive in Phase 4 and later; the formats exist now, and their selftests run
 in continuous integration (CI).
 
 ## Layers
