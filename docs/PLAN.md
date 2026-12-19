@@ -140,13 +140,19 @@ converter blocks to 32-bit floating point.
 | Kryo CPU | GCC, LLVM | none |
 | Adreno 623 graphics processing unit (GPU) | Mesa freedreno and Rusticl (OpenCL) | GPU microcode |
 | Hexagon v75 vector extensions (HVX) | `toolchain_for_hexagon` or upstream clang, QEMU for tests | DSP runtime and firmware |
-| Hexagon v75 matrix extensions (HMX) | llama.cpp `ggml-hexagon` | as HVX, plus QNN if used |
+| Hexagon v75 matrix extensions (HMX) | none found: `ggml-hexagon` builds with Qualcomm's Hexagon software development kit (SDK) | not measured; see below |
 
 QNN is Qualcomm AI Engine Direct. Phase 1 found that the image allows
 unsigned user code on the compute DSP, so HVX and HMX are not QNN-only.
 
 **Gate:** a table of throughput, latency, power if measurable, and which
 closed parts each engine needed.
+
+**Closed 2026-12-18 without HMX.** The only route to HMX found is
+Qualcomm's Hexagon SDK, which is confidential under Qualcomm's license
+agreement, so a benchmark built with it could be neither published here
+nor rebuilt by a reader. See
+[`MEASURED.md`, "Phase 8 closed"](MEASURED.md#2026-12-18-phase-8-closed-without-the-matrix-extensions).
 
 ## Python, and the NPU
 

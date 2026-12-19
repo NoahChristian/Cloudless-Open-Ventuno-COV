@@ -156,9 +156,10 @@ side. The lines stay as Phase 5 uses them.
 | One FastRPC call to the DSP took 143 us at best, and moved between about 150 and 690 us while the DSP's cycle counts stayed within 0.2% | Ventuno Q | [2026-12-18, Phase 8](docs/MEASURED.md#2026-12-18-phase-8-the-reference-kernels-on-each-compute-engine) |
 | The closed parts were the DSP firmware and its unsigned process image for the DSP, and the Adreno microcode for the GPU; the CPU needed none | Ventuno Q | [2026-12-18, Phase 8](docs/MEASURED.md#2026-12-18-phase-8-the-reference-kernels-on-each-compute-engine) |
 
-**Phase 8 gate: open.** The table of throughput, latency, power and closed
-parts is measured for the CPU, the DSP and the GPU. Not yet done: the
-Hexagon matrix extensions (HMX), which no open toolchain targets, so they
-need Qualcomm's Hexagon software development kit (SDK).
+| The Hexagon matrix extensions (HMX) are not measured: no open toolchain targets them, and the one route found, Qualcomm's Hexagon software development kit (SDK), is confidential under Qualcomm's license agreement, so nothing built with it could be published here | none | [2026-12-18, Phase 8 closed](docs/MEASURED.md#2026-12-18-phase-8-closed-without-the-matrix-extensions) |
+
+**Phase 8: closed 2026-12-18, without HMX.** The table of throughput,
+latency, power and closed parts is measured for the CPU, the DSP and the
+GPU. HMX is left unmeasured, for the reasons in the row above.
 
 See [`docs/PLAN.md`](docs/PLAN.md) for the order and the gates.

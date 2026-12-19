@@ -16,6 +16,37 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-18, Phase 8 closed without the matrix extensions
+
+**Board:** none. **What was checked:** which toolchains can build code for
+the Hexagon matrix extensions (HMX) of the Ventuno Q's compute digital
+signal processor (DSP), Hexagon v75.
+
+**No open toolchain does.** Upstream clang, which builds this project's
+Hexagon vector extensions (HVX) kernels, has no HMX target. The llama.cpp
+`ggml-hexagon` backend that `PLAN.md` named is built with Qualcomm's Hexagon
+software development kit (SDK), not with open tools.
+
+**Qualcomm's Hexagon SDK is the only route found.** Version 6.7.0.1 was
+installed on the bench personal computer (PC) through Qualcomm Software
+Center, under Qualcomm's license agreement for it. Under that agreement, the
+SDK and everything in it is Qualcomm's confidential material. So a benchmark
+built with it could not be published here, and a reader could not rebuild or
+check it without entering the same agreement. This project publishes only
+what any reader can rebuild from what is in the repository and open
+toolchains.
+
+**The work on this project is done with an artificial intelligence (AI)
+assistant whose processing location could not be confirmed.** Reading the
+SDK's contents through it was stopped once that was found, and no HMX code
+was written. Nothing from the SDK is in this repository.
+
+**Result:** HMX is not measured. Phase 8 is closed on the central processing
+unit (CPU), the DSP's scalar core and HVX, and the graphics processing unit
+(GPU), all measured in the Phase 8 entry below. HMX numbers can still be added,
+measured by someone working under Qualcomm's agreement and recorded as
+results only.
+
 ## 2026-12-18, Phase 5 on kernel 1093: the ready line through the key device
 
 **Board:** Ventuno Q, kernel `6.8.0-1093-qcom`, the MCU on its own image

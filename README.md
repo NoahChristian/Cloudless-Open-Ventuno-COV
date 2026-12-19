@@ -8,30 +8,31 @@ containers. Every component is listed with its license in
 measured cost.
 
 **Status: Phases 0 to 6 passed; Phase 7 closed, not possible on this board;
-Phase 8 open, with the matrix unit left.** The microcontroller runs this
-project's own Zephyr image in place of Arduino's bootloader. It answers
-`whoami` over USB and renders a status page with its own values, which
-Linux serves over HTTP. Its own USB bulk link carries the same frames from
-Linux user space, with no kernel module: with deep idle held off, a round
-trip of 1 to 224 bytes takes 132 to 249 microseconds median, against 1515
-to 3376 for stock Bridge, and payloads reach 1013 bytes where Bridge stops
-at 232. Its three CAN controllers appear on Linux as `can0` to `can2`. Two
-of the wires between the processors carry handshake lines, so Linux learns
-that the microcontroller has data from one interrupt instead of asking, and
-uses no measurable processor time while it waits; on the updated kernel,
-which claims one of those lines as a Sleep button, it reads that line
-through the kernel's key device instead. Its analog-to-digital converter,
-paced by a hardware timer, streams to Linux with every block numbered and
-timed: lossless at 120 kHz with Linux as shipped, and losing blocks from
-140 kHz. The stock storage and microcontroller flash are backed up, and the
-central processing unit (CPU) kernels, stock Bridge in both directions and
-the compute digital signal processor (DSP) have been measured on the board.
-The same four signal-processing kernels give bit-exact results on the CPU,
-on the DSP's vector unit and on the graphics processor through open OpenCL,
-each timed with the board's power. Linux writes the microcontroller only
-from signed images, reads each one back, and reverts one that fails its
-health check by itself. [`STATUS.md`](STATUS.md) lists what is proved and
-where the proof is.
+Phase 8 closed, with the signal processor's matrix unit left unmeasured.**
+The microcontroller runs this project's own Zephyr image in place of
+Arduino's bootloader. It answers `whoami` over USB and renders a status page
+with its own values, which Linux serves over HTTP. Its own USB bulk link
+carries the same frames from Linux user space, with no kernel module: with
+deep idle held off, a round trip of 1 to 224 bytes takes 132 to 249
+microseconds median, against 1515 to 3376 for stock Bridge, and payloads
+reach 1013 bytes where Bridge stops at 232. Its three CAN controllers appear
+on Linux as `can0` to `can2`. Two of the wires between the processors carry
+handshake lines, so Linux learns that the microcontroller has data from one
+interrupt instead of asking, and uses no measurable processor time while it
+waits; on the updated kernel, which claims one of those lines as a Sleep
+button, it reads that line through the kernel's key device instead. Its
+analog-to-digital converter, paced by a hardware timer, streams to Linux
+with every block numbered and timed: lossless at 120 kHz with Linux as
+shipped, and losing blocks from 140 kHz. The stock storage and
+microcontroller flash are backed up, and the central processing unit (CPU)
+kernels, stock Bridge in both directions and the compute digital signal
+processor (DSP) have been measured on the board. The same four
+signal-processing kernels give bit-exact results on the CPU, on the DSP's
+vector unit and on the graphics processor through open OpenCL, each timed
+with the board's power. Linux writes the microcontroller only from signed
+images, reads each one back, and reverts one that fails its health check by
+itself. [`STATUS.md`](STATUS.md) lists what is proved and where the proof
+is.
 
 ## What you need
 
@@ -96,3 +97,28 @@ All three run in continuous integration on every push. Then read
 
 MIT, see [`LICENSE`](LICENSE). Files under `vendor/` keep their own license
 file. The boundary is in [`docs/LICENSING.md`](docs/LICENSING.md).
+
+## Why the matrix unit is not measured
+
+The Ventuno Q's compute digital signal processor (DSP) has a matrix unit,
+the Hexagon matrix extensions (HMX). Phase 8 measured every other compute
+engine on the board and left this one out, for three reasons:
+
+- **No open toolchain targets it.** Upstream clang builds this project's
+  vector code for the same DSP but has no HMX target, and the llama.cpp
+  backend the plan named is itself built with Qualcomm's tools.
+- **Qualcomm's toolchain is confidential.** The one route found is
+  Qualcomm's Hexagon software development kit (SDK), available only under
+  Qualcomm's license agreement, which makes the SDK and its contents
+  confidential. A benchmark built with it could not be published here, and
+  no reader could rebuild or check it without entering the same agreement.
+  This project publishes only what a reader can rebuild with open tools.
+- **Where the assistant processes its input could not be confirmed.** This
+  project is built with an artificial intelligence (AI) assistant, and
+  where it processes what it reads could not be confirmed. Reading the SDK
+  through it was stopped when that was found, and nothing from the SDK is in
+  this repository.
+
+HMX results measured by someone working under Qualcomm's agreement could
+still be added, as results only. The record is in
+[`docs/MEASURED.md`, "Phase 8 closed"](docs/MEASURED.md#2026-12-18-phase-8-closed-without-the-matrix-extensions).
