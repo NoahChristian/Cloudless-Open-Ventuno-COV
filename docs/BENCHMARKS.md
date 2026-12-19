@@ -93,7 +93,7 @@ include the CPU core issuing the calls.
 | CPU | none |
 | DSP | its firmware, `qcom/qcs8300/cdsp0.mbn`, and the DSP-side process image `fastrpc_shell_unsigned_3`; the kernels themselves are built with upstream clang and unsigned |
 | GPU | the Adreno microcode, `qcom/a650_sqe.fw` and `qcom/a623_gmu.bin`; the driver is Mesa |
-| Hexagon matrix extensions (HMX) | not measured: no open toolchain targets them, and Qualcomm's Hexagon software development kit (SDK), the one route found, is confidential under its license agreement; see [`MEASURED.md`, "Phase 8 closed"](MEASURED.md#2026-12-18-phase-8-closed-without-the-matrix-extensions) |
+| Hexagon matrix extensions (HMX) | not measured yet: open compiler support exists only on LLVM's unreleased main branch, and the request that powers HMX up has no open definition found; the one found is in Qualcomm's Hexagon software development kit (SDK), confidential under its license agreement; see [`MEASURED.md`, "An open route to the matrix extensions"](MEASURED.md#2026-12-19-an-open-route-to-the-matrix-extensions) |
 
 ## Reading the results
 

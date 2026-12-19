@@ -312,6 +312,18 @@ What the switch connects was not traced, and `acq_run.c` does not touch
 | The Linux input device interface `tools/handshake.py` uses: an event is a time value of two longs, then a 16-bit type, a 16-bit code and a 32-bit value; `EV_KEY` is 1, `KEY_SLEEP` 142; `EVIOCGKEY` is a read ioctl of type `'E'`, number `0x18`, over a bitmap of `KEY_MAX` (`0x2ff`) bytes | `holoplot/go-evdev`, MIT, `types.go`, `codes.go` and `ioctl.go` on `master`, read 2026-12-18 |
 | The board's input power is `power1_input` of the hardware monitor named `ina232`, in microwatts, readable without root | measured on the board, 2026-12-18 |
 
+### Matrix extension facts, read 2026-12-19
+
+| Fact | Source |
+|---|---|
+| LLVM's main branch added the HMX instructions, intrinsics, builtins and `hmx_hexagon_protos.h` in commits `96b0a96f1a` (2026-11-19) and `72a04b85b2` (2026-12-15); release `llvmorg-23.1.8` has neither that header nor the HMX assembler tests; clang enables HMX with `-mhmx`, which defines `__HMX__` and `__HMX_ARCH__` | `llvm/llvm-project`, Apache-2.0 with LLVM exception, its commit history and `clang/lib/Basic/Targets/Hexagon.cpp`, `clang/include/clang/Options/Options.td` and `llvm/lib/Target/Hexagon/Hexagon.td` at `f55a4524915` |
+| Qualcomm's `toolchain_for_hexagon` follows LLVM releases; its newest is 23.1.6 | its GitHub releases |
+| Ubuntu's clang 21.1.8 refuses `bias = mxmem2(...)` as an unrecognized instruction and has no `-mhmx` option | measured 2026-12-19 |
+| The HMX instruction forms used in this project's assembler check: `bias = mxmem2(Rs)`, `activation.hf = mxmem(Rs,Rt):deep`, `weight.hf = mxmem(Rs,Rt)` and `mxmem(Rs,Rt):after.hf = acc` | `afsozer/hexagon-qwen4`, MIT, `src/qwen4_hmx.h` at `36a88451d` |
+| Qualcomm's open code powers HMX up with an HMX request to `HAP_power_set` after a core clock vote, because an HMX-only vote drops the core clock on v75; it takes the request's layout from the SDK's `HAP_power.h` rather than defining it | `qualcomm/hexagon-mlir`, BSD-3-Clause, `qcom_hexagon_backend/bin/runtime/include/HMXPower.h` |
+| Qualcomm's open stand-in `HAP_power.h` for unit tests defines no HMX request | `qualcomm/QcNode`, BSD-3-Clause-Clear, `tests/unit_test/Library/FadasIfaceCore/Mock/HAP_power.h` |
+| A port of `afsozer/hexagon-qwen4` to this board reports HMX results, opens its DSP session with `DSPRPC_CONTROL_UNSIGNED_MODULE`, and builds its HMX code with Qualcomm's `hexagon-clang` 19.0.07 and the Hexagon SDK 6.6 headers from the Docker image `ghcr.io/snapdragon-toolchain/arm64-linux:v0.7`; the original project builds its HVX code with upstream clang | `zenodante/hexagon-qwen4-v75`, MIT, `README.md`, `src/qwen4_engine.c` and `scripts/build_ventuno_v75.sh` at `d3d965e4f`; `afsozer/hexagon-qwen4`, MIT, `README.md` at `36a88451d` |
+
 ### Server-side include syntax, read 2026-12-18
 
 `shared/linkpage.c` follows Apache httpd 2.4's `mod_include` for the parts

@@ -16,7 +16,84 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-19, an open route to the matrix extensions
+
+**Board:** none. **What was checked:** whether code for the Hexagon matrix
+extensions (HMX) of the Ventuno Q's compute digital signal processor (DSP)
+can be built with open tools. It was prompted by an open project that runs
+Hexagon vector extensions (HVX) code on this board's DSP without Qualcomm's
+Hexagon software development kit (SDK).
+
+**LLVM's main branch has HMX; no release does.** The HMX instructions,
+intrinsics, builtins and the header `hmx_hexagon_protos.h` landed on LLVM's
+main branch in commits `96b0a96f1a` (2026-11-19) and `72a04b85b2`
+(2026-12-15). Release `llvmorg-23.1.8` has neither, and Qualcomm's open
+`toolchain_for_hexagon` follows LLVM releases, newest 23.1.6. Ubuntu's clang
+21.1.8, which builds this project's HVX kernels, refuses
+`bias = mxmem2(...)` as an unrecognized instruction and has no `-mhmx`
+option.
+
+**A clang built from main assembles them.** clang and lld were built from
+LLVM commit `f55a4524915`, for the Hexagon target only, in Windows Subsystem
+for Linux (WSL) on the bench personal computer (PC): 27 minutes from
+download to finish with 16 compile jobs, and a 2.1 GiB build tree. The
+configuration, with CMake from PyPI in a virtual environment and nothing
+installed system-wide:
+
+```
+cmake -G Ninja -S llvm -B build -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DLLVM_USE_LINKER=lld \
+  -DLLVM_ENABLE_PROJECTS="clang;lld" -DLLVM_TARGETS_TO_BUILD=Hexagon \
+  -DLLVM_ENABLE_ASSERTIONS=OFF -DLLVM_PARALLEL_COMPILE_JOBS=16 -DLLVM_PARALLEL_LINK_JOBS=2 \
+  -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF \
+  -DLLVM_INCLUDE_DOCS=OFF -DCLANG_ENABLE_STATIC_ANALYZER=OFF -DCLANG_ENABLE_ARCMT=OFF
+ninja -C build clang lld llvm-objdump llvm-nm llvm-readelf
+```
+
+With it, `--target=hexagon -mv75 -mhvx -mhmx` defines `__HMX__` and
+`__HMX_ARCH__` 75. A test file using the four HMX instruction forms of the
+project below compiles, and `llvm-objdump --mcpu=hexagonv75 --mattr=+hmx`
+decodes it back to the same four instructions; without `--mattr=+hmx` it
+prints them as unknown. Without `-mhmx` the file is refused. Whether these
+encodings run correctly on the DSP is not measured.
+
+```
+9203c3fe { bias = mxmem2(r3) }
+920044e2 { activation.hf = mxmem(r0,r4):deep
+9201e4ef   weight.hf = mxmem(r1,r4) }
+a6e2e504 { mxmem(r2,r5):after.hf = acc }
+```
+
+**Powering HMX up.** Qualcomm's open `hexagon-mlir` (BSD-3-Clause) powers
+HMX up with an HMX request to the DSP runtime's `HAP_power_set`, after a
+core clock vote, because an HMX-only vote drops the core clock on v75. It
+takes the request's layout from the SDK's `HAP_power.h` instead of defining
+it, and Qualcomm's open stand-in for that header in `QcNode` has no HMX
+request. No open definition of the request was found.
+
+**Unsigned code.** A port of `afsozer/hexagon-qwen4` to this board,
+`zenodante/hexagon-qwen4-v75`, published under the MIT License, reports HMX
+results from a DSP session opened in unsigned mode, the way this project's
+benchmark opens it. Its HMX build uses Qualcomm's `hexagon-clang` 19.0.07
+and the Hexagon SDK 6.6 headers. This is that project's report, not a
+measurement here.
+
+**Correction to the 2026-12-18 entry.** It said no open toolchain targets
+HMX; that holds for LLVM's releases, and LLVM's main branch was not checked.
+It also said a benchmark built with the SDK could not be published here.
+That refers to the program: results measured under Qualcomm's agreement can
+still be recorded here as results.
+
+**Result:** HMX is still not measured. Next is a minimal check on the board,
+built with this clang and using only the calls that reserve and lock HMX, to
+find out whether unsigned code can use HMX here and whether the power
+request is needed.
+
 ## 2026-12-18, Phase 8 closed without the matrix extensions
+
+**Corrected 2026-12-19:** LLVM's main branch has HMX support, and the
+publication point below refers to programs, not results; see [the 2026-12-19
+entry](#2026-12-19-an-open-route-to-the-matrix-extensions).
 
 **Board:** none. **What was checked:** which toolchains can build code for
 the Hexagon matrix extensions (HMX) of the Ventuno Q's compute digital
@@ -43,9 +120,9 @@ was written. Nothing from the SDK is in this repository.
 
 **Result:** HMX is not measured. Phase 8 is closed on the central processing
 unit (CPU), the DSP's scalar core and HVX, and the graphics processing unit
-(GPU), all measured in the Phase 8 entry below. HMX numbers can still be added,
-measured by someone working under Qualcomm's agreement and recorded as
-results only.
+(GPU), all measured in the Phase 8 entry below. HMX numbers can still be
+added, measured by someone working under Qualcomm's agreement and recorded
+as results only.
 
 ## 2026-12-18, Phase 5 on kernel 1093: the ready line through the key device
 

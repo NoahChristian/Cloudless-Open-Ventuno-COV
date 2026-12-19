@@ -74,7 +74,6 @@ python tools/acrocheck.py --staged || exit 1
 | `LED` | light-emitting diode |
 | `LF` | line feed, the Unix line ending; CRLF is carriage return then line feed |
 | `LL` | low layer: ST's thin register-level helper functions, beside its HAL |
-| `LLVM` | the compiler infrastructure project; the name is no longer an abbreviation |
 | `MB` | megabyte, 10^6 bytes; `MiB` and `KiB` are the powers of two |
 | `MCU` | microcontroller unit; here, the STM32 on each board |
 | `MISO` | master in, slave out: the SPI line carrying data to the master |
@@ -118,6 +117,16 @@ python tools/acrocheck.py --staged || exit 1
 | `VREF` | voltage reference: the STM32 converters' reference input; `VREF+` is its positive pin |
 | `WFI` | wait for interrupt: the Arm instruction, and the shallowest CPU idle state named after it |
 | `WSL` | Windows Subsystem for Linux |
+
+## Names, not expanded
+
+Project names that began as abbreviations and are now used only as names.
+`--first-use` skips this section, because expanding one would misname the
+project.
+
+| Term | Meaning |
+|---|---|
+| `LLVM` | the compiler infrastructure project; the name is no longer an abbreviation |
 
 ## Not abbreviations
 

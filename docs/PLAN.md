@@ -140,7 +140,7 @@ converter blocks to 32-bit floating point.
 | Kryo CPU | GCC, LLVM | none |
 | Adreno 623 graphics processing unit (GPU) | Mesa freedreno and Rusticl (OpenCL) | GPU microcode |
 | Hexagon v75 vector extensions (HVX) | `toolchain_for_hexagon` or upstream clang, QEMU for tests | DSP runtime and firmware |
-| Hexagon v75 matrix extensions (HMX) | none found: `ggml-hexagon` builds with Qualcomm's Hexagon software development kit (SDK) | not measured; see below |
+| Hexagon v75 matrix extensions (HMX) | clang built from LLVM's main branch, which added HMX in November and December 2026; no release has it yet | as HVX; the request that powers HMX up has no open definition found |
 
 QNN is Qualcomm AI Engine Direct. Phase 1 found that the image allows
 unsigned user code on the compute DSP, so HVX and HMX are not QNN-only.
@@ -148,11 +148,13 @@ unsigned user code on the compute DSP, so HVX and HMX are not QNN-only.
 **Gate:** a table of throughput, latency, power if measurable, and which
 closed parts each engine needed.
 
-**Closed 2026-12-18 without HMX.** The only route to HMX found is
-Qualcomm's Hexagon SDK, which is confidential under Qualcomm's license
-agreement, so a benchmark built with it could be neither published here
-nor rebuilt by a reader. See
-[`MEASURED.md`, "Phase 8 closed"](MEASURED.md#2026-12-18-phase-8-closed-without-the-matrix-extensions).
+**Closed 2026-12-18 on the CPU, the DSP and the GPU; HMX is a follow-up.**
+Open compiler support for HMX exists only on LLVM's main branch, and the
+request that powers HMX up has no open definition found. The one definition
+found is in Qualcomm's Hexagon software development kit (SDK), which is
+confidential under Qualcomm's license agreement, so nothing built with it
+could be published here or rebuilt by a reader. See
+[`MEASURED.md`, "An open route to the matrix extensions"](MEASURED.md#2026-12-19-an-open-route-to-the-matrix-extensions).
 
 ## Python, and the NPU
 

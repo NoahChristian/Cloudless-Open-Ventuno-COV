@@ -98,27 +98,33 @@ All three run in continuous integration on every push. Then read
 MIT, see [`LICENSE`](LICENSE). Files under `vendor/` keep their own license
 file. The boundary is in [`docs/LICENSING.md`](docs/LICENSING.md).
 
-## Why the matrix unit is not measured
+## Why the matrix unit is not measured yet
 
 The Ventuno Q's compute digital signal processor (DSP) has a matrix unit,
 the Hexagon matrix extensions (HMX). Phase 8 measured every other compute
-engine on the board and left this one out, for three reasons:
+engine on the board. HMX is not measured yet:
 
-- **No open toolchain targets it.** Upstream clang builds this project's
-  vector code for the same DSP but has no HMX target, and the llama.cpp
-  backend the plan named is itself built with Qualcomm's tools.
-- **Qualcomm's toolchain is confidential.** The one route found is
-  Qualcomm's Hexagon software development kit (SDK), available only under
-  Qualcomm's license agreement, which makes the SDK and its contents
-  confidential. A benchmark built with it could not be published here, and
-  no reader could rebuild or check it without entering the same agreement.
-  This project publishes only what a reader can rebuild with open tools.
-- **Where the assistant processes its input could not be confirmed.** This
-  project is built with an artificial intelligence (AI) assistant, and
-  where it processes what it reads could not be confirmed. Reading the SDK
-  through it was stopped when that was found, and nothing from the SDK is in
-  this repository.
+- **Open compiler support is new and unreleased.** LLVM added the HMX
+  instructions to its main branch in November and December 2026. No LLVM
+  release has them yet, so HMX code needs a clang built from that branch;
+  the rest of this project's DSP code builds with a released clang.
+- **The request that powers HMX up has no open definition found.**
+  Qualcomm's own open code powers HMX up through the DSP's runtime before
+  using it, and takes that request's layout from Qualcomm's Hexagon software
+  development kit (SDK). The SDK is available only under Qualcomm's license
+  agreement, which makes it confidential, so nothing built with it can be
+  published here and no reader could rebuild it. Whether the request is
+  needed at all has not been measured.
+- **Unsigned code using HMX on this board is reported, not measured here.**
+  Another open project reports HMX results on this board from an unsigned
+  DSP session, built with the SDK.
+
+The SDK was also set aside for a reason of this project's own: it is built
+with an artificial intelligence (AI) assistant, and where the assistant
+processes what it reads could not be confirmed. Reading the SDK through it
+was stopped when that was found, and nothing from the SDK is in this
+repository.
 
 HMX results measured by someone working under Qualcomm's agreement could
 still be added, as results only. The record is in
-[`docs/MEASURED.md`, "Phase 8 closed"](docs/MEASURED.md#2026-12-18-phase-8-closed-without-the-matrix-extensions).
+[`docs/MEASURED.md`, "An open route to the matrix extensions"](docs/MEASURED.md#2026-12-19-an-open-route-to-the-matrix-extensions).
