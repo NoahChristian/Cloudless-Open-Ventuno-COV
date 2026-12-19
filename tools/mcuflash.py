@@ -481,7 +481,11 @@ def gpioset(line, value):
     subprocess.run(argv, check=True)
 
 
-def pulse_reset():
+def pulse_reset(boot0=0):
+    """Reset the MCU with BOOT0 driven to BOOT0 first. With the router
+    disabled nothing else drives it, and a floating BOOT0 started ST's
+    bootloader instead of the flash. See docs/notes/mcu/flash.md, "BOOT0"."""
+    gpioset(BOOT0_LINE, boot0)
     gpioset(RESET_LINE, 0)
     time.sleep(0.1)
     gpioset(RESET_LINE, 1)
@@ -489,6 +493,10 @@ def pulse_reset():
 
 def cmd_resync(a):
     """Identity first; reset only if silent; at most three resets."""
+    # Every boot, before anything else: the router's start-up used to drive
+    # BOOT0 low, and with the router disabled this is what does it.
+    gpioset(BOOT0_LINE, 0)
+    say("resync: line %d (BOOT0) driven low" % BOOT0_LINE)
     cur = load_json("current.json") or {}
     method = cur.get("health")
     if not method:
@@ -523,8 +531,7 @@ def cmd_boot0(a):
     results = {}
     try:
         for level in (0, 1, 0):
-            gpioset(BOOT0_LINE, level)
-            pulse_reset()
+            pulse_reset(boot0=level)
             time.sleep(3)
             usb = subprocess.run(["lsusb"], capture_output=True, text=True).stdout
             seen = [l.split("ID ", 1)[1] for l in usb.splitlines()

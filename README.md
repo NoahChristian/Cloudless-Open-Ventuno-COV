@@ -19,19 +19,19 @@ at 232. Its three CAN controllers appear on Linux as `can0` to `can2`. Two
 of the wires between the processors carry handshake lines, so Linux learns
 that the microcontroller has data from one interrupt instead of asking, and
 uses no measurable processor time while it waits; on the updated kernel,
-one of those lines is claimed as a Sleep button and the handshake waits on
-a fix. Its analog-to-digital converter, paced by a hardware timer, streams
-to Linux with every block numbered and timed: lossless at 120 kHz with
-Linux as shipped, and losing blocks from 140 kHz. The stock storage and
-microcontroller flash are backed up, and the central processing unit (CPU)
-kernels, stock Bridge in both directions and the compute digital signal
-processor (DSP) have been measured on the board. The same four
-signal-processing kernels give bit-exact results on the CPU, on the DSP's
-vector unit and on the graphics processor through open OpenCL, each timed
-with the board's power. Linux writes the microcontroller only from signed
-images, reads each one back, and reverts one that fails its health check by
-itself. [`STATUS.md`](STATUS.md) lists what is proved and where the proof
-is.
+which claims one of those lines as a Sleep button, it reads that line
+through the kernel's key device instead. Its analog-to-digital converter,
+paced by a hardware timer, streams to Linux with every block numbered and
+timed: lossless at 120 kHz with Linux as shipped, and losing blocks from
+140 kHz. The stock storage and microcontroller flash are backed up, and the
+central processing unit (CPU) kernels, stock Bridge in both directions and
+the compute digital signal processor (DSP) have been measured on the board.
+The same four signal-processing kernels give bit-exact results on the CPU,
+on the DSP's vector unit and on the graphics processor through open OpenCL,
+each timed with the board's power. Linux writes the microcontroller only
+from signed images, reads each one back, and reverts one that fails its
+health check by itself. [`STATUS.md`](STATUS.md) lists what is proved and
+where the proof is.
 
 ## What you need
 

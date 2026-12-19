@@ -309,6 +309,7 @@ What the switch connects was not traced, and `acq_run.c` does not touch
 | llama.cpp's Hexagon backend uses HMX and builds its DSP code only with Qualcomm's Hexagon SDK and its `hexagon-clang` with `-mhmx` | `ggml-org/llama.cpp`, MIT, `ggml/src/ggml-hexagon/CMakeLists.txt`, `htp/CMakeLists.txt` and `htp/cmake-toolchain.cmake`, read 2026-12-18 |
 | The OpenCL calls and constants `bench/gpu/covcl_bench.c` uses; the headers are used at build time and are not in this repository | Khronos `OpenCL-Headers`, Apache-2.0, as Ubuntu 22.04's `opencl-c-headers` 3.0~2022.01.04-1 |
 | OpenCL C requires single-precision add, subtract and multiply to be correctly rounded, and `FP_CONTRACT OFF` forbids fusing them | the Khronos OpenCL C specification |
+| The Linux input device interface `tools/handshake.py` uses: an event is a time value of two longs, then a 16-bit type, a 16-bit code and a 32-bit value; `EV_KEY` is 1, `KEY_SLEEP` 142; `EVIOCGKEY` is a read ioctl of type `'E'`, number `0x18`, over a bitmap of `KEY_MAX` (`0x2ff`) bytes | `holoplot/go-evdev`, MIT, `types.go`, `codes.go` and `ioctl.go` on `master`, read 2026-12-18 |
 | The board's input power is `power1_input` of the hardware monitor named `ina232`, in microwatts, readable without root | measured on the board, 2026-12-18 |
 
 ### Server-side include syntax, read 2026-12-18

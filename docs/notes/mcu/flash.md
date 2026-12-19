@@ -151,3 +151,14 @@ bootloader, `1209:ca01`. `mcuflash.py boot0` shows this and leaves the
 line low. Attaching over Serial Wire Debug (SWD) without a reset did not
 read the program counter on this board, so the USB identity is the
 evidence.
+
+**Nothing drives BOOT0 once the router is disabled.** The stock router's
+start-up drives line 47 low, and that was the only thing that did. With the
+four router units disabled for the own image, a fresh boot leaves line 47 an
+undriven input. On 2026-12-18, after a reboot, a reset from
+`handshake.py ready` started ST's bootloader (`0483:df11`) instead of the
+own image. Line 47 driven low and one more reset brought the own image back,
+answering `whoami` 5 of 5. So `pulse_reset` now drives BOOT0 to a stated
+level before every reset, low unless `boot0` asks for high, and `resync`,
+which the boot unit runs, drives it low before anything else. With libgpiod
+1.6 the level holds after `gpioset` exits: the line read back as an output.

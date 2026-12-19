@@ -65,7 +65,7 @@ in [`docs/MEASURED.md`](docs/MEASURED.md).
 | `tools/pageproxy.py` | Serves the own image's pages over HTTP on 127.0.0.1:8080 (`--bind` to widen); `--count 20` checks the index page | copied to the board beside `mcuwhoami.py` |
 | `tools/usblink.py` | Talks to the own image's bulk link from user space: `whoami`, `lengths`, `latency`, `stream`, `sink` | copied to the board beside `linkframe.py`; the udev rule below, and group `plugdev` |
 | `tools/canloop.py` | Sends classic and FD frames through each CAN channel in the controller's internal loopback | copied to the board; root, to set the links' mode |
-| `tools/handshake.py` | Waits on the handshake lines and checks them: `idle`, `blocks`, `burst`, `wakegate`, `ready` | copied to the board beside `usblink.py` and `mcuflash.py`; groups `gpiod` and `plugdev` |
+| `tools/handshake.py` | Waits on the handshake lines and checks them: `idle`, `blocks`, `burst`, `wakegate`, `ready` | copied to the board beside `usblink.py` and `mcuflash.py`; groups `gpiod` and `plugdev`, and `input` where the kernel holds the ready line as a key |
 | `tools/acqstream.py` | Streams the converter on A0 and checks every block: `run --rate HZ --seconds S`, `sweep --rates A,B,...`; `--idle-off` holds deep idle off | copied to the board beside `usblink.py` and `acq.py`; group `plugdev`, or root for `--idle-off`; nothing connected to A0 |
 
 Keep `--out` folders outside the repository: a backup is the board's whole

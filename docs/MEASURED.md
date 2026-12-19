@@ -16,6 +16,43 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-18, Phase 5 on kernel 1093: the ready line through the key device
+
+**Board:** Ventuno Q, kernel `6.8.0-1093-qcom`, the MCU on its own image
+0.5.5, the router units disabled, sleep disabled as in the entry below.
+**Tools:** `tools/handshake.py`, run on the board as the login user;
+`tools/mcuflash.py`.
+
+**The ready line.** General-purpose input/output (GPIO) 69 belongs to the
+kernel's key driver on this kernel, so `handshake.py` now reads it through
+that driver's input device when it cannot request the line, and prints
+`ready_via=key device /dev/input/event0`. Why this way, and what it needs,
+is in [`notes/mcu/handshake.md`](notes/mcu/handshake.md), "Ready through the
+key device". Every Phase 5 check passed:
+
+| Check | Result |
+|---|---|
+| `levels` | ready 1, attention 0, wake 0, read through the key device |
+| `ready`, twice | ready fell once and rose once, 0.55 s after each reset; no extra edge; the MCU counted one change |
+| `idle --sec 60` | no attention event or interrupt, one MCU main-loop wake, 10 ms of the tool's own CPU time |
+| `blocks --count 1000` | 1000 received, none lost, late or damaged; 1000 rising edges and 1000 interrupts |
+| `burst --count 20` | 20 received in one edge and one `take` call |
+| `wakegate` | no edge while nobody listened; 5 queued; one edge after wake rose; 5 received |
+
+Each reset reached `systemd-logind` as "Suspend key pressed short", and the
+board stayed up.
+
+**BOOT0 was floating.** The first `ready` run left the MCU in
+STMicroelectronics' bootloader, `0483:df11`, not on its own image. The stock
+router's start-up is what drove line 47 (BOOT0) low, and with the router
+disabled since Phase 3, nothing drove it after a reboot. With line 47 driven
+low, one more reset brought the own image back, answering `whoami` 5 of 5.
+`mcuflash.py` now drives BOOT0 before every reset, and `resync`, which the
+boot unit runs, drives it low first. After a reboot, the boot unit logged
+`resync: line 47 (BOOT0) driven low`, line 47 read back as an output, and
+`ready` passed again with the own image back after the reset. See
+[`notes/mcu/flash.md`](notes/mcu/flash.md), "BOOT0".
+
 ## 2026-12-18, Phase 8: the reference kernels on each compute engine
 
 **Board:** Ventuno Q, kernel `6.8.0-1093-qcom`, after the board changes in

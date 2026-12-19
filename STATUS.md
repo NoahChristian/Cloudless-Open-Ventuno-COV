@@ -110,10 +110,16 @@ the same method. Not yet shown: a frame on a real CAN bus
 block raises exactly one interrupt. Not yet shown: why GPIO 42, 63 and 96
 raise no interrupt.
 
-**Broken on kernel `6.8.0-1093-qcom`, found 2026-12-18.** That kernel's
-device tree makes GPIO 69, the ready line, a Sleep button, so Linux holds
-it and the handshake cannot request it. The gate above was passed on
-`1078`. See [2026-12-18, board changes](docs/MEASURED.md#2026-12-18-board-changes-before-phase-8).
+**Passed again on kernel `6.8.0-1093-qcom`, 2026-12-18.** That kernel's
+device tree makes GPIO 69, the ready line, a Sleep button, so the
+handshake now reads it through the key driver's input device, and every
+check above passed that way. See
+[2026-12-18, Phase 5 on kernel 1093](docs/MEASURED.md#2026-12-18-phase-5-on-kernel-1093-the-ready-line-through-the-key-device).
+
+| Claim | Board | Evidence |
+|---|---|---|
+| On kernel `6.8.0-1093-qcom`, the ready line read through the key driver's input device passes every Phase 5 check | Ventuno Q | [2026-12-18, Phase 5 on kernel 1093](docs/MEASURED.md#2026-12-18-phase-5-on-kernel-1093-the-ready-line-through-the-key-device) |
+| With the router disabled, nothing drives BOOT0 after a reboot, and a reset can start STMicroelectronics' bootloader; `mcuflash.py` now drives it low before every reset and at boot | Ventuno Q | [2026-12-18, Phase 5 on kernel 1093](docs/MEASURED.md#2026-12-18-phase-5-on-kernel-1093-the-ready-line-through-the-key-device) |
 
 ## Phase 6: acquisition demo
 

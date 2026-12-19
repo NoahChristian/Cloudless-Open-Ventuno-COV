@@ -107,3 +107,36 @@ The reader's loop is therefore: wait for a rising edge, call `take` until it
 says nothing remains, wait again.
 
 Verbs and replies are in [`docs/PROTOCOL.md`](../../PROTOCOL.md).
+
+## Ready through the key device
+
+On kernel `6.8.0-1093-qcom` and later, the board's device tree gives GPIO 69,
+the ready line, to the kernel's key driver as a Sleep button (key code 142)
+that can wake the board. Linux then holds the line, and requesting it
+through the GPIO character device fails with `EBUSY`.
+
+The key driver still watches the line by its interrupt, and reports every
+change on its input device, `gpio-keys`: a press when the line goes high, a
+release when it goes low. So `handshake.py` reads the ready line there when
+it cannot request it: a press is a rising edge, a release a falling one, and
+the key-state ioctl gives the level. Nothing else changes, and on a kernel
+without the key it requests the line as before. The tool prints which path
+it used as `ready_via`. Reading the device needs group `input`, which the
+board's login user is in.
+
+This needs two things to be safe:
+
+- **The board must not act on the key.** Each MCU reset now reads as a
+  Sleep key press, and `systemd-logind` suspends on it by default. The
+  board's file `/etc/systemd/logind.conf.d/60-cov-ignore-sleep-key.conf`,
+  from `board/logind/`, makes it ignore the key, and the sleep targets are
+  masked. Both are in [`QUICKSTART.md`](../../../QUICKSTART.md).
+- **The ready line is slow.** It changes when the link comes up or goes
+  down, never per block, so the key driver's own handling of short pulses
+  does not matter to it. The attention line, which is per block, stays on
+  GPIO 92 through the GPIO character device.
+
+Not chosen: editing the device tree the board boots, which every kernel
+install rewrites through hooks this project does not read, and unloading
+the key driver, which would also remove the board's other key, "Home Key"
+on GPIO 79.

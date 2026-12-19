@@ -129,11 +129,92 @@ class Lines:
         os.close(self.fd)
 
 
+# The input device interface, as holoplot/go-evdev (MIT) gives it: an event
+# is a time value of two longs, then type, code and value; EVIOCGKEY reads
+# every key's state as a bitmap of KEY_MAX bytes (docs/PROVENANCE.md).
+INPUT_EVENT = struct.Struct("<qqHHi")
+EV_KEY, KEY_SLEEP, KEY_MAX = 1, 142, 0x2FF
+EVIOCGKEY = (2 << 30) | (KEY_MAX << 16) | (ord("E") << 8) | 0x18
+KEY_DEVICE = "gpio-keys"
+
+
+def key_device(name=KEY_DEVICE):
+    """/dev/input/eventN whose device is named NAME, or None."""
+    base = "/sys/class/input"
+    for d in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+        try:
+            with open(os.path.join(base, d, "device", "name")) as f:
+                if d.startswith("event") and f.read().strip() == name:
+                    return "/dev/input/" + d
+        except OSError:
+            continue
+    return None
+
+
+def key_edges(data, code, offset):
+    """(timestamp_ns, EV_RISING or EV_FALLING, offset) for each press or
+    release of CODE in raw input events; repeats and other events skipped."""
+    out = []
+    for i in range(0, len(data) - INPUT_EVENT.size + 1, INPUT_EVENT.size):
+        sec, usec, etype, ecode, value = INPUT_EVENT.unpack_from(data, i)
+        if etype == EV_KEY and ecode == code and value in (0, 1):
+            out.append((sec * 1000000000 + usec * 1000,
+                        EV_RISING if value == 1 else EV_FALLING, offset))
+    return out
+
+
+class KeyLine:
+    """A line the kernel's key driver holds, read through its input device:
+    a press is a rising edge, a release a falling one. Same methods as Lines.
+    See docs/notes/mcu/handshake.md, "Ready through the key device"."""
+
+    def __init__(self, path, code, offset):
+        import fcntl
+        self._fcntl = fcntl
+        self.fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        self.code, self.offsets, self.path = code, [offset], path
+
+    def get(self):
+        bits = bytearray(KEY_MAX)
+        self._fcntl.ioctl(self.fd, EVIOCGKEY, bits, True)
+        return [(bits[self.code // 8] >> (self.code % 8)) & 1]
+
+    def events(self, timeout_s):
+        """Edge events, waiting up to timeout_s for the first; [] if none."""
+        r, _, _ = select.select([self.fd], [], [], timeout_s)
+        if not r:
+            return []
+        data = b""
+        while True:
+            try:
+                chunk = os.read(self.fd, INPUT_EVENT.size * 64)
+            except BlockingIOError:
+                break
+            if not chunk:
+                break
+            data += chunk
+        return key_edges(data, self.code, self.offsets[0])
+
+    def close(self):
+        os.close(self.fd)
+
+
 class Handshake:
     def __init__(self):
         self.chip = os.open(CHIP, os.O_RDWR)
-        self.ready = Lines(self.chip, [READY], F_INPUT | F_EDGE_RISING | F_EDGE_FALLING
-                           | F_BIAS_PULL_DOWN)
+        try:
+            self.ready = Lines(self.chip, [READY], F_INPUT | F_EDGE_RISING | F_EDGE_FALLING
+                               | F_BIAS_PULL_DOWN)
+            self.ready_via = "gpio"
+        except OSError as e:
+            # Kernels from 6.8.0-1093-qcom give GPIO 69 to the key driver as
+            # a Sleep button. See docs/notes/mcu/handshake.md,
+            # "Ready through the key device".
+            dev = key_device()
+            if e.errno != 16 or dev is None:
+                raise
+            self.ready = KeyLine(dev, KEY_SLEEP, READY)
+            self.ready_via = "key device " + dev
         self.attn = Lines(self.chip, [ATTN], F_INPUT | F_EDGE_RISING | F_BIAS_PULL_DOWN)
         self.wake = Lines(self.chip, [WAKE], F_OUTPUT, 0)
 
@@ -212,8 +293,8 @@ def open_link():
 
 
 def m_levels(hs, link, a):
-    print("ready=%d attn=%d wake(ours)=%d" % (hs.ready.get()[0], hs.attn.get()[0],
-                                               hs.wake.get()[0]))
+    print("ready=%d attn=%d wake(ours)=%d ready_via=%s"
+          % (hs.ready.get()[0], hs.attn.get()[0], hs.wake.get()[0], hs.ready_via))
     print("mcu %s" % hsstat(link))
     return 0
 
@@ -390,9 +471,9 @@ def m_ready(hs, link, a):
     s = hsstat(link2)
     link2.close()
     print("ready falls=%d rises=%d extra_edges=%d rise_after_reset_s=%s level=%d "
-          "mcu_ready_changes=%d"
+          "mcu_ready_changes=%d ready_via=%s"
           % (falls, rises, len(extra), "%.2f" % t_rise if t_rise else None,
-             hs.ready.get()[0], s["ready_changes"]))
+             hs.ready.get()[0], s["ready_changes"], hs.ready_via))
     good = falls >= 1 and rises == 1 and not extra and s["ready_changes"] == 1
     print("ready %s" % ("PASS" if good else "FAIL"))
     return 0 if good else 1
@@ -412,6 +493,20 @@ def selftest():
     check(SET_VALUES == 3222320143, "set-values ioctl number")
     check(_Request.config.offset == 288, "config follows offsets and consumer")
     check(_Request.fd.offset == 588, "fd is the last field")
+
+    # The input device's numbers, as go-evdev gives them.
+    check(INPUT_EVENT.size == 24, "input event is 24 bytes")
+    check(EVIOCGKEY == 0x82FF4518, "key-state ioctl number")
+    ev = (INPUT_EVENT.pack(5, 250, EV_KEY, KEY_SLEEP, 1)
+          + INPUT_EVENT.pack(5, 250, 0, 0, 0)               # a sync event
+          + INPUT_EVENT.pack(6, 0, EV_KEY, 102, 1)           # another key
+          + INPUT_EVENT.pack(6, 500, EV_KEY, KEY_SLEEP, 2)   # a repeat
+          + INPUT_EVENT.pack(7, 1, EV_KEY, KEY_SLEEP, 0))
+    got = key_edges(ev, KEY_SLEEP, READY)
+    check(got == [(5000250000, EV_RISING, READY), (7000001000, EV_FALLING, READY)],
+          "a press rises and a release falls; other events are skipped")
+    check(key_edges(ev[:30], KEY_SLEEP, READY) == [(5000250000, EV_RISING, READY)],
+          "a partial event at the end is not read")
 
     rx = Blocks()
     for seq in (0, 1, 2, 4, 5):
