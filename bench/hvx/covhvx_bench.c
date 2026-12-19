@@ -260,6 +260,15 @@ int main(int argc, char **argv)
 				continue;
 			}
 
+			/* Untimed, so timing does not start from an idle clock.
+			 * See docs/notes/bench/engines.md, "Warm-up". */
+			for (uint64_t until = now_ns() + 500000000ull;
+			     now_ns() < until;) {
+				if (dsp_run(kid, 1, BLOCK, in, in_len, coef, coef_len,
+				            got, out_n * sizeof(float), &cyc)) {
+					break;
+				}
+			}
 			for (i = 0; i < iters; i++) {
 				uint64_t t0 = now_ns();
 

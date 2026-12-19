@@ -32,3 +32,41 @@ reading covers".
 
 The last line is `result PASS` when every section exited 0, which includes
 every check matching.
+
+## Pinning the host side
+
+The DSP and GPU programs run on a CPU core too. For the GPU, that core
+does most of the work: each launch goes through the OpenCL driver on the
+CPU, and at 4096 samples a launch's CPU-side cost is far larger than the
+GPU's arithmetic. Unpinned, the scheduler chose the core, and the same GPU
+run measured two to three times slower when it landed on core 4 than on
+core 2. Pinned by hand to each, 24-bit to float took 714 us of GPU time on
+core 2 and 2214 us on core 4. So `--gpu-cpu`, default 2, pins the GPU
+program with `taskset`, and the section title names the core.
+
+The DSP program is not pinned, because pinning did not steady it. One
+pinned run took a median of about 690 us per one-block call, where an
+unpinned run had taken about 200 us, but the final unpinned run swung
+between the same two levels, from 143 us to 697 us. Through all of it,
+the DSP's own cycle count for each kernel stayed the same to within 0.2%.
+So the DSP did the same work each time, and the extra time was on the
+Linux side of the call. What sets it was not measured.
+
+Even pinned, two GPU runs on core 2 differed by up to a factor of two,
+and the DSP's wall times also moved between runs while its cycle counts
+did not. So `--repeat` runs the DSP and GPU sections more than once,
+and a record quotes the spread, not one run.
+
+## Warm-up
+
+Each kernel runs untimed for half a second before it is timed, on every
+engine. Without that, the first kernel after the idle power reading was
+timed while the clocks were still rising from idle: in the first full run,
+core 0's finite impulse response (FIR) filter measured 10.45 million
+samples per second, while the same code ran 46,427 calls in its 10-second
+power hold straight afterward, which is 19.0. The other three kernels on
+that core, timed later, were within 1% of Phase 1. With the half-second
+warm-up, the next run measured core 0's FIR filter at 19.57, and every CPU
+kernel on cores 0, 2 and 4 was within 2% of Phase 1. The DSP's first
+kernel showed the same effect: its median call fell from 1570 us to
+961 us.

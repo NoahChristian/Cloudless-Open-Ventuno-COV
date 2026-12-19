@@ -110,6 +110,11 @@ the same method. Not yet shown: a frame on a real CAN bus
 block raises exactly one interrupt. Not yet shown: why GPIO 42, 63 and 96
 raise no interrupt.
 
+**Broken on kernel `6.8.0-1093-qcom`, found 2026-12-18.** That kernel's
+device tree makes GPIO 69, the ready line, a Sleep button, so Linux holds
+it and the handshake cannot request it. The gate above was passed on
+`1078`. See [2026-12-18, board changes](docs/MEASURED.md#2026-12-18-board-changes-before-phase-8).
+
 ## Phase 6: acquisition demo
 
 | Claim | Board | Evidence |
@@ -134,5 +139,20 @@ eighth code reads low, and why the values break at 1.2 MHz.
 **Phase 7: closed 2026-12-18, not possible on this board.** Its condition,
 an SPI that both processors allow on these lines, fails on the Qualcomm
 side. The lines stay as Phase 5 uses them.
+
+## Phase 8: compute engines on the SoC
+
+| Claim | Board | Evidence |
+|---|---|---|
+| All four reference kernels give bit-exact results on the compute DSP, as scalar code and with the Hexagon vector extensions (HVX), and on the Adreno 623 graphics processing unit (GPU) through Rusticl, against `dspref` on the CPU | Ventuno Q | [2026-12-18, Phase 8](docs/MEASURED.md#2026-12-18-phase-8-the-reference-kernels-on-each-compute-engine) |
+| HVX runs the 64-tap finite impulse response (FIR) filter at 103 to 111 million samples per second, against 21.9 on the fastest CPU core | Ventuno Q | [2026-12-18, Phase 8](docs/MEASURED.md#2026-12-18-phase-8-the-reference-kernels-on-each-compute-engine) |
+| At 4096-sample blocks, a GPU launch costs more than the work: 24-bit to float took 258 to 321 us of GPU time per block, against 4 us on the fastest CPU core | Ventuno Q | [2026-12-18, Phase 8](docs/MEASURED.md#2026-12-18-phase-8-the-reference-kernels-on-each-compute-engine) |
+| One FastRPC call to the DSP took 143 us at best, and moved between about 150 and 690 us while the DSP's cycle counts stayed within 0.2% | Ventuno Q | [2026-12-18, Phase 8](docs/MEASURED.md#2026-12-18-phase-8-the-reference-kernels-on-each-compute-engine) |
+| The closed parts were the DSP firmware and its unsigned process image for the DSP, and the Adreno microcode for the GPU; the CPU needed none | Ventuno Q | [2026-12-18, Phase 8](docs/MEASURED.md#2026-12-18-phase-8-the-reference-kernels-on-each-compute-engine) |
+
+**Phase 8 gate: open.** The table of throughput, latency, power and closed
+parts is measured for the CPU, the DSP and the GPU. Not yet done: the
+Hexagon matrix extensions (HMX), which no open toolchain targets, so they
+need Qualcomm's Hexagon software development kit (SDK).
 
 See [`docs/PLAN.md`](docs/PLAN.md) for the order and the gates.

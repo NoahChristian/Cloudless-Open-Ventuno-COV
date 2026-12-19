@@ -55,13 +55,13 @@ __kernel void fft_load(__global const float *x, __global float *re,
 
 /* One radix-2 stage of dspref_fft: one work-item per butterfly. */
 __kernel void fft_stage(__global float *re, __global float *im,
-                        __global const float *tw, uint half, uint n)
+                        __global const float *tw, uint span, uint n)
 {
 	uint t = (uint)get_global_id(0);
-	uint j = t % half;
-	uint a = (t / half) * 2u * half + j;
-	uint b = a + half;
-	uint step = n / (2u * half);
+	uint j = t % span;
+	uint a = (t / span) * 2u * span + j;
+	uint b = a + span;
+	uint step = n / (2u * span);
 	float wr = tw[2u * j * step];
 	float wi = tw[2u * j * step + 1u];
 	float vr = re[b] * wr - im[b] * wi;

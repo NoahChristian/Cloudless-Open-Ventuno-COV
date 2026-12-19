@@ -90,6 +90,10 @@ def main():
     ap.add_argument("--cl-include", help="directory holding CL/cl.h (needed for gpu)")
     ap.add_argument("--engines", default=",".join(ENGINES))
     ap.add_argument("--cpus", default="2,4", help="cores for the cpu engine")
+    ap.add_argument("--gpu-cpu", default="2",
+                    help="core the gpu program is pinned to")
+    ap.add_argument("--repeat", type=int, default=1,
+                    help="run the dsp and gpu sections this many times")
     ap.add_argument("--iters", type=int, default=200)
     ap.add_argument("--reps", type=int, default=200)
     ap.add_argument("--hold", type=float, default=0.0,
@@ -198,13 +202,22 @@ def main():
         for core in a.cpus.split(","):
             bench("cpu core %s" % core, "./kernels --iters %d --cpu %s %s"
                   % (max(a.iters, 100), core, " ".join(hold)))
-    if "hvx" in engines:
-        bench("dsp (scalar and hvx)", "DSP_LIBRARY_PATH='%s' ADSP_LIBRARY_PATH='%s' "
-              "./covhvx_bench --iters %d --reps %d %s"
-              % (SEARCH, SEARCH, a.iters, a.reps, " ".join(hold)))
-    if "gpu" in engines:
-        bench("gpu (opencl)", "./covcl_bench --kernels covcl_kernels.cl --iters %d --reps %d %s"
-              % (a.iters, a.reps, " ".join(hold)))
+    # The GPU program spends its time in CPU-side driver calls between
+    # launches, so the core it runs on sets its numbers. The DSP program
+    # is left to the scheduler. See docs/notes/bench/engines.md,
+    # "Pinning the host side".
+    pin = "taskset -c %s " % a.gpu_cpu
+    for r in range(1, a.repeat + 1):
+        tag = " run %d of %d" % (r, a.repeat) if a.repeat > 1 else ""
+        if "hvx" in engines:
+            bench("dsp (scalar and hvx), host unpinned%s" % tag,
+                  "DSP_LIBRARY_PATH='%s' ADSP_LIBRARY_PATH='%s' "
+                  "./covhvx_bench --iters %d --reps %d %s"
+                  % (SEARCH, SEARCH, a.iters, a.reps, " ".join(hold)))
+        if "gpu" in engines:
+            bench("gpu (opencl), host core %s%s" % (a.gpu_cpu, tag),
+                  "%s./covcl_bench --kernels covcl_kernels.cl --iters %d --reps %d %s"
+                  % (pin, a.iters, a.reps, " ".join(hold)))
 
     adb("shell", "rm -rf %s" % REMOTE, check=False)
     emit()

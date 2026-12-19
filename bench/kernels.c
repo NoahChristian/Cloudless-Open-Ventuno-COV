@@ -35,6 +35,9 @@
 #endif
 
 #define WARMUP 10
+/* Untimed running before each kernel's timing, so it does not start from
+ * an idle clock. See docs/notes/bench/engines.md, "Warm-up". */
+#define WARMUP_NS 500000000ull
 
 static uint32_t rng = 2463534242u;
 
@@ -125,6 +128,9 @@ static void run(enum kernel k, struct work *w, size_t iters)
 		exit(1);
 	}
 	for (i = 0; i < WARMUP; i++) {
+		call(k, w);
+	}
+	for (uint64_t until = now_ns() + WARMUP_NS; now_ns() < until;) {
 		call(k, w);
 	}
 	for (i = 0; i < iters; i++) {

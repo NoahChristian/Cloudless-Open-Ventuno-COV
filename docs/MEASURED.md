@@ -16,6 +16,155 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-18, Phase 8: the reference kernels on each compute engine
+
+**Board:** Ventuno Q, kernel `6.8.0-1093-qcom`, after the board changes in
+the next entry, with the login manager stopped. **Tool:**
+`tools/enginebench.py --cpus 0,2,4 --repeat 3 --hold 10`, which builds every
+program from this repository, copies it to the board and runs it as the login
+user, without root. The report, with the compilers, flags, package versions
+and a hash of every file it ran, is kept with the board's backups.
+
+Every output of every kernel on every engine was compared with `dspref` on
+the central processing unit (CPU) before anything was timed, and **all 36
+comparisons were bit-exact**: the finite impulse response (FIR) filter,
+decimate-by-16, the 4096-point fast Fourier transform (FFT) and 24-bit to
+float, on the compute digital signal processor (DSP) as scalar code and with
+the Hexagon vector extensions (HVX), and on the graphics processing unit
+(GPU) through OpenCL, three runs each. Why exact equality is possible is in
+[`notes/bench/hvx.md`](notes/bench/hvx.md), "Why the outputs can match
+exactly".
+
+**Throughput,** million samples per second. CPU rows are one run each; DSP
+and GPU cells give the lowest and highest of three runs.
+
+| Engine | FIR | Decimate-by-16 | FFT | 24-bit to float |
+|---|---|---|---|---|
+| CPU core 0 | 19.6 | 299 | 41.1 | 925 |
+| CPU core 2 | 21.9 | 333 | 45.9 | 1021 |
+| CPU core 4 | 3.31 | 53.8 | 7.34 | 130 |
+| DSP, scalar | 4.68–5.26 | 79.5–85.0 | 5.86–6.01 | 242–371 |
+| DSP, HVX | 103–111 | 190–273 | 9.02–11.5 | 594–1477 |
+| GPU, OpenCL | 4.30–7.62 | 4.60–8.95 | 0.37–0.64 | 8.53–9.94 |
+
+**Latency,** the median time in microseconds for one 4096-sample block, from
+the calling program on Linux: a function call on the CPU, one FastRPC call on
+the DSP, and copy in, run and copy out on the GPU.
+
+| Engine | FIR | Decimate-by-16 | FFT | 24-bit to float |
+|---|---|---|---|---|
+| CPU core 0 | 209 | 13.7 | 99.7 | 4.43 |
+| CPU core 2 | 187 | 12.3 | 89.2 | 4.01 |
+| CPU core 4 | 1236 | 76.2 | 558 | 31.5 |
+| DSP, scalar | 961–1684 | 209–221 | 857–865 | 145–651 |
+| DSP, HVX | 221–697 | 173–692 | 542–1420 | 143–692 |
+| GPU, OpenCL | 2989–3130 | 1295–3112 | 6910–16300 | 1432–2856 |
+
+**DSP cycles per block,** from the DSP's own counter, which varied by under
+0.2% across the three runs: scalar 1,162,653 / 71,215 / 1,016,014 / 15,525,
+HVX 42,225 / 21,536 / 524,220 / 2,863, in the column order above. So HVX does
+the FIR filter in 27.5 times fewer cycles, decimation in 3.3, the FFT in 1.9
+and the conversion in 5.4. The wall times move between runs while the cycle
+counts do not, so the variation is on the Linux side of the call.
+
+**Power,** the rise in the board's input power over idle, in watts, while the
+kernel ran back to back for 10 s. Idle was 8.82 to 8.96 W.
+
+| Engine | FIR | Decimate-by-16 | FFT | 24-bit to float |
+|---|---|---|---|---|
+| CPU core 0 | 1.21 | 1.19 | 1.91 | 1.29 |
+| CPU core 2 | 1.63 | 1.70 | 2.07 | 2.02 |
+| CPU core 4 | 0.38 | 0.37 | 0.42 | 0.38 |
+| DSP, scalar | 0.63–0.92 | 0.61–0.68 | 0.63–1.40 | 0.37–0.61 |
+| DSP, HVX | 1.13–2.60 | 0.92–1.15 | 0.61–0.67 | 0.56–2.15 |
+| GPU, OpenCL | 1.43–1.93 | 1.08–1.13 | 1.36–1.85 | 1.02–1.12 |
+
+The DSP and GPU figures include the CPU core that keeps issuing the calls.
+What the reading covers is in [`notes/bench/power.md`](notes/bench/power.md).
+
+**Closed parts each engine needed:**
+
+| Engine | Closed parts |
+|---|---|
+| CPU | none |
+| DSP, scalar and HVX | the DSP firmware `qcom/qcs8300/cdsp0.mbn`, and the DSP-side process image `fastrpc_shell_unsigned_3` in `/usr/lib/dsp/cdsp`, both as in Phase 1. The module itself was built with upstream clang and is unsigned |
+| GPU | the Adreno microcode `qcom/a650_sqe.fw` and `qcom/a623_gmu.bin`, from Ubuntu's `linux-firmware`; `qcom/qcs8300/a623_zap.mbn` is present too, and whether it was loaded was not checked. The driver, Mesa 25.2.8 with Rusticl, is open |
+| Hexagon matrix extensions (HMX) | not measured: no open toolchain targets it; see below |
+
+**What it shows:**
+
+- **HVX is the fastest engine for the FIR filter,** 103–111 million samples
+  per second against 21.9 on the fastest CPU core, and for 24-bit to float
+  when its calls run at their faster level. For the FFT, the fastest CPU core
+  beats it: only the seven widest FFT stages are vectorized.
+- **At 4096 samples, a GPU launch costs more than the work.** 24-bit to float
+  took 258–321 us of GPU time per block, by the GPU's own timestamps, for work
+  the fastest CPU core does in 4 us. Most of each launch's cost is on the CPU,
+  in the OpenCL driver, so this block size measures that cost, not the GPU's
+  arithmetic.
+- **The DSP's call cost sets its latency.** One FastRPC call took 143 us at
+  best, more than the HVX FIR filter's own 42,225 cycles, which is about 30 us
+  at the measured clock.
+
+**Not shown:** HMX, because nothing open targets it:
+upstream clang 21 has no HMX target feature, and llama.cpp's Hexagon backend
+builds its DSP code only with Qualcomm's Hexagon software development kit
+(SDK). The GPU at block sizes large enough to hide the launch cost. Why the
+DSP's call time moves between about 150 us and 690 us.
+
+## 2026-12-18, board changes before Phase 8
+
+**Board:** Ventuno Q. **Tools:** `apt-get`, `systemctl`, `journalctl` and the
+board's device tree under `/proc/device-tree`, as root over Android Debug
+Bridge (adb).
+
+Connecting the board to Ethernet let it install updates, and from here on
+every entry is on the updated board:
+
+- **Updates.** The board's own unattended upgrades, then one
+  `apt-get upgrade` for the rest, installed about 510 Ubuntu 24.04 updates
+  from `noble`, `noble-updates` and `noble-security`, with no release
+  upgrade. They brought kernel `6.8.0-1093-qcom` (from `1078`), and five
+  Arduino packages: `arduino-router` 0.11.0, `arduino-app-cli` 0.15.0,
+  `arduino-app-lab` 0.13.0, `arduino-cli` 1.6.0 and
+  `arduino-ventunoq-config` 0.4.1. `linux-firmware-dragonwing` stayed held.
+  `dpkg --audit` was clean after each step.
+- **Rusticl.** `mesa-opencl-icd` and `clinfo` were installed, with Mesa
+  25.2.8-0ubuntu0.24.04.5. The earlier Mesa 25.2.8-0ubuntu0.24.04.1 packages
+  were saved on the board first, checked against the installed files'
+  checksums, for a rollback.
+- **The router came back.** The `arduino-router` upgrade enabled and started
+  the four units Phase 3 had disabled. They were disabled again, as in
+  [`QUICKSTART.md`](../QUICKSTART.md), and stayed down across a reboot. The
+  microcontroller's (MCU's) own image, 0.5.5, was intact: 20 of 20 `whoami`
+  replies parsed.
+- **General-purpose input/output (GPIO) 69 is now a Sleep button.** On kernel
+  1093, the device tree has a `gpio-keys` node, `sleep-button`, on GPIO 69
+  with key code `0x8e` (Sleep) and `wakeup-source`. GPIO 69 is the MCU's ready
+  line from Phase 5, so Linux now holds it, and requesting it fails with
+  `EBUSY`. An MCU reset held the line long enough for `systemd-logind` to log
+  "Suspend key pressed long" and suspend the board into deep sleep, from which
+  nothing reachable woke it: it took a power cycle.
+- **Sleep is now off.** `/etc/systemd/logind.conf.d/60-cov-ignore-sleep-key.conf`
+  sets `HandleSuspendKey`, `HandleSuspendKeyLongPress`, `HandleHibernateKey`
+  and `HandleHibernateKeyLongPress` to `ignore`, and `sleep.target`,
+  `suspend.target`, `hibernate.target`, `hybrid-sleep.target` and
+  `suspend-then-hibernate.target` are masked. `systemd-logind` answers
+  `CanSuspend` with `no`. Undo: delete the file, and `systemctl unmask` the
+  five targets.
+- **The login manager never starts without a monitor.** Arduino's drop-in
+  `show_distribution_terms.conf` runs a terms screen before `gdm`. With no
+  display it fails and retries every few seconds, and it used 5 min 25 s of
+  CPU time in its first 19 minutes. It ran through the earlier phases too,
+  and it ends when the terms are accepted on a screen. For Phase 8, `gdm` was
+  stopped before measuring, which ends the loop until the next boot.
+- **A bootloader burn waits on a flag.** `arduino-ventunoq-config` installs
+  `arduino-burn-bootloader-ventunoq.service`, which writes Arduino's
+  bootloader to the MCU through `arduino-cli burn-bootloader -P jlink` unless
+  `/var/lib/arduino-ventunoq-config/bootloader_burned.flag` exists. The flag
+  exists, and the unit was skipped on both boots since. Deleting the flag
+  would replace this project's MCU image at the next boot.
+
 ## 2026-12-18, Phase 7: no Serial Peripheral Interface on PG9 to PG14
 
 **Board:** Ventuno Q, the same session as the entries below (`boot_id`

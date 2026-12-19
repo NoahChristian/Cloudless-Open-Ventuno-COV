@@ -57,7 +57,7 @@ at that commit, and all 46 files matched.
 `bench/bridge_echo/` (the sketch and `sketchflash.cfg`),
 `tools/mcuimg.py`, `tools/mcuflash.py`, `keys/mcu-sketch-p256.pub.pem`
 (this project's own key, made with `mcuimg.py keygen`),
-`board/systemd/cov-mcu-resync.service`,
+`board/systemd/cov-mcu-resync.service`, `board/logind/60-cov-ignore-sleep-key.conf`,
 `shared/linkframe_port.h`, `tests/host/main.c`, `tools/test_shared_c.py`,
 `tools/ledgercheck.py`, `tools/whoami_vendor_check.py` (replacing the
 source's version, which compared against a neighboring checkout), and every
@@ -300,16 +300,16 @@ What the switch connects was not traced, and `acq_run.c` does not touch
 `PI8`. That A0 reads back the DAC's code was measured
 ([`MEASURED.md`](MEASURED.md), Phase 6).
 
-### Compute engine facts for Phase 8, read 2026-12-19
+### Compute engine facts for Phase 8, read 2026-12-18
 
 | Fact | Source |
 |---|---|
 | The HVX vector types `HVX_Vector` and `HVX_UVector`, and the intrinsics `bench/hvx/covhvx_skel.c` calls: `Q6_Vsf_vmpy_VsfVsf`, `Q6_Vsf_vadd_VsfVsf`, `Q6_Vsf_vsub_VsfVsf`, `Q6_Vsf_equals_Vw`, `Q6_Vw_vasl_VwR`, `Q6_Vw_vasr_VwR`, `Q6_V_vsplat_R`; they are included, not copied | clang 21's own `hexagon_types.h` and `hvx_hexagon_protos.h` (Apache-2.0 with LLVM exception) |
-| Upstream clang 21 has no Hexagon matrix extensions (HMX) target feature: `+hmx` is refused, and no header names HMX | measured with `llc -march=hexagon -mattr=help` and a compile, 2026-12-19 |
-| llama.cpp's Hexagon backend uses HMX and builds its DSP code only with Qualcomm's Hexagon SDK and its `hexagon-clang` with `-mhmx` | `ggml-org/llama.cpp`, MIT, `ggml/src/ggml-hexagon/CMakeLists.txt`, `htp/CMakeLists.txt` and `htp/cmake-toolchain.cmake`, read 2026-12-19 |
+| Upstream clang 21 has no Hexagon matrix extensions (HMX) target feature: `+hmx` is refused, and no header names HMX | measured with `llc -march=hexagon -mattr=help` and a compile, 2026-12-18 |
+| llama.cpp's Hexagon backend uses HMX and builds its DSP code only with Qualcomm's Hexagon SDK and its `hexagon-clang` with `-mhmx` | `ggml-org/llama.cpp`, MIT, `ggml/src/ggml-hexagon/CMakeLists.txt`, `htp/CMakeLists.txt` and `htp/cmake-toolchain.cmake`, read 2026-12-18 |
 | The OpenCL calls and constants `bench/gpu/covcl_bench.c` uses; the headers are used at build time and are not in this repository | Khronos `OpenCL-Headers`, Apache-2.0, as Ubuntu 22.04's `opencl-c-headers` 3.0~2022.01.04-1 |
 | OpenCL C requires single-precision add, subtract and multiply to be correctly rounded, and `FP_CONTRACT OFF` forbids fusing them | the Khronos OpenCL C specification |
-| The board's input power is `power1_input` of the hardware monitor named `ina232`, in microwatts, readable without root | measured on the board, 2026-12-19 |
+| The board's input power is `power1_input` of the hardware monitor named `ina232`, in microwatts, readable without root | measured on the board, 2026-12-18 |
 
 ### Server-side include syntax, read 2026-12-18
 

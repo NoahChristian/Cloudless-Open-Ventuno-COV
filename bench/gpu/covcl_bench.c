@@ -409,6 +409,13 @@ int main(int argc, char **argv)
 			continue;
 		}
 
+		/* Untimed, so timing does not start from an idle clock.
+		 * See docs/notes/bench/engines.md, "Warm-up". */
+		for (uint64_t until = now_ns() + 500000000ull; now_ns() < until;) {
+			if (call(k, x, raw, got, out_n) != CL_SUCCESS) {
+				break;
+			}
+		}
 		for (i = 0; i < iters; i++) {
 			uint64_t t0 = now_ns();
 
