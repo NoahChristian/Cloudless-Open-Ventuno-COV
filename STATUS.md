@@ -110,4 +110,18 @@ the same method. Not yet shown: a frame on a real CAN bus
 block raises exactly one interrupt. Not yet shown: why GPIO 42, 63 and 96
 raise no interrupt.
 
+## Phase 6: acquisition demo
+
+| Claim | Board | Evidence |
+|---|---|---|
+| The MCU's analog-to-digital converter (ADC), paced by a hardware timer, reaches Linux as `acq` blocks with a measured interval in every block, and the reader checks each block's values against the digital-to-analog converter's (DAC's) triangle on the same pin | Ventuno Q | [2026-12-18, Phase 6](docs/MEASURED.md#2026-12-18-phase-6-the-converter-through-the-acq-seam) |
+| With Linux as shipped, 120 kHz is lossless: three runs of 30 s, 225027 blocks, nothing missing, refused, overrun or off the triangle | Ventuno Q | [2026-12-18, Phase 6](docs/MEASURED.md#2026-12-18-phase-6-the-converter-through-the-acq-seam) |
+| With Linux as shipped, loss starts at 140 kHz: 1425 of 29183 blocks dropped in 10 s, the queue full | Ventuno Q | [2026-12-18, Phase 6](docs/MEASURED.md#2026-12-18-phase-6-the-converter-through-the-acq-seam) |
+| With deep idle held off, 160 kHz held for three runs of 30 s; single bursts of loss were seen once at 160 kHz and once at 400 kHz | Ventuno Q | [2026-12-18, Phase 6](docs/MEASURED.md#2026-12-18-phase-6-the-converter-through-the-acq-seam) |
+| Above 800 kHz the MCU refuses to start: at 2.4 MHz it stopped answering until reset | Ventuno Q | [2026-12-18, Phase 6](docs/MEASURED.md#2026-12-18-phase-6-the-converter-through-the-acq-seam) |
+
+**Phase 6 gate: passed 2026-12-18.** Lossless at 120 kHz and loss from
+140 kHz with Linux as shipped, both measured. Not yet shown: why every
+eighth code reads low, and why the values break at 1.2 MHz.
+
 See [`docs/PLAN.md`](docs/PLAN.md) for the order and the gates.

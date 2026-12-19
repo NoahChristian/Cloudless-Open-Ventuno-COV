@@ -130,3 +130,20 @@ only. All integers little-endian.
 
 `take` lowers the attention line before its reply leaves when nothing
 remains. The lines and why: [`notes/mcu/handshake.md`](notes/mcu/handshake.md).
+
+## Acquisition verb: `mcu/src/acq_run.h`
+
+Converter samples as `acq` blocks (`shared/acq.h`), on stream 3, answered on
+the bulk link only (status 5 on the serial port). All integers
+little-endian.
+
+| Verb | Request after verb and sequence | Reply, status 0 |
+|---|---|---|
+| 0x09 `acq`, op 1 start | 1, rate_hz(4), blocks(4, 0 for no limit) | tim_hz(4) prescaler(4) reload(4) sets(2) a0_at_base(2) dac_base(2); stops any run, reads A0 once with the digital-to-analog converter (DAC) held at `dac_base`, then starts. Status 3 below 10 Hz or above 800 kHz. |
+| 0x09 `acq`, op 0 stop | 0 | as op 2, after stopping |
+| 0x09 `acq`, op 2 status | 2 | running(1), then twelve u32: made, sent, dropped with the queue full, rejected on interval, direct memory access (DMA) overruns, converter overruns, send failures, DMA errors, clipped sets, gap_us (low 32 bits), blocks numbered, the queue's high-water mark |
+
+The actual rate is `tim_hz / ((prescaler + 1) * (reload + 1))`. Each block
+is one chunk numbered by production, so a missing number is a block the
+reader did not get. Blocks queued when a stop arrives are still sent after
+its reply. How it works: [`notes/mcu/acq_run.md`](notes/mcu/acq_run.md).

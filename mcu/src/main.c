@@ -33,6 +33,7 @@
 
 #include <cannectivity/usb/class/gs_usb.h>
 
+#include "acq_run.h"
 #include "handshake.h"
 #include "linkframe.h"
 #include "linkpage.h"
@@ -333,6 +334,17 @@ static uint8_t take_verb(void *ctx, const uint8_t *args, uint16_t args_len,
 	return hs_take_verb(ctx, args, args_len, out, out_cap, out_len);
 }
 
+/* acq sends its blocks on the bulk link, so it answers only there. */
+static uint8_t acq_verb(void *ctx, const uint8_t *args, uint16_t args_len,
+			uint8_t *out, size_t out_cap, size_t *out_len)
+{
+	if (!on_link) {
+		*out_len = 0;
+		return LINKV_S_FAILED;
+	}
+	return acq_run_verb(ctx, args, args_len, out, out_cap, out_len);
+}
+
 /* Host-to-device chunks of type LINKST_T_SINK, counted and checked. */
 static struct linkst_rx sink;
 static uint32_t sink_bytes;
@@ -404,6 +416,7 @@ static const struct linkv_row rows[] = {
 	{ LINKV_V_PEND, LINKV_OPEN, "pend", hs_pend_verb },
 	{ LINKV_V_TAKE, LINKV_OPEN, "take", take_verb },
 	{ LINKV_V_HSSTAT, LINKV_OPEN, "hsstat", hs_stat_verb },
+	{ LINKV_V_ACQ, LINKV_OPEN, "acq", acq_verb },
 };
 
 /* No verb here needs authorization, so no hook: a missing hook denies. */
@@ -726,7 +739,7 @@ int main(void)
 	uart_irq_callback_user_data_set(port, port_isr, NULL);
 	uart_irq_rx_enable(port);
 	usb_link_set_wake(&wake_sem);
-	if (hs_init(&wake_sem) != 0) {
+	if (hs_init(&wake_sem) != 0 || acq_run_init(&wake_sem) != 0) {
 		return 0;
 	}
 	/* Before USB starts: the class must know its channels by enumeration. */
@@ -754,6 +767,7 @@ int main(void)
 		}
 		(void)usb_link_poll(link_feed);
 		hs_service();
+		acq_run_service();
 	}
 	return 0;
 }

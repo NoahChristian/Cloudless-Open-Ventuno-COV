@@ -16,6 +16,78 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-18, Phase 6: the converter through the acq seam
+
+**Board:** Ventuno Q, the same session as the entries below (`boot_id`
+`5e92d936…`; no Linux restart). **Tools:** `mcu/` at 0.5.0 to 0.5.5, each
+flashed by `mcuflash.py`, health-checked and kept with the Linux session
+unbroken; `tools/acqstream.py` on the board as `arduino` through group
+`plugdev`, or as root for `--idle-off`; the board's OpenOCD over Serial
+Wire Debug (SWD) for register reads, as root, with the MCU running and never halted. 0.5.5 is on
+the board: 80956 bytes, SHA-256 `8e1d0664…416e`, and a rebuild from the
+committed tree is identical to it byte for byte. How it works:
+[`docs/notes/mcu/acq_run.md`](notes/mcu/acq_run.md).
+
+**The gate, on 0.5.5.** `acqstream.py run` and `sweep`. LOSSLESS means every
+block the MCU numbered arrived, in order, with a measured interval within a
+quarter of the expected one and values within the bounds of the predicted
+triangle, and the MCU counted no drop, interval refusal, direct memory
+access (DMA) or converter overrun, send failure or DMA error. Samples per second is what arrived,
+over the run's wall-clock time.
+
+| Linux idle states | Rate | Runs | Result |
+|---|---|---|---|
+| as shipped | 100 kHz | 1 of 60 s | LOSSLESS: 125005 blocks, 6.0 million samples |
+| as shipped | 120 kHz | 3 of 30 s | LOSSLESS each: 75002, 75007 and 75018 blocks; queue peak 26 to 33 of 64 |
+| as shipped | 140 kHz | 1 of 10 s | **loss starts:** 1425 of 29183 blocks dropped with the queue full; 129192 samples/s arrived |
+| as shipped | 160 to 800 kHz | 1 of 10 s each | dropped, queue full; 138177, 147833, 165268, 282767 and 250530 samples/s arrived at 160, 180, 200, 400 and 800 kHz |
+| deep idle held off | 100 to 140 kHz | 1 of 10 s each | LOSSLESS |
+| deep idle held off | 160 kHz | 1 of 10 s, then 3 of 30 s | 20 of 33336 dropped in the first, in one burst that filled the queue; then LOSSLESS three times, 100000 to 100002 blocks each |
+| deep idle held off | 180, 200 kHz | 1 of 10 s each | LOSSLESS |
+| deep idle held off | 400 kHz | 1 of 10 s, then 3 of 30 s | LOSSLESS, then 42 of 250005 dropped in one of three; the queue peaked at 55 to 64 of 64 in all four |
+| deep idle held off | 600, 800 kHz | 1 of 10 s each | dropped, queue full; 455084 and 397912 samples/s arrived |
+| either | 1.2 MHz | 1 each | refused at start, status 3 |
+
+Every run above reported 0 interval refusals, 0 DMA or converter overruns, 0
+send failures, 0 blocks with values off the triangle, and a measured median
+interval equal to the expected one to the microsecond. A0 read 1533 to 1536
+with the digital-to-analog converter (DAC) held at 1536. Deep idle was held off by holding
+`/dev/cpu_dma_latency` open at 0, as in the Phase 4 entry.
+
+So, with Linux as shipped: **lossless at 120 kHz, and loss starts at
+140 kHz**, where fewer samples arrive each second than are made and the
+queue fills. With deep
+idle held off, 160 kHz held for 90 s, but a single pause long enough to fill
+the queue was seen once at 160 kHz and once at 400 kHz.
+
+**How the image got there.** Each fault below was found from a counter, an
+SWD register read or Zephyr's source, then fixed in the next image:
+
+| Image | What was seen | Why |
+|---|---|---|
+| 0.5.0 | `acq` start returned status 5 | Over SWD, ADC1 was enabled and its data register held 1537 with the DAC at 1536, so the converter and the loopback worked. Zephyr's general-purpose direct memory access (GPDMA) driver refuses a burst length that is not a whole number of data items, and it counts burst length in bytes; 1 was given for 2-byte items. |
+| 0.5.1 | 1 block in 3 s, refused on its interval | Over SWD during a run: GPDMA1 channel 7 idle (`CSR` 0x201: idle, half-transfer flag set and never serviced), linked-list register 0, block count 0, destination at the end of the buffer: one pass and stop. The driver builds its circular list and enables the half-transfer interrupt only when the block's `source_reload_en` is set; `cyclic` is read only on its hardware abstraction layer (HAL) path. A second run's loopback read 1987, not 1536: with the triangle on, the DAC adds a counter that only a timer trigger moves. |
+| 0.5.2 | 625 of 625 blocks at 10 kHz, every interval 4800 µs, no overrun; every block failed the first values check | The check assumed neighbors differ by about a code. Captured at 1 and 10 kHz (688 blocks): values 1528 to 2569, slope ±1.0 code per sample in 97% of blocks and a turn in the rest, and every eighth code about 20 low, the same at both rates. The check now fits the triangle once and predicts each block by its number: nine in ten samples within 20 codes, all within 33; every captured block passes, and every one fails when numbered one off. |
+| 0.5.2 | 5 of 1042 blocks lost at 10 kHz; about 800 blocks/s arrived at any higher rate | All losses were overwrites of the depth-one slot, which loses a block whenever the reader pauses for more than one block (4.8 ms here). The reader spent 46 µs a block on the board, so it was not the limit. `usblink.py stream` on the same image: 251-byte frames at 3660 a second, 1011-byte frames at 1.28 megabytes (MB) per second. |
+| 0.5.3 | 64-block queue, up to 4096 bytes per transfer: 10 kHz LOSSLESS; 7, 62 and 194 dropped at 50, 100 and 200 kHz; at 400 kHz the stop request got no reply and the MCU answered nothing | The sender looped until the queue was empty, which never happens when blocks come faster than USB takes them, so the main loop never read the stop. `mcuflash.py resync` reset it. |
+| 0.5.4 | One transfer per main-loop pass, and a reader fit of 6.7 ms on the board where it had tried all 2046 phases: 10, 50 and 100 kHz LOSSLESS; stop answered up to 1.2 MHz | At 1.2 MHz, 2 DMA overruns and every received block off the triangle, median interval 42 µs against 40; why the values broke was not traced. At 2.4 MHz the stop was never answered and the next request timed out on Linux: a callback every 20 µs left the main thread no time. Reset again by `resync`. |
+| 0.5.5 | The rate capped at 800 kHz, the fastest with neither fault | the gate, above |
+
+Both 0.5.4 changes landed in one image, so which of them ended the 50 kHz
+drops is not known.
+
+**The gates were seen to fire:** the values check failed every block on
+0.5.2 against the real signal, before it was understood. In the reader's
+selftest, each planted fault failed by name and the file was restored byte
+for byte: a values check that always passes (5 checks failed), the fit
+without its smallest-offset rule (1 failed), and a first block that no
+longer counts the numbers before it as lost (1 failed). The phase-fit case
+caught that ambiguity in the fit before it reached the board.
+
+**Not shown:** why every eighth code reads low; why the values broke at
+1.2 MHz; whether a reader in C, or the analog switch on `PI8` the board's
+Arduino core names for the voltage reference, VREF+, changes any of this.
+
 ## 2026-12-18, Phase 5: the handshake lines
 
 **Board:** Ventuno Q, the same session as the entries below (`boot_id`

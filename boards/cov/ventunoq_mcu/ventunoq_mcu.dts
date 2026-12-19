@@ -118,6 +118,11 @@ zephyr_udc0: &usbotg_hs {
  * 48 MHz. The port takes the crystal divided by 2 and the PHY is told its
  * reference is 24 MHz, the selection ST's own 48 MHz STM32H5F5 board makes.
  */
+/* GPDMA1 carries ADC1's results into memory (mcu/src/acq_run.c). */
+&gpdma1 {
+	status = "okay";
+};
+
 &otghs_phy {
 	clocks = <&rcc STM32_CLOCK(AHB2, 13)>,
 		 <&rcc STM32_SRC_HSE OTGHS_SEL(2)>,

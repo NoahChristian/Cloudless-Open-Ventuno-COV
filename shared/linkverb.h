@@ -46,6 +46,7 @@ extern "C" {
 #define LINKV_V_PEND     0x06u  /* queue test blocks behind the attention line */
 #define LINKV_V_TAKE     0x07u  /* send queued blocks, say how many remain */
 #define LINKV_V_HSSTAT   0x08u  /* the handshake lines' levels and counters */
+#define LINKV_V_ACQ      0x09u  /* start, stop or ask after acquisition: mcu/src/acq_run.h */
 
 /* Status byte in a reply. */
 #define LINKV_S_OK          0x00u

@@ -1,0 +1,29 @@
+/*
+ * The MCU's analog-to-digital converter through the acq seam. See
+ * acq_run.c and docs/notes/mcu/acq_run.md.
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+#ifndef ACQ_RUN_H
+#define ACQ_RUN_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include <zephyr/kernel.h>
+
+/* The stream number acquisition blocks carry (shared/linkstream.h). */
+#define ACQ_RUN_STREAM 3u
+
+/* `wake` is given each time a block is ready to send. */
+int acq_run_init(struct k_sem *wake);
+
+/* Main thread, after each wake: send the block waiting in the slot, if any. */
+void acq_run_service(void);
+
+/* The `acq` verb, in shared/linkverb.h's shape. */
+uint8_t acq_run_verb(void *ctx, const uint8_t *args, uint16_t args_len,
+		     uint8_t *out, size_t out_cap, size_t *out_len);
+
+#endif /* ACQ_RUN_H */

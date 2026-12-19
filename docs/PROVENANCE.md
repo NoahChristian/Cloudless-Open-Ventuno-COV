@@ -51,7 +51,8 @@ at that commit, and all 46 files matched.
 `tools/pageproxy.py`,
 `mcu/src/usb_link.*` (the bulk link class), `shared/linkstream.*`,
 `tools/usblink.py`, `tools/canloop.py`, `board/udev/60-cov-mcu.rules`,
-`mcu/src/handshake.*`, `tools/handshake.py`,
+`mcu/src/handshake.*`, `tools/handshake.py`, `mcu/src/acq_run.*`,
+`tools/acqstream.py`,
 `bench/bridge_echo/` (the sketch and `sketchflash.cfg`),
 `tools/mcuimg.py`, `tools/mcuflash.py`, `keys/mcu-sketch-p256.pub.pem`
 (this project's own key, made with `mcuimg.py keygen`),
@@ -270,6 +271,24 @@ Apache-2.0), read for this, submits transfers through a different call.
 
 Which pin reaches which GPIO, and which GPIOs interrupt Linux, were
 measured ([`MEASURED.md`](MEASURED.md), Phase 5).
+
+### Acquisition facts, read 2026-12-18
+
+`mcu/src/acq_run.c` sets up the timer, converter and DAC with ST's
+low-layer (LL) helpers, which it calls rather than copies, and the
+transfers through Zephyr's driver.
+
+| Fact | Source |
+|---|---|
+| The LL helper names and constants used: GPDMA1 request 0 is ADC1; TIM6's trigger output as the ADC's and the DAC's external trigger; the DAC's triangle generation and its 1023-step amplitude; 12.5-cycle sampling; the synchronous ADC clock at a quarter of the bus clock; the LL clock-enable bits for the ADC, DAC1 and TIM6 | `zephyrproject-rtos/hal_stm32`, commit `c955019`, `stm32cube/stm32h5xx` (its `README`: BSD-3-Clause), `drivers/include/stm32h5xx_ll_dma.h`, `_ll_adc.h`, `_ll_dac.h`, `_ll_tim.h`, `_ll_bus.h` |
+| Register addresses and bits read over SWD while diagnosing: ADC1 at 0x42028000, its common block at 0x42028300, DAC1 at 0x42028400, TIM6 at 0x40001000, GPDMA1 channel 7 at 0x400203D0 with its registers' offsets; the bits `ADRDY`, `OVR`, `ADEN`, `ADSTART`, `ADVREGEN`, `IDLEF`, `TCF`, `HTF` | the same module, `stm32cube/stm32h5xx/soc/stm32h5f5xx.h` |
+| The GPDMA driver counts burst length in bytes and refuses one that is not a whole number of data items; it builds its circular linked list, and enables the half-transfer interrupt, only when the block's `source_reload_en` is set; a half transfer is reported as `DMA_STATUS_BLOCK` and a full one as `DMA_STATUS_COMPLETE`; `dma_get_status` gives the bytes left in the block | Zephyr v4.5.0, Apache-2.0, `drivers/dma/dma_stm32u5.c` |
+| ADC1 channel 18 and DAC1 channel 1 are both on `PA4`, the header's A0; `PI8` drives an analog switch named "for VREF" | the board's own Arduino core, the variant overlay for `arduino_ventuno_q_stm32h5f5xx` |
+| The analog switch on `PI8` is an SGM3157 with one input and two outputs | schematic V1.0, PDF page 20 |
+
+What the switch connects was not traced, and `acq_run.c` does not touch
+`PI8`. That A0 reads back the DAC's code was measured
+([`MEASURED.md`](MEASURED.md), Phase 6).
 
 ### Server-side include syntax, read 2026-12-18
 

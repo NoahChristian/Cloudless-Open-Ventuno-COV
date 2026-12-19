@@ -34,6 +34,7 @@ python tools/acrocheck.py --staged || exit 1
 
 | Term | Meaning |
 |---|---|
+| `ADC` | analog-to-digital converter |
 | `AHB` | Advanced High-performance Bus, the STM32's main on-chip bus; `APB1` to `APB3` are its slower peripheral buses |
 | `AI` | artificial intelligence |
 | `CAN` | Controller Area Network, a vehicle and industrial bus; `gs_usb` carries it over USB |
@@ -46,7 +47,9 @@ python tools/acrocheck.py --staged || exit 1
 | `CPU` | central processing unit |
 | `CRC` | cyclic redundancy check |
 | `CRC-CCITT` | the CRC with polynomial 0x1021; `binascii.crc_hqx` computes it from a given initial value |
+| `DAC` | digital-to-analog converter |
 | `DFU` | device firmware upgrade, the USB class ST's built-in bootloader presents |
+| `DMA` | direct memory access: a controller that moves data between a peripheral and memory without the processor |
 | `DSP` | digital signal processor |
 | `ECDSA` | Elliptic Curve Digital Signature Algorithm |
 | `ELF` | executable and linkable format, the object file format the sketch is built as |
@@ -54,10 +57,12 @@ python tools/acrocheck.py --staged || exit 1
 | `FFT` | fast Fourier transform |
 | `FIR` | finite impulse response, a filter type |
 | `GCC` | the GNU Compiler Collection |
+| `GPDMA` | general-purpose direct memory access, the STM32H5's DMA controller |
 | `GPIO` | general-purpose input/output |
 | `GPL` | GNU General Public License |
 | `GPU` | graphics processing unit |
 | `HAL` | hardware abstraction layer |
+| `HCLK` | the STM32's AHB clock, as ST's headers name it; 240 MHz on this board |
 | `HMX` | Hexagon matrix extensions, the matrix unit in Qualcomm's Hexagon processor |
 | `HSE` | high-speed external oscillator, an STM32 clock source |
 | `HTML` | Hypertext Markup Language |
@@ -67,6 +72,7 @@ python tools/acrocheck.py --staged || exit 1
 | `ID` | identifier |
 | `LED` | light-emitting diode |
 | `LF` | line feed, the Unix line ending; CRLF is carriage return then line feed |
+| `LL` | low layer: ST's thin register-level helper functions, beside its HAL |
 | `LLVM` | the compiler infrastructure project; the name is no longer an abbreviation |
 | `MB` | megabyte, 10^6 bytes; `MiB` and `KiB` are the powers of two |
 | `MCU` | microcontroller unit; here, the STM32 on each board |
@@ -108,6 +114,7 @@ python tools/acrocheck.py --staged || exit 1
 | `UNO` | the Arduino UNO board family name; not an abbreviation |
 | `USB` | Universal Serial Bus |
 | `USB-C` | the USB Type-C connector |
+| `VREF` | voltage reference: the STM32 converters' reference input; `VREF+` is its positive pin |
 | `WFI` | wait for interrupt: the Arm instruction, and the shallowest CPU idle state named after it |
 | `WSL` | Windows Subsystem for Linux |
 
