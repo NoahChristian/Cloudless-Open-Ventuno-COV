@@ -69,6 +69,7 @@ python tools/acrocheck.py --staged || exit 1
 | `HTTP` | Hypertext Transfer Protocol |
 | `HVX` | Hexagon vector extensions |
 | `I2C` | Inter-Integrated Circuit, a two-wire bus |
+| `IEEE` | Institute of Electrical and Electronics Engineers; IEEE 754 is its floating-point standard |
 | `ID` | identifier |
 | `LED` | light-emitting diode |
 | `LF` | line feed, the Unix line ending; CRLF is carriage return then line feed |

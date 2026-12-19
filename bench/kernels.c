@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: MIT
  *
- *     kernels [--iters N] [--block N] [--cpu K]
+ *     kernels [--iters N] [--block N] [--cpu K] [--hold SECONDS]
  *
  * Built on the board by tools/kernelbench.py, which records the compiler and
  * flags beside the numbers. Linux only: it pins itself with
@@ -14,6 +14,9 @@
  * measures nothing. Each call is timed alone and the distribution is
  * reported (minimum, median, 99th percentile), because a mean hides the
  * scheduler and frequency effects the later phases have to live with.
+ *
+ * With --hold, each kernel then runs for that long while board power is
+ * read, beside an idle reading taken first (bench/power.h).
  */
 
 #define _GNU_SOURCE
@@ -25,6 +28,7 @@
 #include <time.h>
 
 #include "dspref.h"
+#include "power.h"
 
 #ifndef BENCH_CFLAGS
 #define BENCH_CFLAGS "(not recorded)"
@@ -145,6 +149,8 @@ int main(int argc, char **argv)
 	struct work w;
 	size_t iters = 1000, i;
 	int cpu = -1, a, k;
+	double hold = 0.0, idle_w = -1.0;
+	struct power_mean idle;
 
 	memset(&w, 0, sizeof(w));
 	w.block = 4096;
@@ -155,9 +161,11 @@ int main(int argc, char **argv)
 			w.block = (size_t)strtoul(argv[++a], NULL, 10);
 		} else if (strcmp(argv[a], "--cpu") == 0 && a + 1 < argc) {
 			cpu = atoi(argv[++a]);
+		} else if (strcmp(argv[a], "--hold") == 0 && a + 1 < argc) {
+			hold = strtod(argv[++a], NULL);
 		} else {
 			fprintf(stderr, "usage: kernels [--iters N] [--block N] "
-			                "[--cpu K]\n");
+			                "[--cpu K] [--hold SECONDS]\n");
 			return 2;
 		}
 	}
@@ -206,9 +214,33 @@ int main(int argc, char **argv)
 		w.raw[i] = (int32_t)(rnd() * 8388607.0f);
 	}
 	dspref_fft_twiddles(w.tw, DSPREF_FFT_N);
+	if (hold > 0.0) {
+		if (power_open() != 0) {
+			printf("no %s power monitor\n", POWER_SENSOR);
+			return 1;
+		}
+		idle_w = power_idle(5.0, &idle);
+		printf("power_idle_w %.3f samples=%u\n", idle_w, idle.n);
+	}
 
 	for (k = 0; k < K_COUNT; k++) {
 		run((enum kernel)k, &w, iters);
+		if (hold > 0.0) {
+			struct power_mean busy = { 0 };
+			double until = power_now_s() + hold;
+			size_t calls = 0;
+
+			while (power_now_s() < until) {
+				call((enum kernel)k, &w);
+				calls++;
+				power_sample(&busy);
+			}
+			printf("power kernel=%s cpu=%d idle_w=%.3f busy_w=%.3f "
+			       "delta_w=%.3f samples=%u calls=%zu%s\n",
+			       names[k], sched_getcpu(), idle_w, power_value(&busy),
+			       power_value(&busy) - idle_w, busy.n, calls,
+			       busy.failed ? " FAILED" : "");
+		}
 	}
 	/* Printed so the compiler cannot discard the work being timed. */
 	printf("sink %g\n", w.sink);
