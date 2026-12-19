@@ -124,4 +124,15 @@ raise no interrupt.
 140 kHz with Linux as shipped, both measured. Not yet shown: why every
 eighth code reads low, and why the values break at 1.2 MHz.
 
+## Phase 7: optional second transport over PG9 to PG14
+
+| Claim | Board | Evidence |
+|---|---|---|
+| On the STM32H5F5, `PG9` to `PG14` carry the Serial Peripheral Interface (SPI) SPI1 without its master out, slave in (MOSI) line, and SPI6 without its chip select | Ventuno Q | [2026-12-18, Phase 7](docs/MEASURED.md#2026-12-18-phase-7-no-serial-peripheral-interface-on-pg9-to-pg14) |
+| On the QCS8275, GPIO 63, 95 and 96 have no function besides GPIO, and GPIO 42 and 92 belong to two different serial engines, so Linux has no hardware SPI on these lines | Ventuno Q | [2026-12-18, Phase 7](docs/MEASURED.md#2026-12-18-phase-7-no-serial-peripheral-interface-on-pg9-to-pg14) |
+
+**Phase 7: closed 2026-12-18, not possible on this board.** Its condition,
+an SPI that both processors allow on these lines, fails on the Qualcomm
+side. The lines stay as Phase 5 uses them.
+
 See [`docs/PLAN.md`](docs/PLAN.md) for the order and the gates.

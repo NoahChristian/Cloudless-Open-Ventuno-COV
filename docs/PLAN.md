@@ -124,6 +124,10 @@ Stream the MCU's analog-to-digital converters through the `acq` seam.
 Only if both the QCS8275 pin multiplexing and the STM32H5F5 alternate
 functions allow a Serial Peripheral Interface (SPI) there.
 
+**Result, 2026-12-18:** they do not. The QCS8275 offers no serial engine
+across these lines, so the phase is closed without a gate
+([`MEASURED.md`](MEASURED.md), Phase 7).
+
 ## Phase 8: compute engines on the SoC
 
 The same reference kernels on each engine, checked against the Phase 1 CPU

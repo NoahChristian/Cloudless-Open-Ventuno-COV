@@ -38,22 +38,6 @@ import sys
 # states it, why it is not yet evidence, and what would exercise it.
 GAPS = [
     {
-        "key": "vq-pg9-pg14-spi",
-        "board": "Ventuno Q",
-        "claim": "PG9 to PG14 and the matching QCS8275 GPIOs can form an SPI "
-                 "link",
-        "why": "inferred from the variant's label `PG13 = Internal SPI RDY` "
-               "and from the UNO Q, a board outside this project where the "
-               "same pins carry SPI3. Which pin reaches which GPIO was "
-               "measured in Phase 5 (PG9 69, PG10 92, PG11 42, PG12 63, "
-               "PG13 95, PG14 96), as levels only. Neither the QCS8275 pin "
-               "multiplexing nor the H5F5 alternate functions have been "
-               "checked",
-        "exercise": "Phase 7: the H5F5 alternate-function table for PG9 to "
-                    "PG14 and the QCS8275 pin multiplexing for GPIO 69, 92, "
-                    "42, 63, 95 and 96, both cited",
-    },
-    {
         "key": "vq-can-transceiver",
         "board": "Ventuno Q",
         "claim": "fdcan1 on PD0 and PD1 reaches the board's ATA6563 CAN "

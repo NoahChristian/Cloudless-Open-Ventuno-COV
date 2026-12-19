@@ -16,6 +16,51 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-18, Phase 7: no Serial Peripheral Interface on PG9 to PG14
+
+**Board:** Ventuno Q, the same session as the entries below (`boot_id`
+`5e92d936…`). **Tools:** the board's own pin controller tables, read as root
+from `/sys/kernel/debug/pinctrl/f100000.pinctrl/pinmux-functions` and
+`pinmux-pins`; STMicroelectronics' pin data for the board's package,
+`stm32h5f5ljhxq-pinctrl.dtsi`; the schematic, V1.0. Nothing was written to
+either processor.
+
+Phase 7's condition is that both processors allow a Serial Peripheral
+Interface (SPI) on these six lines. The microcontroller (MCU) side allows
+part of one; the Qualcomm side allows none.
+
+| MCU pin | Linux line | SPI on the STM32H5F5 | Functions on the QCS8275, besides general-purpose input/output (GPIO) |
+|---|---|---|---|
+| `PG9` | 69 | SPI1 master in, slave out (MISO) | `cam_mclk`, `ddr_pxi0` |
+| `PG10` | 92 | SPI1 chip select | `qup1_se6`, a serial engine shared with GPIO 89, 90 and 91 |
+| `PG11` | 42 | SPI1 clock | `qup1_se3`, a serial engine shared with GPIO 41 |
+| `PG12` | 63 | SPI6 MISO | none |
+| `PG13` | 95 | SPI6 clock | none |
+| `PG14` | 96 | SPI6 master out, slave in (MOSI) | none |
+
+The pairs are as measured in Phase 5. All six lines were unclaimed on Linux
+at the time, neither muxed nor held as GPIO.
+
+- **On the MCU,** SPI1 has no MOSI in this range, and SPI6 has no chip
+  select. SPI6 on `PG12` to `PG14`, with a GPIO as its chip select, is the
+  only complete SPI the six lines allow on that side.
+- **On Linux,** an SPI needs its clock and data lines from one Qualcomm
+  serial engine. Only two of the six lines belong to any serial engine, and
+  each belongs to a different one. GPIO 63, 95 and 96, the lines SPI6
+  would need, offer nothing but GPIO.
+- **The engines' other pins do not reach the MCU.** In the schematic's text,
+  GPIO 41 and 91 appear only on the module's pages (1 to 3). GPIO 89 and 90
+  also run through a level translator to the 40-pin header (page 27). None
+  of the four appears on the MCU's page (11).
+
+So Linux cannot run a hardware SPI over these lines, and **Phase 7 is
+closed as not possible on this board.** Driving SPI from Linux by toggling
+GPIO was not attempted; the plan asks for an SPI the hardware provides. The
+lines stay as Phase 5 uses them.
+
+The record of the pin tables is `pinmux-functions.txt` in the phase's
+folder of records, kept outside the repository.
+
 ## 2026-12-18, Phase 6: the converter through the acq seam
 
 **Board:** Ventuno Q, the same session as the entries below (`boot_id`
