@@ -1,158 +1,146 @@
 # Cloudless Open Ventuno
 
-A fully open, cloud-free Arduino Ventuno Q (ABX00181).
+Open firmware and a faster, cloud-free link for the Arduino Ventuno Q
+(ABX00181).
 
-Every layer should be usable with no Arduino Cloud, no App Lab and no
-containers. Every component is listed with its license in
-[`LEDGER.md`](LEDGER.md), and every closed part is named there with its
-measured cost.
+- **You need:** Python 3.13 or newer and a C compiler, for the host tests;
+  they need no board. For board work, a Ventuno Q on its stock image,
+  reached over Android Debug Bridge (adb), plus the cross-compilers and
+  Zephyr toolchain [`QUICKSTART.md`](QUICKSTART.md) names.
+- **You get:** Zephyr firmware for the board's microcontroller unit (MCU),
+  under the MIT License, that replaces Arduino's bootloader; a link between
+  the MCU and Linux, driven from Linux user space, that is 11 to 14 times
+  faster per round trip than Arduino's stock Bridge; an analog input
+  streamed to Linux with every block numbered and checked; and signed
+  flashing that reads each image back and reverts it by itself if it fails
+  a health check. No Arduino Cloud, no App Lab, no containers.
+- **Start at:** [`QUICKSTART.md`](QUICKSTART.md). Its first section needs no
+  board.
 
-**Status: Phases 0 to 6 passed; Phase 7 closed, not possible on this board;
-Phase 8 closed, with the signal processor's matrix unit left unmeasured.**
-The microcontroller runs this project's own Zephyr image in place of
-Arduino's bootloader. It answers `whoami` over Universal Serial Bus (USB)
-and renders a status page with its own values, which Linux serves over
-Hypertext Transfer Protocol (HTTP). Its own USB bulk link carries the same
-frames from Linux user space, with no kernel module: with deep idle held
-off, a round trip of 1 to 224 bytes takes 132 to 249 microseconds median,
-against 1515 to 3376 for stock Bridge, and payloads reach 1013 bytes where
-Bridge stops at 232. Its three CAN controllers appear on Linux as `can0` to
-`can2`. Three of the wires between the processors carry handshake lines, so
-Linux learns that the microcontroller has data from one interrupt instead of
-asking, and uses no measurable processor time while it waits. The image
-also does the stock firmware's duties for the board: Linux's fan and light
-drivers find the controllers they expect, and the power button reaches
-Linux as its Sleep key. Its analog-to-digital
-converter, paced by a hardware timer, streams to Linux with every block
-numbered and timed. With Linux as shipped it was lossless at 120 kHz; since
-the board's package updates of 2026-12-18 it loses blocks at 120 kHz when
-Linux runs the reader mostly on the slower cores, and with the reader pinned
-to a fast core it is lossless up to 300 kHz. The stock storage and
-microcontroller flash are backed up, and the central processing unit (CPU)
-kernels, stock Bridge in both directions and the compute digital signal
-processor (DSP) have been measured on the board. The same four
-signal-processing kernels give bit-exact results on the CPU, on the DSP's
-vector unit and on the graphics processor through open OpenCL, each timed
-with the board's power. Linux writes the microcontroller only from signed
-images, reads each one back, and reverts one that fails its health check by
-itself. [`STATUS.md`](STATUS.md) lists what is proved and where the proof
-is.
+## What this is
 
-## What you need
+The Ventuno Q carries two processors. A Qualcomm QCS8275 system on chip
+(SoC) runs Linux, and an STMicroelectronics STM32H5F5 MCU sits beside it,
+wired to it by Universal Serial Bus (USB), inter-integrated circuit (I2C)
+and a handful of general-purpose input/output (GPIO) lines.
 
-- Python 3.13 or newer for the host tools and selftests, with one package,
-  `cryptography`, at the version [`QUICKSTART.md`](QUICKSTART.md) pins.
-- A C compiler (gcc, clang or cc) for the shared-library selftests. On
-  Windows, MSYS2's gcc works: set `CC` to it.
-- For board work: a Ventuno Q running its stock image, reached over Android
-  Debug Bridge (adb), and the compilers and Zephyr toolchain named in
-  [`QUICKSTART.md`](QUICKSTART.md).
+As shipped, every message between them is a MessagePack remote procedure
+call (RPC). It goes from an App Lab app in a container, through a second
+Linux process, `arduino-router`, over a USB serial port, to Arduino's
+Bridge library in a sketch. A message stops at 232 bytes, a round trip
+takes milliseconds, and a burst of messages from Linux can leave the MCU
+answering nothing until it is reset.
 
-## What you get
+This project replaces the MCU side and the link. Linux stays on Arduino's
+stock image, with a few settings changed that `QUICKSTART.md` lists:
 
-- [`LEDGER.md`](LEDGER.md): the openness ledger. One row per component:
-  license, source, whether this project replaces it, and whether it needs a
-  cloud service or a container.
-- `shared/`: portable, MIT-licensed C libraries with no operating system
-  dependency. Self-delimiting frames for a byte pipe (`linkframe`), a verb
-  table (`linkverb`), a transport self-description (`linkstatus`), an
-  acquisition seam with a synthetic source (`acq`), the identity report
-  glue (`whoami_app`), and the reference signal-processing kernels every
-  compute engine is checked against (`dspref`).
-- `bench/`: programs cross-built for the board: the CPU kernel timings, the
-  check that unsigned code runs on its compute DSP, the same kernels on the
-  DSP's scalar and vector units and on the graphics processor through
-  OpenCL, the check of the DSP's matrix unit, and the Arduino sketch that
-  answers Bridge calls for the stock baseline.
-- `vendor/whoami-spec/`: the identity report reference, pinned by hash.
-- `vendor/fastrpc/` and `vendor/qaic/`: Qualcomm's FastRPC headers and the
-  base interface file that the DSP calls generated by QAIC need, pinned by
-  hash.
-- `python/cov/`: the Linux side of the link as one MIT Python package,
-  `cov`, installed on the board with `pip`: the transport client, `whoami`,
-  the acquisition block reader, the page proxy, the handshake lines, and
-  `covlink`, the link reader in C, which its wheel carries and which
-  hands the converter's blocks to Python as they arrive.
-  `python/covwheel.py` builds the wheel with nothing installed.
-- `tools/`: the host tools, the board tools not in the package, a
-  launcher under the old name for each tool that moved into it, and the
-  selftests that gate every commit.
-- `tests/`: the host test program for the shared libraries, and the vectors
-  the selftests check against.
-- `mcu/` and `boards/cov/ventunoq_mcu/`: this project's own Zephyr image
-  for the microcontroller, and the board definition it builds for.
-- `board/`: files installed on the board once: the boot-time resync unit,
-  the udev rule for the bulk link, and the logind setting that ignores the
-  Sleep key.
-- `keys/`: the public key the flasher checks every image against.
+| Part | Stock | Here |
+|---|---|---|
+| MCU firmware | Arduino's bootloader, then a sketch on the Arduino Zephyr core | this project's own Zephyr image, MIT |
+| The link | RPC messages on a USB serial port, through `arduino-router` | numbered, checked frames on a USB bulk interface, read straight from user space; no second process, no kernel module |
+| Linux programs | App Lab apps, in containers | the Python package `cov`, or C, installed with `pip` |
+| Signaling | none: Linux asks | three GPIO lines, so Linux sleeps until the MCU has data |
+| Updates to the MCU | written over Serial Wire Debug (SWD) | the same, but signed, read back, health-checked, and reverted by itself on failure |
 
-Phases 0 to 8 are closed; the gate for each is in
-[`docs/PLAN.md`](docs/PLAN.md). Its last section, Python and the neural
-processing unit (NPU), has begun: the package is installed on the board
-with `pip`, and the rest is still to do.
+The image still does what the stock firmware did for the board: its three
+Controller Area Network (CAN) controllers appear on Linux as `can0` to
+`can2`, Linux's fan and light drivers find the controllers they expect, and
+the power button reaches Linux as its Sleep key.
 
-## Start at
+Beside the firmware, [`LEDGER.md`](LEDGER.md) lists every software
+component on the board with its license and whether it needs a cloud
+service or a container, and names each closed part with its measured cost.
+The board's compute engines were measured too: four signal-processing
+kernels run bit-exact on the central processing unit (CPU), on the compute
+digital signal processor's (DSP's) vector unit, and on the graphics
+processing unit (GPU) through open OpenCL, each timed with the board's
+power ([`docs/BENCHMARKS.md`](docs/BENCHMARKS.md)).
 
-```
-python tools/selftests.py
-python tools/buildpins.py
-python tools/ledgercheck.py
-```
+## What it measured
 
-All three run in continuous integration on every push. Then read
-[`STATUS.md`](STATUS.md) and [`LEDGER.md`](LEDGER.md).
+Against stock Bridge on the same board. Every figure, and the image and
+date behind it, is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), "What
+it measured".
+
+| Measure | Stock Bridge | This project |
+|---|---|---|
+| Round trip, 1-byte payload, median | 1515 µs | 132 µs |
+| Round trip, 224-byte payload, median | 3376 µs | 249 µs |
+| Largest payload in one message | 232 bytes | 1013 bytes |
+| Sustained, MCU to Linux | 0.94 megabytes (MB) a second | 35.65 MB/s |
+| Sustained, Linux to MCU | 0.062 MB/s | 21.24 MB/s |
+| Analog input streamed to Linux with no block lost | no stock path | 3.158 MHz on one channel or two; 7.869 MHz on one |
+
+The round trips were timed with Linux's deep idle held off. With it on, as
+the board ships, a core's wake-up sets both sides' medians; those figures
+are in the same section.
+
+**Status:** Phases 0 to 6 passed. Phase 7, a second link over the GPIO
+lines, closed as not possible on this board. Phase 8, the compute engines,
+closed with the DSP's matrix unit unmeasured; why is
+[`docs/HMX.md`](docs/HMX.md). The last section of the plan, Python and the
+neural processing unit (NPU), has begun. [`STATUS.md`](STATUS.md) lists every claim and
+where its proof is; [`docs/PLAN.md`](docs/PLAN.md) has the gate for each
+phase.
+
+## What it costs
+
+- **Arduino sketches, Bridge and App Lab stop working.** The image replaces
+  Arduino's bootloader, and the router and App Lab are stopped and disabled
+  while it is on the chip, because the router opens the same serial port.
+  A program written against Bridge needs porting to this link. A package
+  upgrade of `arduino-router` enables them again, so check after every
+  update.
+- **Back up before the first flash; the flasher keeps one rollback.** Each
+  flash replaces its rollback with what it found on the chip, so after two
+  flashes of this project's images, a revert restores the first of them,
+  not Arduino's firmware. `tools/boardbackup.py` and `tools/mcuread.py`
+  take the backups Arduino's bootloader and factory sketch come back from
+  ([`docs/notes/mcu/flash.md`](docs/notes/mcu/flash.md)).
+- **The flasher accepts only images signed by the key in `keys/`.** To
+  flash an image you built, make your own pair with
+  `python tools/mcuimg.py keygen` and replace the public key there. No
+  signed images are published yet.
+- **The analog stream reads the board's own test signal.** Every
+  acquisition drives A0, and A1 with two channels, from the
+  digital-to-analog converter (DAC) with a known triangle, so nothing may be
+  connected to those pins and no outside signal can be measured yet.
+- **Closed parts remain.** The DSP's runtime, the NPU libraries and the
+  GPU's microcode are Qualcomm's; [`LEDGER.md`](LEDGER.md) names each one
+  and what it costs.
+
+## Where the rest is
+
+To get started you need only [`QUICKSTART.md`](QUICKSTART.md). Everything
+under `docs/` is the evidence and the reasoning; none of it is required
+reading.
+
+| File | What it holds |
+|---|---|
+| [`QUICKSTART.md`](QUICKSTART.md) | host tests, the `cov` package, building, signing and flashing the image |
+| [`STATUS.md`](STATUS.md) | what is proved, one row per claim, each linked to its evidence |
+| [`LEDGER.md`](LEDGER.md) | every software component on the board, its license, and what is closed |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | every wire between the processors, stock against this project, where the speed came from, and where each part of the tree lives |
+| [`docs/PROTOCOL.md`](docs/PROTOCOL.md) | the link's frames and verbs |
+| [`docs/TENANT.md`](docs/TENANT.md) | adding your own code at the acquisition seam |
+| [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) | the compute engines compared |
+| [`docs/MEASURED.md`](docs/MEASURED.md) | every measurement, dated, with the command that produced it |
+| [`docs/PLAN.md`](docs/PLAN.md) | the phases and the gate for each |
+| [`docs/PROVENANCE.md`](docs/PROVENANCE.md) | every fact taken from another source |
+| [`docs/LICENSING.md`](docs/LICENSING.md) | where the license boundary falls |
 
 ## Ground rules
 
 - **No claim without a capture.** Every row of `STATUS.md` points at a dated
-  entry in [`docs/MEASURED.md`](docs/MEASURED.md).
+  entry in `docs/MEASURED.md`.
 - **Measure the stock stack first.** Arduino's Bridge over its stock link is
   the baseline every later number is compared against.
 - **Keep the vendor path working**, or say here what it costs.
 - **Sources:** open-licensed code, published documents and this project's own
   measurements. GPL-3.0 tools such as `arduino-router` and App Lab are
-  benchmarked as black boxes and never read for implementation. Every fact
-  taken from another source is logged in
-  [`docs/PROVENANCE.md`](docs/PROVENANCE.md).
-
-`docs/` holds the evidence behind the claims; it is not needed to get started.
+  benchmarked as black boxes and never read for implementation.
 
 ## License
 
 MIT, see [`LICENSE`](LICENSE). Files under `vendor/` keep their own license
 file. The boundary is in [`docs/LICENSING.md`](docs/LICENSING.md).
-
-## Why the matrix unit is not measured yet
-
-The Ventuno Q's compute digital signal processor (DSP) has a matrix unit,
-the Hexagon matrix extensions (HMX). Phase 8 measured every other compute
-engine on the board. HMX is not measured yet:
-
-- **Open compiler support is new and unreleased.** LLVM added the HMX
-  instructions to its main branch in November and December 2026. No LLVM
-  release has them yet, so HMX code needs a clang built from that branch;
-  the rest of this project's DSP code builds with a released clang.
-- **The request that powers HMX up has no open definition found.**
-  Qualcomm's own open code powers HMX up through the DSP's runtime before
-  using it, and takes that request's layout from Qualcomm's Hexagon software
-  development kit (SDK). The SDK is available only under Qualcomm's license
-  agreement, which makes it confidential, so nothing built with it can be
-  published here and no reader could rebuild it.
-- **An unsigned DSP session is not what stops it.** Another open project,
-  built with the SDK, reports HMX results on this board from an unsigned
-  session.
-
-Qualcomm has been asked, in its open FastRPC repository, to publish the
-two headers HMX needs, one for the power request and one for reserving and
-locking HMX:
-[`qualcomm/fastrpc#451`](https://github.com/qualcomm/fastrpc/issues/451).
-
-The SDK was also set aside for a reason of this project's own: it is built
-with an artificial intelligence (AI) assistant, and where the assistant
-processes what it reads could not be confirmed. Reading the SDK through it
-was stopped when that was found, and nothing from the SDK is in this
-repository.
-
-HMX results measured by someone working under Qualcomm's agreement could
-still be added, as results only. The record is in `docs/MEASURED.md`:
-["An open route to the matrix extensions"](docs/MEASURED.md#2026-12-19-an-open-route-to-the-matrix-extensions).
