@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: MIT
  *
- * The Python mirrors (tools/linkframe.py, tools/acq.py) are checked against
+ * The Python mirrors (python/cov/linkframe.py, acq.py) are checked against
  * this output, committed as tests/linkframe/vectors.txt and blocks.txt, so a
  * second implementation is held to this one and not to its own reading of
  * the format. tools/test_shared_c.py regenerates both on every run and fails
@@ -108,6 +108,51 @@ void dump_block_vectors(void)
 	acq_push(&b, v, ACQ_F_GOOD);
 	acq_close(&b, 250u, &limits, NULL);
 	if (acq_encode(&b, wire, sizeof(wire), &n) == ACQ_OK) {
+		print_block(&b, wire, n);
+	}
+
+	/* The converter's shape: unsigned 16-bit samples after three bytes of
+	 * padding, five of them so the samples end mid-word and are rounded up.
+	 * The rails, and a value whose two bytes differ, catch a byte-order or
+	 * sign mistake and a reader that starts the samples at the header. */
+	acq_begin_as(&b, 0x1122334455667788u, 1u, 2u, 1u);
+	v[0] = 0;
+	acq_push(&b, v, ACQ_F_GOOD);
+	v[0] = 65535;
+	acq_push(&b, v, ACQ_F_GOOD);
+	v[0] = 4095;
+	acq_push(&b, v, ACQ_F_CLIPPED);
+	v[0] = 0x1234;
+	acq_push(&b, v, ACQ_F_GOOD);
+	v[0] = 32768;
+	acq_push(&b, v, ACQ_F_FILLED);
+	acq_close(&b, 0x1122334455667788u + 400u, &limits, NULL);
+	if (acq_encode_pad(&b, 3u, wire, sizeof(wire), &n) == ACQ_OK) {
+		print_block(&b, wire, n);
+	}
+
+	/* Two channels of unsigned 16-bit samples, one byte of padding: a set
+	 * is one 32-bit word, the first channel in its low half. */
+	acq_begin_as(&b, 1000u, 2u, 2u, 1u);
+	v[0] = 1;     v[1] = 2;
+	acq_push(&b, v, ACQ_F_GOOD);
+	v[0] = 4095;  v[1] = 0;
+	acq_push(&b, v, ACQ_F_CLIPPED);
+	v[0] = 0xABCD; v[1] = 0x00EF;
+	acq_push(&b, v, ACQ_F_GOOD);
+	acq_close(&b, 1300u, &limits, NULL);
+	if (acq_encode_pad(&b, 1u, wire, sizeof(wire), &n) == ACQ_OK) {
+		print_block(&b, wire, n);
+	}
+
+	/* Signed 8-bit samples on three channels, two bytes of padding. */
+	acq_begin_as(&b, 5u, 3u, 1u, 0u);
+	v[0] = -128;  v[1] = 127;  v[2] = -1;
+	acq_push(&b, v, ACQ_F_GOOD);
+	v[0] = 0;     v[1] = 1;    v[2] = -2;
+	acq_push(&b, v, ACQ_F_SUSPECT);
+	acq_close(&b, 25u, &limits, NULL);
+	if (acq_encode_pad(&b, 2u, wire, sizeof(wire), &n) == ACQ_OK) {
 		print_block(&b, wire, n);
 	}
 

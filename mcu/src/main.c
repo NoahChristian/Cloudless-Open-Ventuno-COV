@@ -34,17 +34,19 @@
 #include <cannectivity/usb/class/gs_usb.h>
 
 #include "acq_run.h"
+#include "crc_unit.h"
 #include "handshake.h"
 #include "linkframe.h"
 #include "linkpage.h"
 #include "linkstream.h"
 #include "linkverb.h"
+#include "usb_dma.h"
 #include "usb_link.h"
 #include "whoami_app.h"
 
 /*
  * pid.codes' test identity, which that registry sets aside for exactly
- * this: a device that is not distributed. tools/mcuwhoami.py finds the port
+ * this: a device that is not distributed. cov.mcuwhoami finds the port
  * by it, so the stock Bridge port is never opened by mistake.
  */
 #define COV_USB_VID 0x1209
@@ -258,22 +260,107 @@ static uint32_t get_le32(const uint8_t *p)
 /*
  * stream: count(4) size(2) flags(1). Sends `count` chunks of `size` data
  * bytes on stream 1 as frames of type LINKST_T_CHUNK, then replies
- * sent(4) dropped(4) elapsed_us(4). Flag bit 0 waits for an IN slot; without
- * it, a chunk with no free slot is dropped and its number skipped, which is
- * what a producer that cannot wait does. A wait that times out ends the
- * stream there: the host has stopped reading, and waiting out every
- * remaining chunk would hold this thread, and every verb, for that long.
+ * sent(4) dropped(4) elapsed_us(4). The frames are packed into transfers of
+ * up to STREAM_STAGE_BYTES, as the converter packs its blocks. Flag bit 0
+ * waits for an IN slot; without it, a transfer with no free slot is dropped
+ * with every chunk in it, and their numbers skipped, which is what a
+ * producer that cannot wait does. A wait that times out ends the stream
+ * there: the host has stopped reading, and waiting out every remaining
+ * transfer would hold this thread, and every verb, for that long.
+ * See docs/notes/mcu/usb_link.md, "Several frames to a transfer".
+ *
+ * From 0.6.12 the request may go on: xfer(2) inflight(1) burst(1), the
+ * bytes a transfer, the transfers in flight and the USB controller's
+ * direct memory access (DMA) burst for this stream, 0 or
+ * USB_DMA_BURST_KEEP leaving each as it is. The reply then
+ * goes on: transfers(4) build_us(4) send_us(4), after the last transfer
+ * completes. See docs/notes/mcu/usb_link.md, "Setup and transfer".
  */
+#define STREAM_STAGE_BYTES 4096u
+#define STREAM_ARGS_SHORT  7u
+#define STREAM_ARGS_LONG   11u
+
+struct stream_stage {
+	uint8_t buf[STREAM_STAGE_BYTES];
+	size_t off;
+	uint32_t chunks;
+	uint32_t transfers;
+	uint64_t send_cyc;
+};
+
+/* Sends what is staged. Its chunks were counted as sent when staged, so a
+ * transfer that cannot be sent moves all of them to dropped. */
+static int stream_flush(struct stream_stage *s, struct linkst_tx *tx, bool wait)
+{
+	int err = 0;
+
+	if (s->off != 0u) {
+		uint32_t c0 = k_cycle_get_32();
+
+		err = usb_link_send(s->buf, s->off, wait ? LINK_SEND_WAIT : K_NO_WAIT);
+		s->send_cyc += (uint32_t)(k_cycle_get_32() - c0);
+		if (err != 0) {
+			tx->sent -= s->chunks;
+			tx->dropped += s->chunks;
+		} else {
+			s->transfers++;
+		}
+	}
+	s->off = 0u;
+	s->chunks = 0u;
+	return err;
+}
+
+/* Holds back the send slots a stream does not use, and sets its burst,
+ * with no transfer in flight; stream_end() undoes both once the stream's
+ * own transfers have completed. */
+static int stream_begin(unsigned int inflight, unsigned int burst, int *old_burst)
+{
+	*old_burst = -1;
+	if (usb_link_hold(USB_LINK_IN_INFLIGHT, LINK_SEND_WAIT) != 0) {
+		return -EAGAIN;
+	}
+	if (burst != USB_DMA_BURST_KEEP) {
+#ifdef CONFIG_COV_USB_DMA
+		*old_burst = usb_dma_burst(burst);
+#endif
+	}
+	usb_link_release(inflight);
+	return 0;
+}
+
+static void stream_end(unsigned int inflight, int old_burst)
+{
+	/* If the host has stopped reading, a transfer may never complete;
+	 * the burst is put back after the wait all the same, so the link is
+	 * left as it was found. */
+	int held = usb_link_hold(inflight, LINK_SEND_WAIT);
+
+#ifdef CONFIG_COV_USB_DMA
+	if (old_burst >= 0) {
+		(void)usb_dma_burst((unsigned int)old_burst);
+	}
+#else
+	ARG_UNUSED(old_burst);
+#endif
+	usb_link_release(held == 0 ? USB_LINK_IN_INFLIGHT
+				   : USB_LINK_IN_INFLIGHT - inflight);
+}
+
 static uint8_t stream_verb(void *ctx, const uint8_t *args, uint16_t args_len,
 			   uint8_t *out, size_t out_cap, size_t *out_len)
 {
-	static uint8_t chunk[LINKF_MAX_PAYLOAD];
-	static uint8_t frame[LINKF_MAX_FRAME];
-	static uint8_t data[LINKF_MAX_PAYLOAD];
+	static struct stream_stage stage;
 	struct linkst_tx tx;
 	uint32_t count;
 	uint16_t size;
 	bool wait;
+	bool longer = args_len == STREAM_ARGS_LONG;
+	size_t xfer = STREAM_STAGE_BYTES;
+	unsigned int inflight = USB_LINK_IN_INFLIGHT;
+	unsigned int burst = USB_DMA_BURST_KEEP;
+	int old_burst = -1;
+	uint64_t build_cyc = 0;
 	uint64_t t0;
 
 	ARG_UNUSED(ctx);
@@ -281,7 +368,7 @@ static uint8_t stream_verb(void *ctx, const uint8_t *args, uint16_t args_len,
 	if (!on_link) {
 		return LINKV_S_FAILED;
 	}
-	if (args_len != 7u || out_cap < 12u) {
+	if ((args_len != STREAM_ARGS_SHORT && !longer) || out_cap < 24u) {
 		return LINKV_S_BAD_ARGS;
 	}
 	count = get_le32(args);
@@ -290,36 +377,84 @@ static uint8_t stream_verb(void *ctx, const uint8_t *args, uint16_t args_len,
 	if (size > LINKF_MAX_PAYLOAD - LINKST_HDR) {
 		return LINKV_S_BAD_ARGS;
 	}
+	if (longer) {
+		uint16_t x = (uint16_t)(args[7] | (args[8] << 8));
+
+		if (x > STREAM_STAGE_BYTES || args[9] > USB_LINK_IN_INFLIGHT) {
+			return LINKV_S_BAD_ARGS;
+		}
+#ifndef CONFIG_COV_USB_DMA
+		if (args[10] != USB_DMA_BURST_KEEP) {
+			return LINKV_S_BAD_ARGS;
+		}
+#endif
+		if (args[10] != USB_DMA_BURST_KEEP && args[10] != 0u && args[10] != 1u &&
+		    args[10] != 3u && args[10] != 5u && args[10] != 7u) {
+			return LINKV_S_BAD_ARGS;
+		}
+		xfer = x != 0u ? x : STREAM_STAGE_BYTES;
+		inflight = args[9] != 0u ? args[9] : USB_LINK_IN_INFLIGHT;
+		burst = args[10];
+		if (stream_begin(inflight, burst, &old_burst) != 0) {
+			return LINKV_S_FAILED;
+		}
+	}
 	linkst_tx_init(&tx, 1u);
+	stage.off = 0u;
+	stage.chunks = 0u;
+	stage.transfers = 0u;
+	stage.send_cyc = 0u;
 	t0 = k_ticks_to_us_floor64(k_uptime_ticks());
+	/* From 0.6.13 each chunk is built where it is sent, its header and
+	 * data written straight into the transfer and framed there, so no
+	 * byte of it is copied (shared/linkstream.h, linkst_tx_build_test). */
+	const size_t plen = LINKST_HDR + size;
+	const size_t hlen = linkf_header_size(plen);
+
 	for (uint32_t i = 0; i < count; i++) {
-		size_t n;
+		uint32_t c0;
 		size_t fn = 0;
 
+		/* The short form keeps 0.6.11's rule, room left for the largest
+		 * frame, so its runs compare with the ones before. */
+		if (longer ? stage.off != 0u && stage.off + linkf_encoded_size(plen) > xfer
+			   : stage.off + LINKF_MAX_FRAME > sizeof(stage.buf)) {
+			int err = stream_flush(&stage, &tx, wait);
+
+			if (wait && err == -EAGAIN) {
+				linkst_tx_dropped(&tx);
+				break;
+			}
+		}
 		/* Each chunk's data says its own number, so the reader can
 		 * check the bytes as well as the count. */
-		for (uint16_t j = 0; j < size; j++) {
-			data[j] = (uint8_t)(tx.next_seq + j);
-		}
-		n = linkst_tx_build(&tx, data, size, chunk, sizeof(chunk));
-		int err = -EINVAL;
-
-		if (linkf_encode(LINKST_T_CHUNK, chunk, n, frame, sizeof(frame), &fn) == LINKF_OK) {
-			err = usb_link_send(frame, fn, wait ? LINK_SEND_WAIT : K_NO_WAIT);
-		}
-		if (err == 0) {
-			linkst_tx_sent(&tx);
+		c0 = k_cycle_get_32();
+		if (linkst_tx_build_test(&tx, size, &stage.buf[stage.off + hlen],
+					 sizeof(stage.buf) - stage.off - hlen) != plen ||
+		    linkf_encode_in_place(LINKST_T_CHUNK, plen, &stage.buf[stage.off],
+					  sizeof(stage.buf) - stage.off, &fn) != LINKF_OK) {
+			linkst_tx_dropped(&tx);
 			continue;
 		}
-		linkst_tx_dropped(&tx);
-		if (wait && err == -EAGAIN) {
-			break;
-		}
+		build_cyc += (uint32_t)(k_cycle_get_32() - c0);
+		stage.off += fn;
+		stage.chunks++;
+		linkst_tx_sent(&tx);
+	}
+	(void)stream_flush(&stage, &tx, wait);
+	if (longer) {
+		stream_end(inflight, old_burst);
 	}
 	put_le32(&out[0], tx.sent);
 	put_le32(&out[4], tx.dropped);
 	put_le32(&out[8], (uint32_t)(k_ticks_to_us_floor64(k_uptime_ticks()) - t0));
 	*out_len = 12u;
+	if (longer) {
+		put_le32(&out[12], stage.transfers);
+		put_le32(&out[16], (uint32_t)k_cyc_to_us_floor64(build_cyc));
+		put_le32(&out[20], (uint32_t)k_cyc_to_us_floor64(stage.send_cyc));
+		*out_len = 24u;
+	}
 	return LINKV_S_OK;
 }
 
@@ -357,13 +492,9 @@ static void on_sink(const uint8_t *payload, uint16_t len)
 	if (off == 0u) {
 		return;
 	}
-	uint8_t seq0 = payload[1];
-
-	for (size_t j = off; j < len; j++) {
-		if (payload[j] != (uint8_t)(seq0 + (j - off))) {
-			sink_bad_data++;
-			break;
-		}
+	/* A word at a time from 0.6.13 (shared/linkstream.h, linkst_check). */
+	if (linkst_check(&payload[off], len - off, payload[1]) != len - off) {
+		sink_bad_data++;
 	}
 	sink_bytes += (uint32_t)(len - off);
 }
@@ -374,14 +505,35 @@ static struct linkf_rx link_rx;
  * sinkstat: flags(1). Replies received(4) lost(4) late(4) bytes(4)
  * bad_data(4) crc_errors(4) replies_dropped(4), all since the last reset;
  * flag bit 0 then resets them.
+ *
+ * From image 0.6.12 a request may go on: out_bytes(2). With flag bit 1 it
+ * sets the size of each receive buffer queued from then on (usb_link.h);
+ * without it the field is ignored. The reply then goes on:
+ * out_transfers(4), the receive buffers completed since the last reset,
+ * and out_bytes(4), the size now set. See docs/notes/mcu/usb_link.md,
+ * "Setup and transfer".
  */
+static uint32_t sink_out_base;
+
 static uint8_t sinkstat_verb(void *ctx, const uint8_t *args, uint16_t args_len,
 			     uint8_t *out, size_t out_cap, size_t *out_len)
 {
+	bool longer = args_len == 3u;
+
 	ARG_UNUSED(ctx);
 	*out_len = 0;
-	if (args_len != 1u || out_cap < 28u) {
+	if ((args_len != 1u && !longer) || out_cap < 36u) {
 		return LINKV_S_BAD_ARGS;
+	}
+	if ((args[0] & 2u) != 0u) {
+		if (!longer ||
+		    usb_link_set_out_bytes((size_t)(args[1] | (args[2] << 8))) != 0) {
+			return LINKV_S_BAD_ARGS;
+		}
+	}
+	if (longer) {
+		put_le32(&out[28], usb_link_counters()->out_transfers - sink_out_base);
+		put_le32(&out[32], (uint32_t)usb_link_out_bytes());
 	}
 	put_le32(&out[0], sink.received);
 	put_le32(&out[4], sink.lost);
@@ -390,8 +542,9 @@ static uint8_t sinkstat_verb(void *ctx, const uint8_t *args, uint16_t args_len,
 	put_le32(&out[16], sink_bad_data);
 	put_le32(&out[20], link_rx.stats.crc_errors);
 	put_le32(&out[24], link_replies_dropped);
-	*out_len = 28u;
+	*out_len = longer ? 36u : 28u;
 	if ((args[0] & 1u) != 0u) {
+		sink_out_base = usb_link_counters()->out_transfers;
 		linkst_rx_init(&sink, 1u);
 		sink_bytes = 0;
 		sink_bad_data = 0;
@@ -603,6 +756,9 @@ static int put_u32(char *buf, size_t cap, uint32_t v)
 	return snprintf(buf, cap, "%u", (unsigned int)v);
 }
 
+/* Set once at start by word_check_init(). */
+static const char *word_check = "not run";
+
 static int put_text(char *buf, size_t cap, const char *s)
 {
 	return snprintf(buf, cap, "%s", s != NULL ? s : "(none)");
@@ -711,6 +867,12 @@ static int lookup(void *ctx, const char *name, char *buf, size_t cap)
 	if (strcmp(name, "link_replies_dropped") == 0) {
 		return put_u32(buf, cap, link_replies_dropped);
 	}
+	if (strcmp(name, "link_crc_path") == 0) {
+		return put_text(buf, cap, crc_unit_in_use() ? "CRC unit" : "table");
+	}
+	if (strcmp(name, "link_word_check") == 0) {
+		return put_text(buf, cap, word_check);
+	}
 	return -1;
 }
 
@@ -719,9 +881,24 @@ static int lookup(void *ctx, const char *name, char *buf, size_t cap)
 static uint8_t rx_frame[LINKF_MAX_FRAME];
 static uint8_t link_frame_buf[2u * LINKF_MAX_FRAME];
 
+/* shared/linkstream_selftest.c, run once at start: the test data's fill
+ * and check add four bytes at once with UADD8 on this processor, a path
+ * the selftests on Linux cannot take. */
+static void word_check_init(void)
+{
+	static char text[96];
+	int fails = linkst_selftest();
+
+	snprintf(text, sizeof(text), "%s, selftest %s%s", linkst_word_adds(),
+		 fails == 0 ? "passed" : "FAILED: ",
+		 fails == 0 ? "" : linkst_selftest_failed_case);
+	word_check = text;
+}
+
 int main(void)
 {
 	read_restart_reason();
+	word_check_init();
 	whoami_app_init(&who);
 	linkst_rx_init(&sink, 1u);
 	if (linkp_init(&pages, page_list, ARRAY_SIZE(page_list), lookup, NULL,

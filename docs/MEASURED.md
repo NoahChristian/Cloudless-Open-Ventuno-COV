@@ -16,6 +16,2002 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-21, image 0.6.13: test frames built in place, filled and checked a word at a time
+
+**Board:** Ventuno Q, the same boot (`boot_id` `cd859787…`), Linux as
+shipped, load average 0.1 to 0.2, a desktop session logged in. **Image:**
+MCU 0.6.13, 114204 bytes, SHA-256
+`4f73f6767df232ac51d7c1f4b21777eaad546714c3b1188a166d3f499bf2eb5f`, signed
+as `cov-mcu-0.6.13.covimg`, the same Zephyr and patches. `tools/mcuflash.py
+flash` wrote it over 0.6.12, read it back matching, and kept it when it
+answered after 1.1 s. **Changed from 0.6.12:** the `stream` request builds
+each chunk's header and data straight into the transfer and frames it there
+(`linkf_encode_in_place()`, `linkst_tx_build_test()`), where 0.6.12 built
+the data in one buffer and copied it twice; the test data is filled, and
+the `sink` request's data checked, a 32-bit word at a time, 16 bytes a
+pass, each word one `UADD8` on the Cortex-M33 (`shared/linkstream.c`); and
+the stream selftest runs at start, its result on the status page. **Host:**
+`covlink` built from this tree (`32a2dad1…`), the same frame building and
+word check, run by `cov linksweep` from this tree with `--cpu 2`, 4
+megabytes (MB) of data a run, every setting twice; medians of the two.
+
+**Asked:** what building in place and the word-wide fill save on the MCU,
+and the two directions' rates with the reader held on one fast core.
+
+**Why core 2.** Cores 0 to 3 are Cortex-A78C; 2 and 3 run to 2.36 GHz,
+0 and 1 to 2.11 GHz, and the USB controller's interrupt, `dwc3`, is
+handled on core 0 (`/proc/interrupts`). The 0.6.12 runs were not pinned, so
+their Linux-side times are not a like-for-like baseline for these; the
+MCU's own times, building and sending, are.
+
+**Checks first.** The status page's "Test data written and checked by"
+read `UADD8, selftest passed`. The image's disassembly has `uadd8` in both
+loops and no call to a copy in `stream_verb`. 484 runs of the sweep, 0
+failed: every chunk arrived, in order, with its data intact.
+
+**MCU to Linux**, the same grid as 0.6.12. A selection:
+
+| Chunk | Bytes a transfer | In flight | µs a transfer | MB/s | Building | Sending |
+|---|---|---|---|---|---|---|
+| 249 | 260 | 1 | 62.5 | 3.98 | 7% | 91% |
+| 249 | 260 | 4 | 38.3 | 6.49 | 11% | 86% |
+| 249 | 3900 | 4 | 99.6 | 37.45 | 73% | 21% |
+| 1011 | 1024 | 1 | 125.2 | 8.07 | 11% | 88% |
+| 1011 | 1024 | 4 | 83.5 | 12.10 | 28% | 70% |
+| 1011 | 2048 | 1 | 125.2 | 16.14 | 22% | 77% |
+| 1011 | 2048 | 4 | 83.6 | 24.17 | 43% | 55% |
+| 1011 | 4096 | 1 | 125.6 | 32.17 | 44% | 55% |
+| 1011 | 4096 | 4 | 113.3 | 35.65 | 48% | 50% |
+| 64 | 4048 | 4 | 170.0 | 20.30 | 79% | 9% |
+
+Building and sending are shares of the run's time on the MCU's clock.
+Fitted over all 212 stream runs, building a frame costs 1.36 µs plus
+14.7 ns a data byte, R squared 0.79; 0.6.12's fit was 1.64 µs plus 41.9 ns.
+A frame of 1011 data bytes took 16.3 µs on average, from 13.3 to 23.7 µs,
+where 0.6.12's took 44.0 µs. The spread within one size is what lowers R
+squared; what makes it was not traced. With one transfer in flight, every
+transfer from 1024 to 4096 bytes took 125.1 to 126.2 µs, one microframe,
+where 0.6.12 took 200.7 µs at 4096 bytes. The fastest settings were 37.45
+MB/s, 249-byte chunks, and 35.65 MB/s, 1011-byte chunks, both 4096-byte
+transfers and four in flight; two in flight came within 1% of four at
+4096 bytes.
+
+**The direct memory access (DMA) burst**, 1011-byte chunks: bursts of 4, 8 and 16 words and
+unspecified length gave 35.44 to 35.54 MB/s at four in flight, single words
+33.09.
+
+**Linux to MCU**, the same grid as 0.6.12. Fitted, as shipped, residuals
+root mean square (RMS):
+
+| Receive buffer | Fixed | A KiB | R squared | Residuals, RMS |
+|---|---|---|---|---|
+| 512 bytes | 821 µs | 78.2 µs | 0.980 | 153 µs |
+| 1024 bytes | 797 µs | 61.2 µs | 0.973 | 140 µs |
+| 2048 bytes | 785 µs | 55.3 µs | 0.974 | 125 µs |
+| 4096 bytes | 779 µs | 53.7 µs | 0.976 | 116 µs |
+
+The highest rate was 16.25 MB/s, 64 chunks of 1011 bytes to a write into
+4096-byte buffers.
+
+**Deep idle held off**, as for 0.6.12:
+
+| Receive buffer | Fixed | A KiB | R squared | Residuals, RMS |
+|---|---|---|---|---|
+| 512 bytes | 112 µs | 71.8 µs | 0.998 | 56 µs |
+| 4096 bytes | 113 µs | 45.9 µs | 0.9995 | 19 µs |
+
+The highest rate was 21.24 MB/s, 64 chunks of 1011 bytes to a write into
+4096-byte buffers. The stream with deep idle held off, 249 and 1011-byte
+chunks: every setting within 0.4% of the runs above but one, 260-byte
+transfers four in flight, 1.8% faster.
+
+Why: [`notes/mcu/usb_link.md`](notes/mcu/usb_link.md), "Setup and
+transfer".
+
+## 2026-12-21, image 0.6.12: transfer size swept both ways, each transfer's cost split
+
+**Board:** Ventuno Q, the same boot (`boot_id` `cd859787…`), Linux as
+shipped, load average 0.1 to 0.3, a desktop session logged in. **Image:**
+MCU 0.6.12, 110968 bytes, SHA-256
+`a182ab7915a6e29fc5820c2477286213bea9b2b22ff90ca8b2b623a58b829aa2`, signed
+as `cov-mcu-0.6.12.covimg`, the same Zephyr and patches. `tools/mcuflash.py
+flash` wrote it over 0.6.11, read it back matching, and kept it when it
+answered after 0.6 s. **Changed from 0.6.11:** the `stream` request may
+set the bytes a transfer carries, the transfers in flight and the USB
+controller's direct memory access (DMA) burst, and its reply then adds the
+MCU's time building frames and sending them; the `sinkstat` request may set
+the size of the receive buffers (`PROTOCOL.md`). The short forms are
+unchanged. **Host:** `covlink` built from this tree
+(`c79b4948…`), with `--xfer`, `--inflight`, `--burst` and `--out-bytes`,
+run by `cov linksweep` from this tree, 4 megabytes (MB) of data a run, every
+setting twice; medians of the two.
+
+**Asked:** what a transfer costs whatever it carries, and what each byte
+costs, each way; and whether the DMA burst, the receive buffers and
+Linux's deep idle change either.
+
+**Checks first.** The short `stream` and `sink` forms behaved as on 0.6.11:
+20.61 MB/s for 20000 chunks of 1011 bytes in 5001 transfers, and the
+converter lossless at 1 MHz. 504 runs of the sweep, 0 failed: every chunk
+arrived, in order, with its data intact.
+
+**MCU to Linux**, `stream`, 64 to 1011 data bytes a chunk, transfers capped
+at 512 to 4096 bytes, one, two or four in flight, burst of four words. A
+selection of the 60 settings:
+
+| Chunk | Bytes a transfer | In flight | µs a transfer | MB/s | Building | Sending |
+|---|---|---|---|---|---|---|
+| 249 | 260 | 1 | 61.0 | 4.08 | 28% | 70% |
+| 249 | 260 | 4 | 41.0 | 6.07 | 28% | 68% |
+| 1011 | 1024 | 1 | 125.2 | 8.07 | 31% | 67% |
+| 1011 | 1024 | 4 | 81.6 | 12.39 | 62% | 36% |
+| 1011 | 2048 | 1 | 125.2 | 16.14 | 63% | 35% |
+| 1011 | 2048 | 4 | 112.7 | 17.93 | 88% | 10% |
+| 1011 | 4096 | 1 | 200.7 | 20.13 | 87% | 11% |
+| 1011 | 4096 | 4 | 197.4 | 20.47 | 89% | 9% |
+| 64 | 4048 | 4 | 277.4 | 12.44 | 83% | 5% |
+
+Building and sending are shares of the run's time on the MCU's clock.
+Fitted over all 120 runs, building a frame costs 1.64 µs plus 41.9 ns a data
+byte, residuals 6.0 µs root mean square (RMS). With one transfer in flight,
+every transfer that ended on a whole packet, 512, 1024 or 2048 bytes, took
+125 µs; transfers that ended short took 61 µs at 260 bytes, 100 at 780 and
+112 at 975. Two in flight matched four within 1% everywhere but the
+512-byte transfers.
+
+**The DMA burst**, 1011-byte chunks, transfers of 1024 to 4096 bytes: fixed
+cost 87.2 to 87.7 µs and 26.8 to 27.1 µs a kibibyte (KiB) at one in flight,
+38.6 to 40.9 µs and 38.7 to 39.5 µs a KiB at four, for single words,
+unspecified length and bursts of 4, 8 and 16 words alike.
+
+**Linux to MCU**, `sink`, 64 to 1011 data bytes a chunk, 1 to 64 chunks a
+write, receive buffers of 512 to 4096 bytes. Fitted, as shipped:
+
+| Receive buffer | Fixed | A KiB | R squared | Residuals, RMS |
+|---|---|---|---|---|
+| 512 bytes | 599 µs | 122 µs | 0.945 | 403 µs |
+| 1024 bytes | 669 µs | 96 µs | 0.913 | 405 µs |
+| 2048 bytes | 622 µs | 83 µs | 0.897 | 390 µs |
+| 4096 bytes | 622 µs | 78 µs | 0.874 | 407 µs |
+
+The two runs of a setting differed by up to three times. The highest rate
+was 12.92 MB/s, 64 chunks of 1011 bytes to a write into 4096-byte buffers.
+
+**Deep idle held off.** `covlink --idle-off`, run as root, writes a zero
+to `/dev/cpu_dma_latency` for the run (Phase 4). Fitted:
+
+| Receive buffer | Fixed | A KiB | R squared | Residuals, RMS |
+|---|---|---|---|---|
+| 512 bytes | 110 µs | 105 µs | 0.998 | 96 µs |
+| 4096 bytes | 88 µs | 70.6 µs | 0.994 | 98 µs |
+
+A write of one 64-byte chunk took 125 and 134 µs. The highest rate was
+14.24 MB/s, 16 chunks of 499 bytes to a write into 4096-byte buffers. The
+stream with deep idle held off, 249 and 1011-byte chunks: every time a
+transfer within 1% of the runs above.
+
+Why: [`notes/mcu/usb_link.md`](notes/mcu/usb_link.md), "Setup and
+transfer".
+
+## 2026-12-21, image 0.6.11: the digital-to-analog converter stepped by its own timer, after the sample
+
+**Board:** Ventuno Q, the same boot (`boot_id` `cd859787…`), Linux as
+shipped, `cov` 0.2.4. **Image:** MCU 0.6.11, 109220 bytes, SHA-256
+`411601304d8bcd16f3c5db972fd7ea2adcae8854b4afb43c3ae78c19506ff05b`, signed
+as `cov-mcu-0.6.11.covimg`, the same Zephyr and patches. `tools/mcuflash.py
+flash` wrote it over 0.6.10, read it back matching, and kept it when it
+answered after 1.1 s; the Linux session was unbroken. **Changed from
+0.6.10:** the digital-to-analog converter (DAC) steps its triangle on TIM7,
+which counts with TIM6 and updates 36 timer clocks after it with 6.5
+sampling cycles and 60 with 12.5, so each step comes after the converter's
+sampling window closes; and every run that does not take turns puts the
+kernel clock selection back on the bus clock (`notes/mcu/acq_run.md`, "The
+outliers").
+
+**Asked:** whether the values check now holds on paced runs, from a fresh
+start and after a run that takes turns, and whether anything else changed.
+
+**The values.** `cov.acqstream run`, 1 s a run, the reader in Python, which
+loses blocks at these rates and checks the ones it gets:
+
+| Rate | Channels | Mode | Blocks checked | Failed |
+|---|---|---|---|---|
+| 100 kHz | 1 | paced | 303, lossless | 0 |
+| 1, 2, 2.4, 2.424, 3 and 3.158 MHz | 1 | paced | 1,464 to 2,156 a run | 0 in every run |
+| 1, 2, 2.4 and 3.158 MHz | 2 | paced | 1,468 to 1,768 a run | 0 in every run |
+| 3.2 MHz | 1 | turns | 1,792 | 336 |
+| 5 MHz | 1 | turns | 1,448 | 780 |
+| 7.869 MHz | 1 | turns | 2,060 | 940 |
+| 1, 2.4 and 3.158 MHz, after a turns run at 3.2 MHz | 1 | paced | 1,652 to 2,295 a run | 0 in every run |
+
+Recorded blocks, each sample against a least-squares line through its 32
+neighbors, 120 blocks a rate:
+
+| Paced, one channel | Root mean square (RMS) error | 99th percentile | Largest | Beyond 15 codes |
+|---|---|---|---|---|
+| 1 MHz | 1.2 codes | 3.1 | 5.8 | 0% |
+| 2.4 MHz | 1.3 | 3.2 | 6.4 | 0% |
+| 2.424 MHz | 1.3 | 3.4 | 6.6 | 0% |
+| 3.158 MHz | 6.5 | 19.7 | 23.7 | 5.5% |
+| 3.158 MHz, after turns at 3.2 MHz | 6.5 | 19.7 | 23.5 | 5.5% |
+
+On 0.6.10 the same measure gave 11.2 to 16.5 codes RMS and 43 to 60 at the
+largest at every paced rate. At 3.158 MHz alternate samples still sit about
+4.5 codes either side of the line. Taking turns at 5 and 7.869 MHz gave
+13.3 and 13.5 codes RMS and 61 and 60 at the largest, as before.
+
+**Everything else.** `covlink acq`, 5 s a run: lossless at 1, 2 and 3.158
+MHz on one and two channels, and at 3.2, 5, 6.234 and 7.869 MHz taking
+turns, each within 20 blocks of 0.6.10's count, none refused on its
+interval; 8 MHz on one channel and 3.2 MHz on two refused with status 3.
+
+## 2026-12-21, image 0.6.10: the converters clocked by the second phase-locked loop while they take turns
+
+**Board:** Ventuno Q, the same boot as the entries for 0.6.9 (`boot_id`
+`cd859787…`), Linux as shipped, `cov` 0.2.4. **Image:** MCU 0.6.10, 109068
+bytes, SHA-256
+`da87c329a8199901851ceb677c0d87db40c71527ec71747e47028ba50da9d109`, signed
+as `cov-mcu-0.6.10.covimg`, built from Zephyr v4.5.0 with the same four
+patches. `tools/mcuflash.py flash` wrote it over 0.6.9, read it back
+matching, and kept it when it answered after 0.6 s; the Linux session was
+unbroken. **Changed from 0.6.9:** with one channel above 3.158 MHz, where
+ADC1 and ADC2 read PA4 in turn, the converters run from the second
+phase-locked loop's (PLL2's) R output, set for each run to 19 x 240 MHz
+divided by the timer clocks a pair of samples takes at the rate asked. The
+rate becomes 2 x 240 MHz divided by a whole number, as every other rate is
+240 MHz divided by one, and up to 7.869 MHz, where the converter clock
+reaches the datasheet's 75 MHz. The modes the timer paces are unchanged
+(`notes/mcu/acq_run.md`, "The converters' clock").
+
+**Asked:** whether the pair now runs at the rate asked, whether the modes
+the timer paces are unchanged, and whether the triangle's values check
+holds while the converters take turns.
+
+**The rate.** `covlink acq`, the reader in C, 5 s a rate, one channel:
+
+| Asked | In the reply | Blocks | Rate the block count gives | Refused on interval | Lost |
+|---|---|---|---|---|---|
+| 3.2 MHz | 3.200000 MHz | 48,489 | 3.2003 MHz | 0 | 0 |
+| 4 MHz | 4.000000 | 60,619 | 4.0009 | 0 | 0 |
+| 5 MHz | 5.000000 | 75,770 | 5.0008 | 0 | 0 |
+| 6.25 MHz | 6.233766 | 94,470 | 6.2350 | 0 | 0 |
+| 7 MHz | 6.956522 | 105,418 | 6.9576 | 0 | 0 |
+| 7.8 MHz | 7.741935 | 117,323 | 7.7433 | 0 | 0 |
+| 7.868852 MHz | 7.868852 | 119,256 | 7.8709 | 0 | 0 |
+
+The block count gives the rate as blocks x 330 samples / 5 s, so it counts
+the run's few milliseconds past 5 s too: it sits 0.01 to 0.03% above the
+reply at every rate, as a 1 MHz run the timer paces did, 15,153 blocks for
+1.0001 MHz. Every block's median measured interval matched the reply's to
+the microsecond, and none was refused on its interval, where on 0.6.9 every
+block from 3.33 to 4.29 MHz was. 7.9 MHz was taken and ran at 7.868852 MHz,
+since it rounds to the same 61 timer clocks a pair; 8 MHz was refused with
+status 3.
+
+**The modes the timer paces.** One channel at 1, 2 and 3.158 MHz, and two at
+1, 2 and 3.158 MHz, were lossless, each within 6 blocks of 0.6.9's count at
+the same rate; 3.2 MHz on two channels was refused with status 3. Turns
+at 5 MHz, then paced at 2 MHz, turns at 7.869 MHz and paced at 1 MHz, 3 s
+each, were all lossless, so the clock moves both ways between runs.
+
+**The values.** `cov.acqstream`, the reader in Python, fits the triangle in
+each run's first block and predicts every later one. It cannot keep up at
+these rates and lost most blocks, which leaves the check on the rest:
+
+| Rate | Mode | Blocks checked | Failed the values check |
+|---|---|---|---|
+| 1 MHz | paced | 3,240 | 1 |
+| 3.158 MHz | paced | 3,992 | 3,992 |
+| 3.2 MHz | turns | 2,836 | 451 |
+| 5 MHz | turns | 3,316 | 1,819 |
+| 7.869 MHz | turns | 3,040 | 836 |
+
+Every block at 3.158 MHz failed with the converters on the bus clock, so the
+failures are not from PLL2. Blocks recorded at 2, 2.35, 2.4, 3.158 and 5 MHz
+show what fails. Fitted to a straight line, a block climbs or falls 1.000
+codes a sample at every paced rate and 0.500 at 5 MHz in turns: two samples
+to each step of the triangle, as the reply's samples per trigger says, which
+holds only if the pair runs at the rate the timer steps the triangle. The
+codes span 1505 to 2585 at every rate: the triangle's 1536 to 2559, and
+the worst samples either side of it. What exceeds the check is the single
+worst sample. The check refuses a block whose largest distance from the
+prediction exceeds 48 codes; the largest distance from a block's own line,
+in the median block, was 41 codes at 2 MHz, 52 at 3.158 MHz and 48 at 5
+MHz. At 2 MHz every
+eighth sample reads 20 to 30 low, the pattern recorded in Phase 6; at 3.158
+MHz samples also read up to about 45 high.
+
+**The outliers, traced the same day.** `cov.acqstream run --dump` recorded
+0.5 s of blocks at each rate; each sample was compared with a
+least-squares line through its 32 neighbors.
+
+- Paced, the error repeats every 8 samples: odd samples on the line, every
+  second sample about 7 codes low, every fourth about 17, every eighth 30
+  to 40, which is the count of the digital-to-analog converter's (DAC's)
+  bits flipping at the step. Outliers
+  beyond 15 codes were 8.5 to 9% of samples in each eighth of a block at 2
+  MHz, half high and half low.
+- 100 kHz, 1 MHz and 2.4 MHz recorded one after another gave the same root
+  mean square (RMS) error, 14.2 codes; 2.424 MHz, 6.5 sampling cycles where
+  2.4 MHz has 12.5, gave 11.2.
+- A paced 1 MHz run after a run that took turns, which leaves the kernel
+  clock selection on PLL2 at that run's frequency:
+
+| Turns run before it | PLL2 left at | RMS error | Blocks failing the values check |
+|---|---|---|---|
+| 7.869 MHz | 74.75 MHz | 12.0 codes | 0 of 968 |
+| 6.316 MHz | 60.0 MHz | 13.2 | 644 of 974 |
+| 5 MHz | 47.5 MHz | 14.2 | 1,009 of 1,024 |
+| 3.2 MHz | 30.4 MHz | 16.5 | 1,076 of 1,076 |
+| 7.869 MHz, again | 74.75 MHz | 12.0 | 12 of 920 |
+
+Nothing in a paced run uses PLL2 but the DAC, through that selection, so
+the DAC is clocked by it. The DAC steps 7 of its cycles after the timer
+edge that starts the converter's sampling, and the errors fit the step's
+distance from the end of the sampling window
+(`notes/mcu/acq_run.md`, "The outliers"). Taking turns at 5 MHz, the RMS
+error was 12.3 codes with no pattern by sample index.
+
+
+## 2026-12-20, image 0.6.9: the USB controller's own direct memory access, and four sends in flight
+
+**Board:** Ventuno Q, the same boot as the next three entries (`boot_id`
+`cd859787…`), Linux as shipped, `cov` 0.2.4. **Image:** MCU 0.6.9, 108580
+bytes, SHA-256
+`e20d17a2cd6f28b9ef905ceb52d4e0236587fc05aff69c7556969a17acc2be38`, signed
+as `cov-mcu-0.6.9.covimg`, built from Zephyr v4.5.0 with this repository's
+four patches to its STM32 USB driver (`zephyr/patches/`, applied by `west
+patch apply`). `tools/mcuflash.py flash` wrote it over 0.6.8, read it back
+matching, and kept it when it answered after 0.6 s; the Linux session was
+unbroken. **Changed from 0.6.8:**
+
+- The Universal Serial Bus (USB) controller moves packets between its
+  first in, first out (FIFO) buffers and memory with its own direct memory
+  access (DMA) engine. Patch 0004 arms the status stage of a control read
+  for zero bytes, without which an image with DMA on did not enumerate
+  (`notes/mcu/usb_dma.md`).
+- Four IN transfers queued with the driver, where there was one. Patch 0001
+  closes the race that made more than one stall the link; the sends have a
+  buffer pool of their own, and the driver's message queue is 16 deep
+  (`notes/mcu/usb_link.md`, "Several transfers in flight").
+- The link's IN endpoint has a transmit FIFO of three packets, from patch
+  0002, where it had one.
+- Patch 0003 masks the controller's interrupt for an endpoint receiving
+  from the host answering not acknowledged (NAK), which nothing handles.
+
+**Asked:** whether 0.6.9 enumerates with DMA on, and what DMA and the deeper
+queue give.
+
+**Enumeration.** Linux numbered the device twice during the flash, as in
+seven of the ten earlier flashes this boot, so the flasher's sequence and
+not DMA causes it. It came up as `1209:0001` "Ventuno Q MCU" with all four
+interfaces. Linux's CAN driver bound all three channels; it sends a
+control write as it binds, whose data stage is a receive on endpoint 0 by
+DMA. It also logged `Couldn't send data format (err=-32)` probing interface
+1.3, the link, which it did on every enumeration of 0.6.8 too. The serial
+port answered 20 of 20 identity requests, and `tools/canloop.py` passed 200
+of 200 frames, 100 of them flexible data rate, on each of `can0` to `can2`.
+
+Registers read over Serial Wire Debug (SWD) while the image ran:
+
+| Register | Value | Meaning |
+|---|---|---|
+| `GAHBCFG` | `0x00000027` | DMA on |
+| `GDFIFOCFG` | `0x03EE0400` | the DMA's FIFO base set |
+| `DIEPTXF4` | `0x018001C2` | the link's transmit FIFO, 384 words |
+| `DOEPMSK` | `0x0000002B` | the receive NAK interrupt masked |
+| `DOEPCTL0` | `0x80028000` | endpoint 0 armed for the next setup packet |
+
+**Link.** `covlink stream --count 20000 --size 1011`, twelve times: every
+run complete, none lost, 21.046 to 21.091 megabytes (MB) a second, in 5001 transfers of up to
+4096 bytes, and 308 to 320 ms of the reader's processor time a run. 0.6.7
+streamed 14.25 to 14.61 MB/s. `covlink sink`, 20000 frames, two rounds, none
+lost:
+
+| Frame payload, frames a send | Round 1, MB/s | Round 2, MB/s |
+|---|---|---|
+| 499, 1 | 1.062 | 0.706 |
+| 499, 16 | 6.860 | 11.481 |
+| 507, 1 | 1.449 | 2.098 |
+| 507, 16 | 5.270 | 15.134 |
+| 1011, 1 | 2.493 | 2.975 |
+| 1011, 16 | 9.803 | 8.342 |
+
+The rounds differ by up to three times, so the sink's rate is not settled
+by these runs. `cov usblink lengths` sent every request length from 8 to
+1024 bytes, 1014 of 1014 answered. The Python reader in `cov usblink`
+received 1.90 MB/s and sent 2.43.
+
+**Converter.** `covlink acq` swept one and two channels, 5 s a rate. One
+channel was lossless to 3.158 MHz, and above it as the 0.6.8 entry
+describes, with no block dropped any more. Two channels were lossless at 2,
+2.4, 3 and 3.158 MHz, where 0.6.8 lost blocks above 2.4 MHz; 3.2 MHz was
+refused with status 3.
+
+**Load.** The method of the 0.6.7 entry, as `loadrun069.sh`, outside the
+repository, with a stream long enough to last the 8 s of program-counter
+sampling. Runs of 10 s, all lossless, at most 5 blocks waiting. Records under
+`img069/` in this board's folder of records.
+
+| Run | Transfers | Reader's processor time | MCU busy | MCU busy on 0.6.7 |
+|---|---|---|---|---|
+| idle | | | 0.0% | 0.0% |
+| stream, 1011 bytes, 21.112 MB a second | 55001 | 3.48 s | 100% | 81.9% |
+| one channel, 3.158 MHz | 23925 | 2.03 s | 38.8% | 48.8% |
+| two channels, 2 MHz | 25254 | 2.11 s | 41.2% | 50.9% |
+| two channels, 2.4 MHz | 30306 | 2.41 s | 48.7% | 50.9%, a fifth of the blocks lost |
+| two channels, 3 MHz | 37884 | 2.77 s | 61.9% | 55.5%, a third lost |
+| two channels, 3.158 MHz | 39876 | 2.84 s | 65.1% | |
+
+In the stream, the USB driver and STMicroelectronics (ST)'s hardware abstraction layer (HAL)
+took 3.4% of the MCU, where they took 15.7% on 0.6.7; its interrupt handler
+alone went from 14.5% to 1.6%. The MCU now has no idle time in the stream:
+`stream_verb` 45.4%, `memcpy` 22.4% and the frame check 18.7%. So the MCU's
+own work on each frame, not USB, now limits the stream. In the converter
+runs the USB interrupt handler is under 1%, where it was about 10%, and
+`dma_cb`, the frame check and `memcpy` are most of what is left. The 3 MHz
+run is busier than on 0.6.7 because it sends every block, where 0.6.7
+dropped a third.
+
+**Not shown.** The values of samples at any rate above 2 MHz: these runs
+count blocks and do not check samples. What the deeper transmit FIFO gives
+apart from DMA. Why the sink's rounds differ so much.
+
+## 2026-12-20, `cov` 0.2.4: the zero-length packet in the same request
+
+**Board:** Ventuno Q, the same boot, MCU image 0.6.8. **Changed on Linux:**
+a send whose length is a whole number of packets ends in a zero-length
+packet. Until `cov` 0.2.4 both senders, `covlink`'s in C and `cov
+usblink`'s in Python, sent it as a second synchronous request. From 0.2.4
+they ask for it in the same request, with `USBDEVFS_URB_ZERO_PACKET`.
+**Asked:** what the second request cost.
+
+`covlink sink`, 20000 frames, the old and the new reader taking turns, two
+rounds. A payload of 499 or 1011 bytes makes a frame of exactly one or two
+512-byte packets, so it needs the zero-length packet; 507 does not, and
+shows the spread between runs. MB/s, none lost:
+
+| Payload, frames a send | Round 1, old | Round 1, new | Round 2, old | Round 2, new |
+|---|---|---|---|---|
+| 499, 1 | 0.903 | 0.949 | 0.512 | 1.004 |
+| 499, 16 | 3.629 | 5.716 | 5.081 | 8.498 |
+| 507, 1 | 1.276 | 1.241 | 1.656 | 1.976 |
+| 507, 16 | 7.920 | 8.930 | 5.183 | 6.607 |
+| 1011, 1 | 1.751 | 2.237 | 1.272 | 1.784 |
+| 1011, 16 | 6.586 | 7.869 | 6.288 | 7.838 |
+
+The new reader was faster in every run that needs the zero-length packet,
+by 5 to 96%. The 507-byte runs, which do not, moved by -3 to +28%, so only
+the larger gains stand out from the spread. Records under `zlp/` in this
+board's folder of records.
+
+## 2026-12-20, images 0.6.7 and 0.6.8: both converters on one pin, and the DMA interrupt below USB's
+
+**Board:** Ventuno Q, the same boot, Linux as shipped, `cov` 0.2.3, whose
+readers take the start reply's new last byte. **Images:** MCU 0.6.7,
+108328 bytes, SHA-256
+`c60f30567ddc2d05654ba62969cb22ba5cc96d629d74d2b654d5686d303b4338`, then
+0.6.8, 108392 bytes, SHA-256
+`203a9fff5047721d31dc77165282b17c46d8a9e002eaac5e38908718f17bdd0d`.
+`tools/mcuflash.py flash` wrote each over the one before, read it back
+matching, and kept it when it answered after 0.6 s; the Linux session was
+unbroken both times. **Changed from 0.6.6, in 0.6.7:**
+
+- Above 2.4 MHz the converters sample for 6.5 cycles, not 12.5, so one
+  converter, or two at the same instants, reach 3.158 MHz.
+- Above 3.158 MHz on one channel, the analog-to-digital converters (ADCs)
+  ADC1 and ADC2 read A0 in turn, the timer starting each pair.
+- The start reply ends in the samples each timer trigger yields
+  (`docs/PROTOCOL.md`).
+
+**In 0.6.8:** the pair runs continuously from the timer's first trigger; the
+general-purpose direct memory access (GPDMA) controller's interrupts rank one below the USB
+controller's; and the run's self-stop count starts again whenever no block
+is waiting. **Asked:** how far the rate goes with shorter sampling and both
+converters. How all of it works, and why:
+[`notes/mcu/acq_run.md`](notes/mcu/acq_run.md), "The ceiling on the rate",
+"Two converters on one pin" and "Why the DMA interrupt ranks below USB's".
+
+**One channel.** `covlink acq` swept the rates below, 5 s each:
+
+| Rate asked | 0.6.7 | 0.6.8 |
+|---|---|---|
+| 2 to 3.158 MHz | lossless | lossless |
+| 3.33 to 4.29 MHz | 4096 blocks, every one refused on its interval, then the run stopped itself | about 95,700 blocks, every one refused |
+| 4.62 MHz | the same | 61,960 of 95,726 refused |
+| 5 MHz | the same | 5,131 refused and 23,724 dropped, of 95,731 |
+| 5.45 and 6 MHz | the same | 28,302 and 28,416 dropped, none refused |
+| 6.5 MHz | refused with status 3 | refused with status 3 |
+
+On 0.6.7 each pair was started by a trigger, and the triggers that came
+while a pair was converting were ignored. Asked for 3.2 MHz, which gives
+3.158 MHz with ADC2 19 cycles behind ADC1, 47,849 blocks came, none
+refused. On 0.6.8 every rate from 3.33 to 6 MHz made the same
+number of blocks, one every 52 µs: the pair ran at 6.32 MHz, whatever was
+asked. Blocks refused are those that came too early for the rate asked;
+blocks dropped are those the link did not take, 6.32 million 16-bit samples
+a second being 12.6 MB a second. 0.6.9 carried them all, and its 5.45 and 6
+MHz runs report lossless at a rate they were not taken at. 0.6.7's runs
+stopped after 4096 blocks because the self-stop counted callbacks while
+nothing was waiting to be sent, which 0.6.8 corrected.
+
+**Two channels:**
+
+| Rate | 0.6.7, dropped | 0.6.8, dropped |
+|---|---|---|
+| 2 MHz | none of 50,518 | none of 50,518 |
+| 2.4 MHz | 13,042 of 60,621 | none of 60,623 |
+| 3 MHz | 25,514 of 75,768 | 8,320 of 75,779 |
+| 3.158 MHz | 29,588 of 79,756 | 12,005 of 79,765 |
+| 3.2 MHz | refused with status 3 | refused with status 3 |
+
+Every block dropped found every transfer buffer waiting to be sent, and no
+run counted a DMA or converter overrun. Between the two images, GPDMA
+channel 7's interrupt priority was written one below USB's over SWD into
+the running 0.6.7, and the same sweep then lost none at 2.4 MHz, 4,365 at
+3 MHz and 11,959 at 3.158 MHz. 0.6.8 has the change built in.
+
+**Load on 0.6.7.** The method of the 0.6.6 entry, as `loadrun067.sh`,
+outside the repository: 10 s runs, the MCU's program counter sampled for
+8 s. Records under `img067/` in this board's folder of records.
+
+| Run | MCU busy | Largest shares |
+|---|---|---|
+| stream, 1011 bytes, 14.25 MB a second | 81.9% | `stream_verb` 29.5%, `memcpy` 15.6%, the USB interrupt handler 14.5%, the frame check 12.5% |
+| one channel, 3.158 MHz | 48.8% | `dma_cb` 18.8%, the USB interrupt handler 9.5%, the frame check 8.4% |
+| two channels, 2 MHz | 50.9% | `dma_cb` 19.7%, the USB interrupt handler 9.5% |
+| two channels, 2.4 MHz, 26,061 of 121,222 blocks dropped | 50.9% | `dma_cb` 18.4%, the USB interrupt handler 9.8% |
+| two channels, 3 MHz, 51,924 of 151,520 dropped | 55.5% | `dma_cb` 19.5%, the USB interrupt handler 10.2% |
+
+The MCU dropped blocks while about half idle, so its processor was not
+what limited it.
+
+**Not shown.** Whether the samples are right at any rate above 2 MHz:
+every run here counts blocks and none checks samples. At 6.32 MHz the
+reader's check cannot apply, because the digital-to-analog converter (DAC)'s triangle no longer steps
+with the samples. Where ADC2's samples fall between ADC1's.
+
+## 2026-12-20, image 0.6.6: 16-bit samples written straight into frames, and a second channel
+
+**Board:** Ventuno Q, the same boot as the next four entries (`boot_id`
+`cd859787…`), Linux as shipped. **Image:** MCU 0.6.6, 108064 bytes,
+SHA-256 `f4057a847b6cd94854d4712cf0f0584b1eef579eb5f283ef3d47518d25c7d592`,
+signed as `cov-mcu-0.6.6.covimg`. `tools/mcuflash.py flash` wrote it over
+0.6.5, read it back matching, and kept it when it answered after 1.1 s; the
+Linux session was unbroken. **Changed from 0.6.5:**
+
+- Blocks carry their sample width in the header's last byte, which was
+  reserved (`notes/shared/acq.md`, "Sample width and alignment"). The
+  converter sends its 12-bit codes as unsigned 16-bit samples, where it
+  sent 32-bit ones.
+- The direct memory access (DMA) callback writes each block's whole frame
+  into a 4096-byte transfer buffer, copying the samples from the DMA buffer
+  as they lie (`notes/shared/acqframe.md`). It no longer builds a block in
+  memory and encodes it.
+- A block holds 330 sets of one channel or 198 of two, where it held 48,
+  and up to four blocks go in a transfer
+  (`notes/mcu/acq_run.md`, "Block size").
+- A second channel: the analog-to-digital converter (ADC) ADC2 reads A1 at
+  the same instants as ADC1 reads A0, and the digital-to-analog converter
+  (DAC)'s second channel drives A1 with a triangle half as tall.
+- The rate limit is 2 MHz, where it was 800 kHz.
+- The send does not wait for the link; the end of a transfer wakes the
+  main loop.
+- The image is built with link-time optimization (LTO).
+
+**Changed on Linux, first:** `cov` 0.2.2 and its `covlink` read the width
+and take `--channels`. With 0.6.5 still on the chip they read its blocks
+without loss: `covlink acq` at 100 and 550 kHz, `cov acqstream` at 50 kHz
+and `cov blocks` at 300 kHz. 0.6.5 refused `--channels 2` with status 3.
+**Asked:** what writing the frames in place, and a second channel, cost
+and allow.
+
+**Rates.** `covlink acq --rates 400000,800000,1200000,1600000,2000000`,
+5 s a rate, once with one channel and once with two. Every run lost
+nothing: no block missing, dropped, refused or flagged, and no DMA or
+converter overrun. The median interval was the expected one each time.
+
+| Rate | One channel: blocks | Most waiting | Two channels: blocks | Most waiting |
+|---|---|---|---|---|
+| 400 kHz | 6060 | 2 | 10103 | 4 |
+| 800 kHz | 12125 | 4 | 20205 | 4 |
+| 1.2 MHz | 18187 | 4 | 30306 | 4 |
+| 1.6 MHz | 24245 | 4 | 40412 | 12 |
+| 2 MHz | 30309 | 4 | 50512 | 9 |
+
+"Most waiting" is the MCU's own count of blocks written and not yet sent,
+of the 64 its 16 transfer buffers hold. Every probe of A0 and A1, with the
+DAC held at 1536, read 1531 to 1538.
+
+**Values.** `cov blocks run --rate 2000000 --seconds 2`, which checks every
+sample against the triangle, with one channel and then two: 12124 blocks,
+4000920 samples, and 20211 blocks, 8003556 samples, none missing and none
+off the triangle. At 100 kHz and 50 kHz the same check passed through
+`cov acqstream`, with two channels too, A1 on its own, shorter triangle,
+so channels read the wrong way round would have failed. Python checked
+the 2 MHz runs more slowly than they arrived: a block waited a median 0.45
+and 1.60 s, in at most 2.5 and 11.4 megabytes (MB) of `covlink`'s queue,
+and none was dropped.
+
+**Load.** `loadrun065.sh`'s method, outside the repository as
+`loadrun066.sh`: each run's Linux processor time and interrupts, then the
+same runs with the MCU's program counter sampled for 8 s over Serial Wire
+Debug (SWD). Records under `img066/` in this board's folder of records.
+
+| Run | Transfers | Reader's processor time | Board busy, cores | USB interrupts a second | MCU busy | MCU busy on 0.6.5 |
+|---|---|---|---|---|---|---|
+| idle | | | 0.15 | 0 | 0.0% | 0.0% |
+| stream, 1011 bytes, 16.131 MB a second | 35001 | 4.85 s (`sys` 2.71) | 0.70 | 3106 | 84.5% | 85.3% |
+| converter, 300 kHz | 9092 | 1.74 s (`sys` 1.46) | 0.29 | 871 | 7.2% | 35.1% |
+| converter, 550 kHz | 5562 | 0.92 s (`sys` 0.65) | 0.24 | 533 | 9.4% | 56.8% |
+| converter, 800 kHz | 6062 | 1.46 s (`sys` 0.92) | 0.29 | 580 | 12.3% | 71.2% |
+| converter, 2 MHz | 15153 | 2.79 s (`sys` 1.59) | 0.37 | 1400 | 31.6% | |
+| two channels, 800 kHz | 10103 | 2.21 s (`sys` 1.32) | 0.33 | 962 | 20.3% | |
+| two channels, 2 MHz | 25257 | 3.48 s (`sys` 1.70) | 0.45 | 1830 | 51.6% | |
+
+At 800 kHz on one channel the MCU is busy a sixth as long as on 0.6.5, and
+the reader on Linux takes a quarter of its processor time: 1.46 s, where
+it took 6.34, with 580 USB interrupts a second, where there were 6507.
+0.6.5 sent about 8000 transfers a second; 0.6.6 sent 606, four blocks
+each. With two channels at 2 MHz, four million samples a second, the MCU
+is idle 48.4% of the time. Its largest shares there are `dma_cb` 19.4%,
+the USB driver's interrupt handler 9.7%, `unit_crc16` 8.8% and `memcpy`
+4.6%. At 800 kHz on one channel `dma_cb` is 4.9%, where `acq_push`,
+`acq_encode`, `dma_cb` and `acq_close` were 26.6%. The stream's numbers
+did not move.
+
+The reader took more processor time at 300 kHz than at 550: a 300 kHz
+block lasts 1.1 ms, so blocks are not held for a second one, and each is
+its own transfer, 9092 of them. At 550 kHz three go together.
+
+After these runs Linux's fan driver had the fan off, cooling state 0 of
+10, with the board's warmest sensors at 37 to 40 °C, as the 2026-12-19
+entry for MCU image 0.6.1 describes.
+
+**Not shown.** Rates above 2 MHz, which the image refuses. Whether holding
+blocks for longer than 2 ms would lower Linux's cost at the middle rates
+enough to be worth the delay. What the flags cost: one byte a set, a third
+of a one-channel block of 16-bit samples, sent whether or not any set is
+flagged.
+
+## 2026-12-20, image 0.6.5: deeper buffers on the link
+
+**Board:** Ventuno Q, the same boot as the next three entries (`boot_id`
+`cd859787…`), Linux as shipped. **Image:** MCU 0.6.5, 106424 bytes,
+SHA-256 `9a02c2ca1f2289fda05fd9ba540fb90691ebffc84371b8df1d913e8d3a3c6413`,
+signed as `cov-mcu-0.6.5.covimg`. `tools/mcuflash.py flash` wrote it over
+0.6.4, read it back matching, and kept it when it answered after 0.6 s; the
+Linux session was unbroken. **Changed from 0.6.4:** the `stream` verb packs
+its frames into transfers of up to 4096 bytes, as the converter already did
+(`notes/mcu/usb_link.md`, "Several frames to a transfer"); each of the four
+receive buffers is 4096 bytes, eight high-speed packets, where it was one
+("Receive buffers of eight packets"); and the controller's buffer pool is
+32768 bytes, where it was 16384. **Changed on Linux, first:** both senders,
+`covlink` and `cov` 0.2.1, follow a send that fills its last packet with a
+zero-length packet (`notes/host/covlink.md`, "Ending a send"), because an
+eight-packet buffer completes only when full or at a short packet.
+**Asked:** what deeper buffers on each side buy, and what they cost.
+
+**The senders before the image.** `cov` 0.2.1 was installed with 0.6.4
+still on the chip, where a zero-length packet arrives as an empty transfer.
+Every send whose length is a multiple of 512 bytes now adds one: `covlink
+sink` of 4000 chunks of 1011 bytes, 1024 on the wire, lost none one to a
+transfer or 16 to a transfer, nor did 507-byte chunks 16 to a transfer;
+`cov usblink sink` lost none; and `cov usblink lengths` passed every
+request length from 8 to 1024 bytes. The board reads the packet size of
+the endpoint Linux sends on from sysfs as `0200`, 512.
+
+**Depth.** The runs of the 0.6.4 entry below, repeated with the same
+counts and sizes. A stream of 40000 chunks of 1011 bytes, by how many
+receive requests, USB request blocks (URBs), Linux keeps queued, in
+megabytes (MB) per second:
+
+| URBs queued | 0.6.4 | 0.6.5 |
+|---|---|---|
+| 1 | 1.793 | 3.833 |
+| 2 | 4.663 | 8.530 |
+| 4 | 6.908 | 13.955 |
+| 8 | | 16.109 |
+| 32 | 8.087, 40001 transfers | 16.169, 10001 transfers of 4096 bytes |
+
+With 32 queued, chunks of 64 bytes streamed at 10.471 MB/s, 0.512 on
+0.6.4, and of 507 bytes at 12.161 MB/s. A transfer holds as many frames as
+leave room for one more of the largest, 1024 bytes, so 64-byte chunks went
+41 to a transfer of 3075 bytes.
+
+Sends to the MCU, 30000 chunks of 1011 bytes, by chunks a transfer:
+
+| Chunks a transfer | 0.6.4 | 0.6.5 | Zero-length packet on 0.6.5 |
+|---|---|---|---|
+| 1 | 1.993 | 1.224 | after every send |
+| 4 | 3.377 | 2.667 | after every send |
+| 16 | 5.604 | 6.260 | after every send |
+| 64 | 6.881 | 9.915 | after every send |
+
+Every send lost nothing and failed no check, in these runs and in sends of
+10000 chunks that end on a packet boundary and that do not:
+
+| Chunk | On the wire | Chunks a transfer | MB/s |
+|---|---|---|---|
+| 499 bytes | 512 bytes | 1 | 0.640 |
+| 499 bytes | 512 bytes | 8 | 3.145 |
+| 507 bytes | 520 bytes | 1 | 1.305 |
+| 507 bytes | 520 bytes | 16 | 6.770 |
+| 64 bytes | 75 bytes | 1 | 0.211 |
+| 64 bytes | 75 bytes | 64 | 4.721 |
+
+**What the zero-length packet costs.** One chunk a transfer, the 520-byte
+frames, which end short, took 389 µs a send, and the 512-byte frames, which
+need a zero-length packet, 780 µs: both senders make it a second
+synchronous call, `USBDEVFS_BULK` with length 0, and the second call costs
+nearly as much as the first. On 0.6.4, before the flash, 1024-byte frames
+one to a transfer took 917 µs a send with it, against 507 µs in the depth
+runs without it. So the drop at one and four chunks a transfer is the
+senders', not the image's: with the packet sent on both images, 0.6.5 was
+the faster, 1.224 MB/s against 1.103 one to a transfer and 6.260 against
+4.702 sixteen to a transfer (the 0.6.4 runs were 4000 chunks, these
+30000).
+
+Linux can carry the zero-length packet in the same request:
+`USBDEVFS_SUBMITURB` with `USBDEVFS_URB_ZERO_PACKET` set, reaped with
+`USBDEVFS_REAPURB`. A script outside the repository sent the same sink
+frames from Python both ways, 3000 a run, alternating:
+
+| Frame | Two calls | One request, flag set | Nothing after it |
+|---|---|---|---|
+| 1024 bytes | 605.3, 632.9 µs | 578.3, 549.7 µs | |
+| 512 bytes | 455.6, 446.4 µs | 375.4, 349.7 µs | |
+| 520 bytes | | 254.2 µs | 266.7 µs |
+
+Every run received all 3000. The flag saves 30 to 100 µs of the second
+call, and the packet still costs about 100 µs: the 512-byte frames with it
+against the 520-byte frames without it. Neither sender uses the flag yet.
+
+**Load.** The processor load runs of the 0.6.4 entry with longer counts,
+because the streams now end inside the 8 s that the MCU's program counter
+is sampled over Serial Wire Debug (SWD); a send of 507-byte chunks one to
+a transfer added; and the converter at 800 kHz in place of 600. The
+records are outside the repository, under `img065/` in this board's folder
+of records.
+
+| Run | Rate | Reader's processor time | Board busy, cores | CPU 0 busy | USB interrupts a second | MCU busy |
+|---|---|---|---|---|---|---|
+| idle | | | 0.15 | 0.00 | 0 | 0.0% |
+| stream, 1011 bytes | 16.172 MB/s | 4.98 s (`sys` 1.88) | 0.82 | 0.13 | 3056 | 85.3% |
+| stream, 64 bytes | 10.495 MB/s | 5.00 s (`sys` 1.71) | 0.73 | 0.00 | 3007 | 85.0% |
+| sink, 16 chunks a transfer | 6.226, 7.397 MB/s | 1.75 s (`sys` 0.75) | 0.30 | 0.01 | 766 | 41.7% |
+| sink, 1 chunk a transfer | 1.114, 1.530 MB/s | 1.96 s (`sys` 1.67) | 0.33 | 0.10 | 2185 | 11.3% |
+| sink, 507 bytes, 1 a transfer | 1.314, 1.212 MB/s | 1.86 s (`sys` 1.52) | 0.38 | 0.01 | 2566 | 14.5% |
+| converter, 300 kHz | lossless | 4.56 s (`sys` 4.04) | 0.54 | 0.07 | 4978 | 35.1% |
+| converter, 550 kHz | lossless | 5.62 s (`sys` 4.79) | 0.98 | 0.41 | 6558 | 56.8% |
+| converter, 800 kHz | lossless | 6.34 s (`sys` 5.24) | 0.85 | 0.01 | 6507 | 71.2% |
+| idle | | | 0.15 | 0.00 | 0 | 0.0% |
+
+The Linux columns are from the first pass, the MCU's from the second; a
+sink's two rates are the two passes'. The largest MCU shares: streaming
+1011 bytes, `stream_verb` 31.1%, `memcpy` 15.8%, `unit_crc16` 11.9%,
+`USB_WritePacket` 8.1%; sinking 16 a transfer, `on_link_frame` 18.6%,
+`USB_ReadPacket` 6.4%, `unit_crc16` 5.5%; the converter at 800 kHz,
+`acq_push` 11.3%, `acq_encode` 6.4%, `dma_cb` 5.6%, `unit_crc16` 5.2%.
+
+Against 0.6.4: the stream of 1011-byte frames doubled, and for each MB it
+cost Linux under a third of the cores, 0.05 a MB/s against 0.17, with half
+the USB interrupts. The MCU is now 85% busy streaming, where it was half
+idle, and over half of that is the verb's own work: `stream_verb` fills
+each chunk with its test pattern a byte at a time, and the chunk is copied
+three times, into the stream chunk, into the frame and into the
+controller's buffer. Sinking 16 a transfer took the MCU 5.6% for each MB/s,
+where it took 11.4% (65.7% busy at 5.771 MB/s). The converter's path did
+not change, and neither did its numbers: it still sends about 8000
+transfers a second at 550 and 800 kHz, 79653 in 10 s at 800, the largest
+1076 bytes, because it sends what is queued as soon as the transfer in
+flight completes.
+
+**Not shown.** What holds the stream at 4000 transfers of 4096 bytes a
+second, one every two microframes: the MCU at 85% busy points at its own
+work, not traced further. Why the reader's processor time for the same
+stream was 4.98 s in the first pass and 2.67 s in the second: it ran on
+six cores, then five, and nothing more was looked at. Why sends of
+1011-byte chunks ran 19% faster batched and 37% faster one at a time in the
+second pass, while OpenOCD was running on core 7, and 507-byte ones 8%
+slower: not traced. Whether the flag, in both senders, wins back the
+single sends: the experiment above was Python only.
+
+## 2026-12-20, image 0.6.4 on the board, and the load it carries
+
+**Board:** Ventuno Q, the same boot as the next two entries (`boot_id`
+`cd859787…`), Linux as shipped. **Image:** MCU 0.6.4, which is 0.6.3 with
+one devicetree property added: it maps the backup memory as normal memory
+(`notes/mcu/sysutil.md`, "Mapped as normal memory"). 106336 bytes, SHA-256
+`9b20c8197dbe2f04d320a56e46987e969a24f33faf391c18b4718bbc08f877f2`, signed
+as `cov-mcu-0.6.4.covimg`. `tools/mcuflash.py flash` wrote it, read it back
+matching, and kept it when it answered after 0.6 s. **Asked:** whether it
+runs, and what the load runs of the processor load entry below now show.
+
+**On the board.** The halfword write that faulted in 0.6.3 is still in
+0.6.4, `strh.w r3, [r4, #261]` at 0x08004634, and now runs. Read over
+Serial Wire Debug (SWD), with the processor halted for the reads and the
+region number register put back after them, the memory protection unit
+(MPU) holds region 2 over 0x40036400 to 0x400373FF, with memory attribute
+index 2, which `MAIR0` (0x0044FFAA) sets to 0x44: normal memory, not
+cached. The region is read and written from privileged code only, and never
+executed. The status page's "Check field computed by" row reads `CRC unit`,
+so the image's startup check of the cyclic redundancy check (CRC) unit
+passed.
+
+**Runs.** The nine workloads of the processor load entry below, with the
+same scripts, both passes; then one converter run at 800 kHz, sampled. The
+records are kept outside the repository, under `load064/` and `img064/` in
+this board's folder of records.
+
+| Run | Rate | Reader's processor time | Share of one core | Board busy, cores | CPU 0 busy | USB interrupts a second |
+|---|---|---|---|---|---|---|
+| idle | | | | 0.15 | 0.01 | 0 |
+| stream, 1011 bytes | 8.087 megabytes (MB) per second | 4.72 s (`sys` 3.60) | 62.9% | 1.34 | 0.71 | 6790 |
+| stream, 64 bytes | 0.512 MB/s | 6.76 s (`sys` 6.19) | 54.2% | 1.04 | 0.60 | 6703 |
+| sink, 16 frames a transfer | 5.595 MB/s | 0.60 s (`sys` 0.17) | 7.4% | 0.23 | 0.02 | 348 |
+| sink, 1 frame a transfer | 2.645 MB/s | 1.30 s (`sys` 0.98) | 15.8% | 0.28 | 0.00 | 2588 |
+| converter, 300 kHz | lossless | 4.24 s (`sys` 3.80) | 40.9% | 0.69 | 0.23 | 4788 |
+| converter, 550 kHz | lossless | 5.87 s (`sys` 4.62) | 56.4% | 0.62 | 0.01 | 6463 |
+| converter, 600 kHz | lossless | 5.99 s (`sys` 4.25) | 57.4% | 0.68 | 0.02 | 6608 |
+| idle | | | | 0.15 | 0.01 | 0 |
+
+| Run | Samples | MCU busy | Largest shares |
+|---|---|---|---|
+| idle (both) | 7881, 7890 | 0.0% | `arch_cpu_idle` 100% |
+| stream, 1011 bytes | 7796 | 50.1% | `stream_verb` 11.8%, `memcpy` 5.7%, `unit_crc16` 4.9%, `USB_WritePacket` 3.8%, `HAL_PCD_IRQHandler` 3.2% |
+| stream, 64 bytes | 7744 | 26.6% | `HAL_PCD_IRQHandler` 2.0%, `stream_verb` 1.5%, `z_try_abort_timeout` 1.3% |
+| sink, 16 frames a transfer | 7805 | 65.7% | `on_link_frame` 17.0%, `HAL_PCD_IRQHandler` 7.3%, `USB_ReadPacket` 5.2%, `unit_crc16` 4.4%, `USB_ReadInterrupts` 3.5%, `memcpy` 2.1% |
+| sink, 1 frame a transfer | 7658 | 28.1% | `on_link_frame` 7.1%, `USB_ReadPacket` 2.2%, `unit_crc16` 2.0% |
+| converter, 300 kHz | 7608 | 35.2% | `acq_push` 4.4%, `dma_cb` 2.5%, `acq_encode` 2.1%, `memcpy` 1.9%, `unit_crc16` 1.6% |
+| converter, 550 kHz | 7726 | 56.1% | `acq_push` 8.4%, `acq_encode` 4.4%, `dma_cb` 4.3%, `memcpy` 3.7%, `unit_crc16` 3.3% |
+| converter, 600 kHz | 7638 | 58.9% | `acq_push` 8.8%, `dma_cb` 4.7%, `acq_encode` 4.7%, `memcpy` 4.6%, `unit_crc16` 3.8% |
+| converter, 800 kHz, run alone | 7733 | 70.5% | `acq_push` 11.3%, `acq_encode` 6.2%, `memcpy` 5.3%, `dma_cb` 5.3%, `unit_crc16` 4.7% |
+
+Against 0.6.2 in the processor load entry: the stream of 1011-byte frames
+went from 4.797 to 8.087 MB/s with the MCU half idle where it had been
+fully busy; sends to the MCU went from 3.364 to 5.6 to 5.8 MB/s in batches
+of 16, and from 1.683 to 2.5 to 2.6 MB/s one frame at a time; and the
+converter is lossless at 600 kHz, where 0.6.2 lost 5286 blocks. `memset`
+is gone from the converter's samples, `memcpy` fell from 23.2% to 3.7% at
+550 kHz and from 38.0% to 5.7% while streaming, and the frame check from
+15.7 to 24.1% in the table to 3.3 to 4.9% in `unit_crc16`. Sampling changed
+no converter result; the two passes' sink rates differed by 3 to 5%, 5.595
+and 5.771 MB/s batched, 2.645 and 2.516 MB/s not.
+
+**What holds the stream now: one transfer a USB microframe.** 8000
+transfers of 1011 bytes a second is 8.088 MB/s, the rate measured. The
+64-byte stream ran at 8000 transfers a second on both images, and every
+converter run above 384 kHz, where one block a microframe no longer keeps
+up, used 80005 to 80007 transfers in 10 s, the MCU putting 1.4 blocks in
+each at 550 kHz. So Linux now handles 8000 transfers a second where 0.6.2,
+saturated, gave it 1919 USB interrupts a second at 550 kHz with 5.6 blocks
+in each, and the reader's share of a core rose from 28.1% to 56.4%. Per
+transfer its cost is the same as before, 67 to 79 µs. CPU 0, which takes
+every interrupt from this USB controller, was 0.71 busy while streaming,
+nearly all of it softirq.
+
+**Rate sweep.** `covlink acq --rates 600000,650000,700000,750000,800000
+--seconds 5`: lossless at every rate, 800 kHz included, the highest the
+image accepts (`MAX_RATE_HZ`, set in Phase 6 when the processor could go
+no faster). Then 10 s at 800 kHz, sampled, in the last row above: lossless,
+166673 blocks.
+
+**Not shown.** What holds sends to the MCU at 5.6 to 5.8 MB/s, now that it
+is a third idle: not looked into. Whether the converter can now go past
+800 kHz: that needs `MAX_RATE_HZ` raised, so a new image. Where Linux's 67
+to 79 µs a transfer goes inside the kernel: still not profiled.
+
+## 2026-12-20, image 0.6.3 restarting at every start
+
+**Board:** Ventuno Q, the same boot. **Image:** MCU 0.6.3 (`62940fa7…`),
+from the processor load entry. **Asked:** why it never answered once
+flashed.
+
+**Flashing.** `tools/mcuflash.py flash` wrote it and read it back
+matching, then found no USB device 1209:0001 for 20 s and put 0.6.2 back,
+which answered in 0.6 s. Linux's kernel log for that window holds the
+disconnect and, 4 to 5 s later, one "new high-speed USB device" line with
+no descriptor read after it. Every flash in this entry and the one above,
+0.6.4's included, has that line at the same point, so it comes from the
+flash sequence and not from the image.
+
+**Seen over SWD.** Flashed again with a 90 s health window
+(`--health-timeout 90`). From 8 s after the read-back, the program counter
+was sampled for 5 s as in the processor load entry, then the processor was
+halted once. In time order the samples repeat about every 3 ms: three in
+`memset`, clearing memory at start; one later in the start, which moves
+between clock setup, the controller area network (CAN) driver,
+`crc_unit_init`, the boot banner's `printk` and, now and then, a thread;
+then one that is not a code address, the reset. The halt landed in
+`stm32_clock_control_init` on the start's stack, with the fault status
+registers clear. Back on 0.6.2, its status page read "Last restart: reset
+pin, software reset". 0.6.2 clears those flags at every start, so 0.6.3
+had reset itself by software, which in this image only its fatal error
+handler does.
+
+**Caught.** Flashed a third time, with the debug unit's vector catch on
+fault entry (`DEMCR` 0x010007F0) and hardware breakpoints on
+`k_sys_fatal_error_handler` and `sys_arch_reboot`, all set without halting.
+Before it exits, the script removes the breakpoints, clears vector catch
+and turns halting debug off; a dry run against 0.6.2 showed that first.
+An earlier version of the script stopped at its first halt request and
+caught nothing; that flash is not counted here.
+
+| Halt | Where | What it read |
+|---|---|---|
+| fault entry | `z_arm_hard_fault`, exception 6, a UsageFault | `CFSR` 0x01000000, the `UNALIGNED` bit (`SCB_CFSR_UNALIGNED_Pos`, bit 24, in the Common Microcontroller Software Interface Standard (CMSIS) header `core_cm33.h`); stacked program counter 0x08004634; stacked `r3` 0x00005D34; running thread `z_main_thread` |
+| fatal handler | `k_sys_fatal_error_handler` | reason 31, `K_ERR_ARM_USAGE_UNALIGNED_ACCESS` (Zephyr `arch/arm/arch.h`, counted from `K_ERR_ARCH_START` = 16) |
+| reboot | `sys_arch_reboot` | the next start follows |
+
+0x08004634 is `sysutil_init`, `mcu/src/sysutil.c:261`:
+`backup.fan[FAN_PRODUCT] = 0x34; backup.fan[FAN_VENDOR] = 0x5D;`. With
+`-O2` the compiler joined those two byte writes into one
+`strh.w r3, [r4, #261]`, a halfword write to 0x40036505, an odd address;
+0.6.2's `-Os` code writes the two bytes separately. `backup` is the backup
+memory at 0x40036400, in the processor's peripheral address range, and no
+MPU region covered it, so the processor treated it as Device memory. The
+configuration control register (`CCR`), read on 0.6.4, is 0x00000611, with
+`UNALIGN_TRP` clear: unaligned access to ordinary memory is allowed, and
+this write faulted because of where it went. Zephyr runs application-level
+initialization in the main thread before `main()`, so the image never
+reached its USB setup. The fix is in the entry above, where the same
+instruction runs. The flash logs, the samples and the captures are kept
+outside the repository, under `img063/` in this board's folder of records.
+
+## 2026-12-20, processor load from link transfers
+
+**Board:** Ventuno Q, kernel `6.8.0-1093-qcom`, the same boot as the next
+entry (`boot_id` `cd859787…`), a desktop session logged in over remote
+desktop, Linux as shipped with deep idle allowed. **Image:** MCU 0.6.2
+(`ada9b785…`). **Reader:** the installed `cov covlink`, written in C, 32
+transfers queued. **Asked:** how busy each processor is while the link
+carries data, and with what.
+
+**Runs.** Nine workloads in this order, the whole set run twice - once for
+Linux's counters, once with the MCU sampled: 12 s idle;
+`covlink stream --count 60000 --size 1011`;
+`stream --count 100000 --size 64`;
+`sink --count 50000 --size 1011 --batch 16`;
+`sink --count 22000 --size 1011 --batch 1`;
+`acq --rate R --seconds 10` at 300, 550 and 600 kHz; 12 s idle. The
+records and the scripts that took and read them are kept outside the
+repository, under `load/` in this board's folder of records.
+
+**Linux, how.** `/proc/stat`, `/proc/interrupts` and `/proc/softirqs` read
+before and after each run, and the reader's own processor time from
+`/usr/bin/time` and from `covlink` itself (`cpu_ms`). Busy is user, nice,
+system, interrupt and softirq time over the run, in cores of the eight.
+This kernel is built without `CONFIG_IRQ_TIME_ACCOUNTING`, so interrupt
+time is sampled by the 1000 Hz tick rather than timed. Every interrupt from
+the USB host controller the MCU is attached to (`xhci-hcd:usb3`, bus 3) is
+taken on CPU 0.
+
+| Run | Rate | Reader's processor time | Share of one core | Board busy, cores | CPU 0 busy | USB interrupts a second |
+|---|---|---|---|---|---|---|
+| idle | | | | 0.16 | 0.00 | 0 |
+| stream, 1011 bytes | 4.797 megabytes (MB) per second | 5.35 s (`sys` 4.13) | 42.6% | 0.67 | 0.16 | 3284 |
+| stream, 64 bytes | 0.512 MB/s | 6.23 s (`sys` 5.90) | 50.0% | 0.90 | 0.22 | 6209 |
+| sink, 16 frames a transfer | 3.364 MB/s | 1.00 s (`sys` 0.42) | 6.9% | 0.21 | 0.01 | 210 |
+| sink, 1 frame a transfer | 1.683 MB/s | 2.24 s (`sys` 1.81) | 17.2% | 0.33 | 0.01 | 1656 |
+| converter, 300 kHz | lossless | 3.50 s (`sys` 3.10) | 34.0% | 0.50 | 0.05 | 5030 |
+| converter, 550 kHz | lossless | 2.91 s (`sys` 2.20) | 28.1% | 0.36 | 0.01 | 1919 |
+| converter, 600 kHz | 5286 blocks lost | 1.97 s (`sys` 1.26) | 19.1% | 0.35 | 0.03 | 759 |
+| idle | | | | 0.15 | 0.00 | 0 |
+
+Linux pays by the transfer: 89 µs of the reader's processor time for each
+1011-byte transfer, 62 µs for each 64-byte one, 102 µs for each unbatched
+send, and 321 µs for each send of 16 frames, most of it kernel time. With
+the converter its cost falls as the rate rises, because the MCU puts more
+blocks in each transfer: 1.2 blocks a USB interrupt at 300 kHz, 5.6 at
+550 kHz, 14.9 at 600 kHz. At 600 kHz, where blocks are lost, the reader
+used 19% of one core. Linux's own steal count, kept apart from busy, was
+0.19 to 0.22 cores idle and 0.28 to 0.38 during the runs; what this kernel
+counts as steal was not looked into, and its log names no source for it.
+
+**MCU, how.** Its program counter, read from the Data Watchpoint and Trace
+(DWT) unit's sample register (`DWT_PCSR`, 0xE000101C) without halting or
+resetting it: the board's own OpenOCD read the register over Serial Wire
+Debug (SWD) in a loop (`read_memory`), pinned to Linux core 7, for 8 s from
+1.5 s into each run, about 940 samples a second. Each sample was mapped to
+the function holding it with the image's executable and linkable format
+(ELF) file, which reproduces the flashed binary byte for byte under
+Zephyr's own `objcopy` options. An idle MCU's samples all fall on the `wfi`
+instruction in `arch_cpu_idle`, so busy is the share of samples anywhere
+else. Sampling changed no result: 4.797 MB/s streamed, the converter
+lossless at 300 and 550 kHz, and 5276 blocks lost at 600 kHz against 5286
+without it.
+
+| Run | Samples | MCU busy | Largest shares |
+|---|---|---|---|
+| idle (both) | 7860, 7839 | 0.0% | `arch_cpu_idle` 100% |
+| stream, 1011 bytes | 7538 | 100.0% | `memcpy` 38.0%, `linkf_crc16_update` 24.1%, `stream_verb` 16.5%, `USB_WritePacket` 4.0%, `HAL_PCD_IRQHandler` 2.7% |
+| stream, 64 bytes | 7613 | 35.0% | `memcpy` 4.9%, `linkf_crc16_update` 3.5%, `HAL_PCD_IRQHandler` 2.5% |
+| sink, 16 frames a transfer | 7816 | 86.4% | `linkf_crc16_update` 18.2%, `on_link_frame` 15.3%, `HAL_PCD_IRQHandler` 13.3%, `memcpy` 10.3%, `USB_ReadInterrupts` 5.1%, `USB_ReadPacket` 3.9% |
+| sink, 1 frame a transfer | 7719 | 37.6% | `linkf_crc16_update` 9.2%, `on_link_frame` 7.2%, `memcpy` 5.5% |
+| converter, 300 kHz | 7613 | 71.5% | `memset` 13.4%, `memcpy` 12.4%, `linkf_crc16_update` 8.7%, `acq_push` 4.9% |
+| converter, 550 kHz | 7455 | 100.0% | `memset` 24.7%, `memcpy` 23.2%, `linkf_crc16_update` 15.7%, `acq_push` 8.5%, `acq_encode` 5.9%, `dma_cb` 4.5%, `acq_close` 3.0%, `USB_WritePacket` 2.4% |
+| converter, 600 kHz | 7746 | 100.0% | `memset` 26.7%, `memcpy` 23.4%, `linkf_crc16_update` 17.0%, `acq_push` 9.7%, `acq_encode` 5.7%, `dma_cb` 4.9% |
+
+The MCU is the side that runs out: streaming at 4.8 MB/s and converting at
+550 and 600 kHz it had no idle samples at all, while the reader on Linux
+used under half of one core. Streaming 64-byte transfers it was 35% busy,
+held to one transfer a USB microframe, not by its processor.
+
+**Where the MCU's time goes.** Per converter block, one channel of 48 sets:
+`acq_begin()` cleared the whole block, 832 bytes, with `memset`;
+`linkst_tx_build()`, `linkf_encode()` and `usb_link_send()` then copied the
+256 encoded bytes three times with `memcpy`, into a stream chunk, a frame
+and a USB buffer, and `linkf_encode()` computed the frame's check; then
+`USB_WritePacket()` copied the buffer into the controller's transmit first
+in, first out (FIFO) buffer. The `memcpy` and `memset` in this image are the
+C library's byte-at-a-time versions, 26 and 16 bytes of code that move one
+byte a loop. The image is built with size optimization (`-Os`), and with it
+the compiler selects the toolchain's `thumb/v8-m.main+fp/hard/space`
+library variant; `-O2` selects `thumb/v8-m.main+fp/hard`, whose `memcpy`
+and `memset` are 236 and 174 bytes and move words. The frame check reads a
+256-entry table from flash, one entry a byte. Moving bytes between memory
+and the USB controller's FIFOs, the work its own direct memory access (DMA)
+engine would take over, was 2.4 to 4.0% in `USB_WritePacket()` and 1.9 to
+3.9% in `USB_ReadPacket()`.
+
+**Image 0.6.3, built, not flashed.** Three changes aimed at those: the frame
+check computed by the MCU's cyclic redundancy check (CRC) unit, with the
+table kept as the fallback (`notes/shared/linkframe.md`, "The CRC unit on
+the MCU"); `CONFIG_SPEED_OPTIMIZATIONS`, for the word-wide `memcpy` and
+`memset`; and `acq_begin()` setting only the header
+(`notes/shared/acq.md`, "Starting a block"). 106320 bytes, SHA-256
+`62940fa75b79fffd951743f63cf1db93e27f14946e1b43fb07a5c2e073b2c01c`, signed
+as `cov-mcu-0.6.3.covimg`. The host selftests pass against its shared code.
+Speed optimization also compiles all of this project's MCU code with `-O2`,
+so a cycle figure taken before 0.6.3 is from a different compilation.
+
+**Not shown.** Where the 60 to 100 µs a transfer goes inside the Linux
+kernel: not profiled. What 0.6.3 changes: that needs the flash, and the
+same scripts. Deep idle held off: not run in this entry.
+
+## 2026-12-20, image 0.6.2: lost receive buffers fixed, direct memory access (DMA) tried
+
+**Board:** Ventuno Q, kernel `6.8.0-1093-qcom`, one boot (`boot_id`
+`cd859787…`) throughout, a desktop session logged in over remote desktop,
+Ethernet connected. **Images:** 0.6.1, then 0.6.2 (90928 bytes, SHA-256
+`ada9b785cc16186a77d941c511fe395399f79441053399d42f3492496d980deb`), both
+built in the pinned Zephyr v4.5.0 workspace and flashed with
+`mcuflash.py`. **Run:** on the board as user `arduino`, `covlink` from the
+installed `cov` 0.2.0 wheel (`fda8b6d3…`): `stream --count 20000 --size N`,
+`sink --count 20000 --size N --batch B`, and
+`acq --rates 550000,600000,700000,800000 --seconds 5`, then 550 and 600 kHz
+again. The MCU's counters were read from its status page with
+`cov pageproxy --fetch index` before and after a run. Background in
+[`notes/mcu/usb_link.md`](notes/mcu/usb_link.md), "Receive buffers", and
+[`notes/mcu/usb_dma.md`](notes/mcu/usb_dma.md). The reports are kept
+outside the repository, under `usbdma/` in this board's folder of records.
+
+**The USB controller's registers, on 0.6.1,** read with the board's own
+OpenOCD over Serial Wire Debug (SWD) after `reset_config srst_only
+srst_nogate` and `init`,
+with no halt and no reset:
+
+| Register | Value |
+|---|---|
+| `GAHBCFG` | 0x00000001 |
+| `GRXFSIZ` | 0x000000AA |
+| `DIEPTXF0` | 0x001000AA |
+| `GSNPSID` | 0x4F54430A |
+| `GHWCFG2` | 0x228FE052 |
+| `GHWCFG3` | 0x03B882E8 |
+| `GHWCFG4` | 0xE2103A30 |
+| `GDFIFOCFG` | 0x03B80400 |
+| `DIEPTXF1` to `DIEPTXF4` | 0x008000BA, 0x0008013A, 0x00800142, 0x008001C2 |
+
+What each says is in the note. In short: a DMA engine of the controller's
+own, switched off; first in, first out (FIFO) buffers ending at word 577
+of 1024; per-endpoint DMA state
+from word 952.
+
+**0.6.1, Linux loaded.** The first runs found the board's load average at
+8.2: `snap-store`, from the desktop session, at 367% of one core,
+`gnome-remote-desktop` at 83% and `gnome-shell` at 42%. They were left
+running. Megabytes (MB) per second; "lost" is frames the MCU never counted:
+
+| Run | 1011 bytes | 507 bytes | 64 bytes |
+|---|---|---|---|
+| `stream` | 4.794, 4.794 | 4.052 | 0.512 |
+| `sink --batch 16` (64 bytes: 64) | 3.765 to 3.790, 9 to 24 lost, four runs | 2.998 to 3.060, 1846 to 2002 lost, five runs | 2.379, 2.394, none lost |
+| `sink --batch 1` | 2.747, none lost | 2.079 and 1.941, none lost | |
+
+Every loss came with frames refused for their check field: one refused
+per frame lost at 1011 bytes, one per about two lost at 507. At 550 kHz the
+converter was lossless twice; at 600 kHz the MCU dropped 2632 and 2633
+blocks, at 700 kHz 21398, at 800 kHz 40216.
+
+**Where the frames went.** Around one `sink --size 507 --batch 16`, which
+lost 1846 frames with 928 refused, the status page read:
+
+| Counter | Before | After |
+|---|---|---|
+| Frames refused for their check field | 0 | 928 |
+| Receive queue full | 4045 | 4973 |
+| Transfers in | 352509 | 373761 |
+
+"Receive queue full" rose by exactly the number refused. "Transfers in"
+rose by 21252: 1250 transfers of 16 frames, 8320 bytes each, are 17
+packets apiece, 21250, plus 2. The controller delivered every packet Linux
+sent, and the link code dropped 928 of them. Around a `--batch 1` run
+neither counter moved. Why the queue overflowed is in the note.
+
+**USB DMA on: no enumeration.** An image with `CONFIG_COV_USB_DMA=y` and
+otherwise the 0.6.2 source (90944 bytes, `88f03d34…`) read back intact;
+no USB device with identifier (ID) 1209:0001 appeared in the 20 s health
+window, and the
+flasher restored 0.6.1, which answered after 0.6 s, Linux's session
+unbroken. Linux's kernel log for that window is quoted in the note: the
+device answered its device descriptor and its address, then timed out
+(`-110`) on its configuration descriptor, and later attempts failed on the
+first descriptor read or with `-71`.
+
+**0.6.2, DMA off, with the receive fix.** Flashed through `mcuflash.py`,
+kept, whoami after 0.6 s. The load average had fallen to 0.45 and
+`snap-store` was gone; `gnome-remote-desktop` was at 17%. Linux as shipped:
+
+| Run | 1011 bytes | 507 bytes | 64 bytes |
+|---|---|---|---|
+| `stream` | 4.796, 4.795 | 4.055 | 0.512 |
+| `sink --batch 16` (64 bytes: 64) | 3.327 to 3.461, four runs | 2.622 to 2.793, five runs | 1.806, 1.998 |
+| `sink --batch 1` | 1.475 to 1.577, four runs | 0.747 to 0.860, four runs | |
+
+The converter: lossless at 550 kHz twice; at 600 kHz 2618 and 2620 blocks
+dropped, at 700 kHz 21395, at 800 kHz 40216, as on 0.6.1. Around a
+`sink --size 507 --batch 16` the status page's check-field and "Receive
+queue full" counters did not move, and "Transfers in" rose by 21252 again.
+
+The same `sink` runs with `--idle-off`, run as root, holding deep idle off:
+
+| Run | 1011 bytes | 507 bytes | 64 bytes |
+|---|---|---|---|
+| `sink --batch 16` (64 bytes: 64) | 4.167, 4.168 | 3.914, 3.594 | 2.968 |
+| `sink --batch 1` | 4.043, 4.085 | 3.475, 2.159 | |
+
+Across all 28 `sink` runs on 0.6.2, no frame was lost or refused.
+
+**Not shown:** why DMA mode stops endpoint 0 (the note gives a candidate
+from the source, not a cause); whether the receive fix, which holds at most
+four buffers, costs anything in `--batch 1` sends as shipped. Those ran at
+1.475 to 1.577 MB/s at 1011 bytes, against 2.062 and 2.091 on image 0.5.5
+on 2026-12-19 ("the link read in C"), with a different desktop state; on
+0.6.1 today they were measured only with the board loaded. The stream and
+converter runs do not use the receive path.
+
+## 2026-12-20, the converter's blocks in Python, read in C
+
+**Board:** Ventuno Q, kernel `6.8.0-1093-qcom`, MCU image 0.6.1, `cov`
+0.2.0 installed with pip as in the entry below, from a wheel carrying
+`covlink` linked dynamically. **Run:** on the board, from `/tmp`,
+`cov blocks run --rate HZ --seconds S`, which starts
+`covlink acq --blocks -` and reads the blocks from its pipe, and
+`cov covlink acq` alone for comparison. Background in
+[`notes/python/cov.md`](notes/python/cov.md), "Blocks from C", and
+[`notes/host/covlink.md`](notes/host/covlink.md), "Blocks for another
+process".
+
+**Every sample checked and no block lost, to 550 kHz.** 5 s each, with
+the shape check; the delay is from covlink seeing a block to Python taking
+it:
+
+| Rate | Blocks | Delay, ms: median, 99th percentile, longest | Python processor time, s |
+|---|---|---|---|
+| 10 kHz | 1041 | 0.71, 1.0, 6.9 | 0.22 |
+| 100 kHz | 10418 | 0.30, 1.2, 7.0 | 1.14 |
+| 200 kHz | 20838 | 0.46, 1.7, 5.9 | 2.34 |
+| 300 kHz | 31252 | 0.57, 4.7, 6.3 | 2.84 |
+| 400 kHz | 41668 | 0.46, 2.3, 4.5 | 3.09 |
+| 550 kHz | 57350 | 0.66, 1.7, 5.8 | 3.15 |
+
+Every run: covlink's verdict on the link and Python's both `LOSSLESS`;
+missing, gaps, MCU drops, bad shapes and queue drops all 0. Without the
+shape check at 550 kHz, Python used 2.24 s. covlink alone at 550 kHz used
+0.69, 0.73 and 1.18 s of processor time in three runs that day, and 0.77
+and 0.79 s writing every block to `/dev/null`, all lossless.
+
+**A consumer too slow on purpose.** `--work-us 600` makes Python spend
+600 microseconds on every block, where at 100 kHz a block comes every 480:
+
+| Run | covlink's queue | covlink, the link | covlink, the blocks | Python | Longest delay |
+|---|---|---|---|---|---|
+| 100 kHz, 20 s | 32 MiB | `LOSSLESS`, 41667 blocks | 0 dropped, at most 1362 KiB queued | `LOSSLESS`, all 41667, in 25.5 s | 5.5 s |
+| 100 kHz, 30 s | 1 MiB | `LOSSLESS`, 62503 blocks, MCU dropped 0 | 5822 dropped, `INCOMPLETE`, exit 1 | `LOSS`, `missing=5822`, `queue_dropped=5822` | 4.7 s |
+
+In the second run, with the pipe full for most of it, covlink used 3.34 s
+of processor time in 30.3 s.
+
+**The flush period.** `--flush-ms`, how long covlink may hold blocks
+before writing them, 5 s runs with the shape check, all `LOSSLESS`,
+measured with the build before the default became 0, which differed only
+when the pipe was full:
+
+| Rate | Period, ms | Delay, ms: median, 99th percentile | Processor time, s: covlink, Python |
+|---|---|---|---|
+| 100 kHz | 0 | 0.65, 0.89 | 0.62, 1.35 |
+| 100 kHz | 1 | 0.88, 2.1 | 0.55, 1.24 |
+| 100 kHz | 2 | 1.75, 3.4 | 0.46, 1.01 |
+| 100 kHz | 10 | 6.6, 11.4 | 0.47, 1.15 |
+| 550 kHz | 0 | 0.68, 1.7 | 0.86, 3.13 |
+| 550 kHz | 1 | 1.0, 2.4 | 1.83, 3.77 |
+| 550 kHz | 2 | 1.95, 3.4 | 1.04, 3.47 |
+| 550 kHz | 10 | 9.5, 11.3 | 1.67, 3.60 |
+
+**The first version, through C's buffered output.** It was lossless at
+every rate from 100 kHz to 550 kHz, with and without the shape check, but
+it had two faults. The longest delay was 300 ms in every run: the run's
+last blocks waited through covlink's final 300 ms wait for stragglers. It
+now writes before each such wait. And its medians, 3.9 ms at 100 kHz
+falling to 1.5 ms at 550 kHz, were shorter than its 10 ms flush period
+predicts. glibc ignores the size asked of `setvbuf()` when given no
+buffer, and uses the file's block size: on the bench computer's Linux, a
+64 KiB request came out as writes of 4096 bytes
+([`notes/host/covlink.md`](notes/host/covlink.md), "Blocks for another
+process"). Delays that fall as the rate rises fit writes of that size on
+the board. The first version's writes could also have made covlink wait
+on a full pipe. Its slow consumer, one 5 s run at 600 microseconds a
+block, stayed within the pipe, so that was never measured before the ring
+replaced it.
+
+**covlink's recording buffer, now the size asked for.** `--record` had
+the same fault: it asked glibc for a 1 MiB buffer without giving one, and
+asked after the recording's magic was already written. So every recording
+before this was written 4096 bytes at a time. covlink now gives
+`setvbuf()` a buffer of its own before the first write, `--record-kib`
+long, 1024 unless set. `covlink acq --rate 550000 --seconds 5 --record
+FILE --record-kib K`, two rounds of each size; every run `LOSSLESS`, and
+every recording `LOSSLESS` again when checked with `cov acqstream check`:
+
+| `--record-kib` | Write calls, rounds 1 and 2 | covlink processor time, s |
+|---|---|---|
+| 4 | 3804, 3804 | 1.54, 1.00 |
+| 64 | 239, 238 | 0.74, 0.76 |
+| 1024 | 15, 15 | 0.76, 0.73 |
+| 16384 | 1, 1 | 0.77, 0.77 |
+
+The write calls are covlink's `syscw` in `/proc/PID/io`, read every 50 ms;
+the table gives the last reading before it exited. One call is covlink's
+own text, and a buffer's last flush can come after the last reading: with
+16384 KiB the whole recording, 15.6 megabytes (MB), was still in the
+buffer then.
+
+Wheel SHA-256
+`99d85a76f7126b380c83299e02d1eb67603061b7ba3ef455feab33aaef47dda1`, the
+same on the board after `adb push`; its `covlink`
+`922dd0cb6611ba208962ea522b9252e6e241a79ef35f4295aebf70de6d20fd55`.
+The recording runs used the next build, whose `covlink` added
+`--record-kib`:
+`2276bac5c4a362bc7f9b2f0eb6908b437eba30112d25750faecf67ed33435c15`, the
+same again when rebuilt from the final tree. That tree's wheel,
+`fda8b6d374937c4255159f9376365d89ae10670636c3be53a674fb3830a3262c`, is the
+one installed now. From it, `cov covlink --selftest` and
+`python3 -m cov.blocks --selftest` passed, and so did one run of
+`cov blocks run --rate 100000 --seconds 2 --record FILE --record-kib 256`:
+`LOSSLESS`, covlink's line saying `buffer_kib=256`, and the recording
+`LOSSLESS` when checked. The reports are kept outside the repository,
+under `python/` in this board's folder of records.
+
+## 2026-12-20, the `cov` package installed with pip
+
+**Board:** Ventuno Q, kernel `6.8.0-1093-qcom`, MCU image 0.6.1, Python
+3.12.3. **Run:** `tools/covlinkbuild.py --dynamic` and
+`python/covwheel.py wheel --covlink build/covlink-dynamic` on the bench
+PC; on the board, `apt-get install --no-install-recommends python3-pip`,
+then `python3 -m pip install --user --break-system-packages --no-index`
+of the wheel, then each tool from the installed package, from `/tmp` so
+nothing in the folder of earlier copies could load. Background in
+[`notes/python/cov.md`](notes/python/cov.md).
+
+**pip came with one other package and no compiler.** apt's history for
+the install lists `python3-pip` 24.0+dfsg-1ubuntu1.3 and `python3-wheel`
+0.42.0-2 and nothing else; `gcc` is still absent. Without
+`--no-install-recommends`, apt's dry run listed 57 packages, among them
+gcc 13, g++ 13, make and the Python headers.
+
+**The wheel installs offline and runs.** Wheel SHA-256
+`4c7d4039880806373acaad71671fee6e3456f7f222ef2749d0d43252a6db727e`, the
+same on the board after `adb push`. pip put the package in
+`~/.local/lib/python3.12/site-packages/cov` and `cov` in
+`~/.local/bin`, with a warning that the folder is not on `PATH` yet; it
+did not exist at this login, and Ubuntu's `~/.profile` adds it from the
+next one. A pure-Python build of the same tree through `pip wheel .` on
+the PC was byte-identical to `covwheel.py wheel`.
+
+| Command, from the installed package | Result |
+|---|---|
+| `cov --version` | `cov 0.1.0` |
+| `cov mcuwhoami --count 20` | 20 of 20 parsed with token `ventunoq-mcu-whoami` on `/dev/ttyACM0` |
+| `cov usblink whoami` | the report, over the bulk link |
+| `cov pageproxy --count 20` | 20 of 20 whole, fully rendered, uptime advancing, 0 stale restarts |
+| `cov handshake levels` | `ready=1`, the MCU's counters with `dropped: 0` |
+| `python3 -m cov.mcuwhoami --selftest` | 7 checks, 0 failed, on the parser the wheel carries |
+| `cov acqstream run --rate 100000 --seconds 5` | LOSSLESS, 10423 blocks numbered and received |
+
+**The wheel's `covlink` links glibc dynamically and reads as the static
+one does.** The wheel carries `covlink` linked against the board's C
+library, needing glibc 2.34 or later (the board has 2.39), 60008 bytes
+against 723048 for the static build. The two were run alternately at
+550 kHz for 5 s, three rounds, every recording checked afterwards with
+`cov acqstream check`:
+
+| Round | Dynamic, from the wheel | Static, `/tmp/cov-host/covlink` |
+|---|---|---|
+| 1 | LOSSLESS, 12822 records | LOSSLESS, 12822 records |
+| 2 | LOSSLESS, 12824 records | LOSSLESS, 12823 records |
+| 3 | LOSSLESS, 12824 records, 57352 blocks | LOSSLESS, 12820 records, 57345 blocks |
+
+Every run: missing, gaps, late and dropped 0; the recordings' checks had 0
+cyclic redundancy check (CRC) errors and 0 resyncs. One more dynamic run
+checked in full: 57348 blocks numbered and received, 0 undecodable.
+Hashes: dynamic `64c90a51b429194919417f3c4679299827ad80618a0d8ee8d49a86df9904528e`,
+static `869c8894…`, the last of the four builds in "2026-12-19, the link
+read in C".
+
+The reports are kept outside the repository, under `python/` in this
+board's folder of records.
+
+## 2026-12-19, QAIC replaces the hand-written call encoding
+
+**Board:** Ventuno Q, kernel `6.8.0-1093-qcom`, MCU image 0.6.1, the
+stock `qcom-fastrpc1` 1.0.15+repack2. **Run:** `tools/qaicbuild.sh`,
+`tools/vendorcheck.py`, then `tools/dspcheck.py`,
+and `tools/enginebench.py --engines hvx`, each with `--qaic`; for comparison, the committed `dspcheck.py` and `enginebench.py`
+with their sources, exported with `git archive`; and two scratch scripts,
+not kept, that alternate two builds of a program on one pinned core.
+Background in [`notes/bench/dsp.md`](notes/bench/dsp.md), "Interfaces
+generated by QAIC".
+
+**QAIC builds from source with open tools.** `tools/qaicbuild.sh` cloned
+`qualcomm/QAIC` at `a66a0019` and built version 01.00.51 with Ubuntu
+22.04's Glasgow Haskell Compiler (GHC) 8.8.4 and `libghc-syb-dev` 0.7.1,
+with no source change; upstream documents GHC 9.10.3 and Cabal, which
+were not needed. The binary, SHA-256
+`bcc216d71cb5d2e331f7accba8ac66a6f9e5286c5ad22471c834eac873ea0a26`,
+reports the pinned commit through `--gitcommit`.
+
+**The vendored files match upstream.** `vendorcheck.py --upstream` against
+checkouts at the pinned commits: `vendor/fastrpc/` 6 files, `vendor/qaic/`
+2 files, all matching. `inc/remote.idl` is published with carriage return
+then line feed (CRLF) endings, 35 carriage returns, and is kept that way.
+
+**The DSP check gives the same answer.** With the generated stub and skel
+(report `dspcheck-qaic-final.txt`): the default session is refused with
+`0x80000406`, `dynamic loading failed`; the unsigned session passes with
+sum `0x616a5909`, mix `0xdd0e4eab` and magic `0x434f5644`, the values the
+hand-written build returns. The module imports nothing, as before, and is
+6160 bytes where the hand-written one was 4948. Hashes: module
+`bc3cf42eb5c1a53a89c971a342599a9f452f0d496cd6c9ceb845ef247d330fdf`,
+probe `d4b11b3eea47412d680bcb179139bcb05c9deee7b278e8d01bb6273ee0237b61`.
+
+**The first build was not reproducible.** The generated code's error paths
+log `__FILE__`, which embedded the temporary folder's path in the probe.
+With `-fmacro-prefix-map` two builds give the hashes above; the module's
+hash did not change.
+
+**The generated encoding costs nothing measurable on `covdsp`.** The first
+QAIC run's 16 KiB call came out at a 227.9 us minimum against 122.1 us for
+the hand-written run before it, both unpinned. Pinned, the difference is
+gone. Ten rounds, alternating three builds, the 16 KiB call's minimum per
+run, all 60 runs passing:
+
+| Core | Hand-written (us) | QAIC, scratch build (us) | QAIC, as `dspcheck.py` builds it (us) |
+|---|---|---|---|
+| 2, Cortex-A78C | 122.0 to 126.4 | 123.1 to 129.3 | 121.7 to 128.1 |
+| 4, Cortex-A55 | 163.9 to 169.2 | 163.7 to 170.5 | 166.7 to 170.5 |
+
+The QAIC build in this comparison predates the reproducibility fix; its
+module is the same file.
+
+**Every Hexagon vector extensions (HVX) kernel is still bit-exact.**
+`enginebench.py --engines hvx` with QAIC passed, all 8 kernel forms
+bit-exact; fft4096 is a 4096-point fast Fourier transform (FFT). Then
+the two builds alternated on core 2, 3 rounds hand-written first and 5
+rounds QAIC first, every run bit-exact:
+
+| Kernel | Call minimum, hand-written (us) | Call minimum, QAIC (us) | DSP cycles, hand-written | DSP cycles, QAIC | Change |
+|---|---|---|---|---|---|
+| fir64 scalar | 943.3 to 1186.2 | 947.3 to 1194.7 | 1162724 | 1162695 | 0.0% |
+| fir64 HVX | 176.7 to 182.1 | 178.9 to 185.4 | 42276 | 42257 | 0.0% |
+| decimate16 scalar | 194.2 to 201.2 | 194.7 to 198.9 | 71250 | 71189 | -0.1% |
+| decimate16 HVX | 152.6 to 159.2 | 154.9 to 160.5 | 21548 | 22819 | +5.9% |
+| fft4096 scalar | 844.9 to 1053.9 | 926.4 to 1090.0 | 1016113 | 1022400 | +0.6% |
+| fft4096 HVX | 553.2 to 648.9 | 547.8 to 659.4 | 524218 | 508328 | -3.0% |
+| s24_to_f32 scalar | 126.7 to 128.6 | 125.3 to 128.5 | 15531 | 15593 | +0.4% |
+| s24_to_f32 HVX | 121.7 to 125.1 | 118.8 to 125.3 | 2883 | 2883 | 0.0% |
+
+DSP cycles are medians over the 8 runs. The call times of the two builds
+overlap for every kernel. The FFT kernels' ranges are wide for both: over
+the first 3 rounds the median of QAIC's minimums was 32 us higher for the
+scalar FFT and 14 us higher for the HVX one; over the next 5, 43 us higher
+and 68 us lower. A few rounds do not settle the sign of that difference.
+
+Two cycle counts differ in every round: decimate16 HVX by +5.9% and
+fft4096 HVX by -3.0%. The kernel source is unchanged, but its static
+functions are inlined into a different caller, `covhvx_run` in place of
+the hand-written `covhvx_skel_handle_invoke`, so the compiler schedules
+them separately; the functions compiled out of line (`dspref_fir`,
+`dspref_decimate`, `dspref_fft`, `dspref_s24_to_f32`) have identical
+instructions in both modules, differing only in addresses, compared in
+`llvm-objdump -d` output. The inlined code was not compared instruction
+by instruction.
+
+## 2026-12-19, MCU image 0.6.1: the fan, the lights and the power button
+
+**Board:** Ventuno Q, kernel `6.8.0-1093-qcom`, the boot of the entry
+below; this project's MCU images 0.6.0 and 0.6.1, which add the stock
+firmware's board duties in `mcu/src/sysutil.c`
+([`notes/mcu/sysutil.md`](notes/mcu/sysutil.md)). **Run:**
+`tools/mcuflash.py flash`, the checks named below, and two scratch tools
+not kept in the repository: one reads and writes registers on Linux's
+inter-integrated circuit (I2C) bus 13 through `/dev/i2c-13`, the other
+prints key events from input devices. Times are Coordinated Universal Time
+(UTC), from the board's clock.
+
+**0.6.0 failed its health gate and was reverted.** The flasher checked the
+signature, wrote the image and read it back matching; no `whoami` answered
+within 20 s, so it wrote back the saved 0.5.5 image, which answered after
+0.6 s. Linux's session was unbroken. The cause, read from source rather
+than flashed for: the STM32 has one external interrupt line per pin number,
+shared by every port, and Zephyr v4.5's driver gives a line to the first
+port that asks and refuses any other with `EBUSY`
+(`drivers/interrupt_controller/intc_gpio_stm32.c`). 0.6.0 asked for line 13
+twice: for the power button on `PK13`, set up first at system start, then
+for the wake line on `PG13`, in `main()`. The handshake's start failed, and
+`main()` returns at that failure before it starts USB, so the image ran
+with no USB device. No other pin interrupt is configured in the image.
+0.6.1 moves wake to `PG12`, Linux's general-purpose input/output (GPIO) 63,
+and leaves `PG13` an input, as the stock firmware sets it.
+
+**0.6.1 was kept**: 90912 bytes, signed image SHA-256 `62241ebb…`, read
+back matching, `whoami` after 0.6 s, Linux's session unbroken. Then, on
+Linux:
+
+| Check | Result |
+|---|---|
+| `mcuwhoami.py --count 20` | 20 of 20 |
+| `handshake.py ready` | after a reset, ready fell once and rose once 0.54 s later, read by level every 1 ms on GPIO 96, with no extra change |
+| `handshake.py idle` | 60.1 s: no attention interrupt, one MCU main-loop wake, the tool scheduled once |
+| `handshake.py blocks` | 1000 of 1000, one interrupt each, none lost, late or damaged |
+| `handshake.py burst` | 20 of 20 on one edge |
+| `handshake.py wakegate` | no edge while not listening, one edge after wake rose, 5 of 5 |
+| `covlink stream` | 10000 of 10000 chunks of 1011 bytes, 4.793 megabytes (MB) a second |
+| `covlink sink` | 10000 of 10000 at one frame to a transfer, 1.641 MB/s. The 3.31 to 3.39 MB/s of "the link read in C" was at 16 frames to a transfer, which was not run here |
+| `covlink acq --rates 120000,550000 --seconds 5 --record`, then `acqstream.py check` | lossless at both rates, 12500 and 57359 blocks, and the recording checks the same |
+| `canloop.py` | `can0` to `can2`, 200 frames each, classic and flexible data-rate (FD), none missing, damaged or extra |
+
+**The fan.** Before Linux had a driver on it, register file 0x2f held the
+stock defaults: 0x66 in 0x30, the drive; 0x34 and 0x5D in the product and
+vendor registers. Two reads of the tach registers 2 s apart gave 0x5A5E and
+0x5A38. With the fan driver attached by hand
+(`echo 13-002f > /sys/bus/i2c/drivers/emc2305/bind`, as root), the driver
+wrote 0 to the drive, and the tach read 0. Linux then shows the fan in
+`/sys/class/hwmon` and as cooling device `emc2305_fan`, steps 0 to 10,
+bound to the CPU thermal zone `cpuss-0-0-thermal` (governor `step_wise`) at
+its active trip, 38 °C with 3 °C of hysteresis. The devicetree's cooling
+map gives it step 4 and up there.
+
+Under eight busy loops for 90 s, sampled about every 3 s:
+
+| When | Zone | Step | Drive register | Linux's `fan1_input` |
+|---|---|---|---|---|
+| start | 30.4 °C | 0 | 0x00 | 0 |
+| 72 s | 37.1 °C | 0 | 0x00 | 0 |
+| 75 to 90 s | 37.5 to 37.9 °C | 4 | 0x66 | 2422 to 2606 revolutions per minute (RPM) |
+| 3 s after the load | 33.8 °C | 0 | 0x00 | 0 |
+
+At idle the zone reads 27 to 30 °C, so with the driver attached the fan
+stops, where under image 0.5.5 it ran at a steady medium speed. The owner
+saw it stopped at about 06:09. Later, Linux's step and the drive register,
+read 0.2 s apart around a trip crossing, gave 4 and 0x00; 90 s later, and
+for the 30 s after, they gave 4 and 0x66, with the fan at 2614 RPM. That
+the step changed between the first two reads is likely and was not shown.
+
+**Backup memory kept Linux's setting.** `handshake.py ready` reset the MCU
+at about 05:59. After it, the drive register still held Linux's 0, not the
+stock default 0x66, and the fan stayed stopped.
+
+**The lights.** With the light driver attached by hand
+(`echo 13-0022 > /sys/bus/i2c/drivers/leds-pca963x/bind`), Linux shows 12
+lights in `/sys/class/leds`. The devicetree gives them colors and no names,
+so the kernel calls them `pca963x:red`, `pca963x:green`, `pca963x:blue`,
+then the same with `_1` to `_3`. Setting `red`, `green_1`, `blue_2` and all
+three `_3` lines to 255 made registers 0x14 to 0x16 read 01 01 55, and the
+owner saw, top to bottom, red, green, blue and white: suffix N is light N,
+and light 0 is the top one. Set back to 0, the registers read 00 00 00.
+
+**The power button.** With `gpio-keys` and `pmic_pwrkey`, the power key of
+the Qualcomm power-management chip, both watched, the owner pressed the
+board's button once. `gpio-keys` reported the Sleep key (code 142) down at
+06:06:30.125 and up at 06:06:30.315; `pmic_pwrkey` counted no interrupt. So
+the button reaches Linux through the MCU only. `systemd-logind` logged
+"Suspend key pressed short.", 57 ms later "The system will suspend now!",
+and refused, because `suspend.target` is masked. Its own handling of the
+key reads `ignore` (its `HandleSuspendKey` property), so a program asked it
+to suspend; which one was not identified. GNOME's key handler,
+`gsd-media-keys`, holds logind's inhibitor for the key. For the 10 minutes
+of the watch, GNOME's power-button action was `nothing`, so that a power
+key could not start its power-off countdown; it was then put back to
+`interactive`.
+
+Under image 0.5.5, `PG9` was the ready line, and an MCU reset pressed the
+Sleep key: logind logged "Suspend key pressed short." at 05:50:40, as the
+flasher put 0.5.5 back. Under 0.6.1, the resets at about 05:53 and 05:59
+logged none.
+
+The board's other button is not the MCU's: it is GPIO 79, "Home Key" in the
+kernel's key driver, which counted 2 interrupts for one press. Nothing on
+the board acts on it.
+
+**Traced:** Linux's bus 13 meets the MCU's I2C1, which the board definition
+puts on `PB8` and `PB9`: Linux reads and writes the register files this
+image serves there. The entry below left that open.
+
+**Not shown:** that both drivers attach by themselves at the next boot;
+the reboot after a 10 s hold; the 1.8 V fault path at start.
+
+## 2026-12-19, remote desktop on the board
+
+**Board:** Ventuno Q, kernel `6.8.0-1093-qcom`, `gnome-remote-desktop`
+46.3-0ubuntu1.2. **Changed,** so that the owner can reach the board's
+desktop from the bench PC with Windows' Remote Desktop Protocol (RDP)
+client:
+
+| State now | Undo |
+|---|---|
+| GNOME desktop sharing, which shows the logged-in user's desktop, on port 3389, with the login user's credentials | `grdctl rdp disable` |
+| GNOME Remote Login, which starts a login screen of its own, on port 3390, with a Transport Layer Security (TLS) key and certificate made for it under `/var/lib/gnome-remote-desktop` | as root, `grdctl --system rdp disable` |
+| no screen lock: `org.gnome.desktop.screensaver lock-enabled` false | `gsettings reset org.gnome.desktop.screensaver lock-enabled` |
+| no idle blanking: `org.gnome.desktop.session idle-delay` 0 | `gsettings reset org.gnome.desktop.session idle-delay` |
+| no suspend on inactivity: `org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type` `nothing` | `gsettings reset org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type` |
+
+The settings are the login user's, `arduino`. Desktop sharing refused
+sessions with "Session creation inhibited" in its log while the screen was
+locked, and again, with the lock off, while GNOME's screen shield was up,
+which it raises after the idle delay. With both off, the shield, taken
+down over its D-Bus interface, still read down 14 minutes later, and at
+06:14:50 the owner's Windows client opened a session through desktop
+sharing on port 3389. A screen on the board no longer blanks.
+
+**Remote Login fails with the Windows client.** The first authentication
+passed, the login screen started and the client was sent on to it, and the
+second authentication failed: "client authentication failure", logged
+twice by the handover service. This matches Ubuntu's bug 2141992, filed
+against a later GNOME. So from Windows the board is reached through
+desktop sharing, which needs `arduino` logged in at the board: after a
+reboot, someone logs in at its own keyboard and screen first.
+
+## 2026-12-19, the fan and light controllers Linux expects
+
+**Board:** Ventuno Q, kernel `6.8.0-1093-qcom`, this project's MCU image
+0.5.5, the boot of the entry below. **Read:** `/sys/bus/i2c/devices`,
+`lsmod`, `modinfo`, `/sys/class/hwmon` and `/sys/class/leds` on the board;
+on the bench personal computer, the stock MCU flash backup of 2026-12-17
+and Arduino's loader source, `arduino/ArduinoCore-zephyr` (Apache-2.0)
+commit `a704d56`, `loader/fixups.c`.
+
+**What Linux has.** Its device tree puts a bus driven from two
+general-purpose input/output (GPIO) lines,
+`cci1_i2c1_gpio` (bus 13, lines 567 and 568), with two devices on it: an
+`emc2305` fan controller at 0x2f and an `nxp,pca9635` light controller at
+0x22. Both devices exist; neither has a driver bound, though the fan driver
+is built into the kernel and the light driver's module, `leds_pca963x`, is
+loaded. So Linux shows no fan in `/sys/class/hwmon` and none of the
+controller's lights in `/sys/class/leds`. Nothing in the kernel log names
+either device.
+
+**What answered there.** The stock MCU firmware: the loader's `fixups.c`
+makes the MCU's I2C1 answer at 0x2f and 0x22 as two 256-byte register
+files (Zephyr's electrically erasable programmable read-only memory, or
+EEPROM, target) and acts on what Linux writes:
+
+| Register file | What the stock MCU does with it |
+|---|---|
+| 0x2f, the fan controller | register 0x30 sets the fan's pulse width on `PG15` (timer 16, channel 1): a 2550 µs period, high for the register's value times 10 µs; at power-on 0x66, 40% |
+| | the tach on `PA7` (timer 14, channel 1) is measured continuously and its period written to registers 0x3E and 0x3F every 2 s |
+| 0x22, the light controller | registers 0x14 to 0x16 switch 12 lines on or off, the four red, green and blue lights; no dimming |
+| both | kept in the MCU's backup memory, so an MCU reset keeps the fan speed and lights; cleared at power-on |
+
+The same `fixups.c` also makes `PG9` follow the power button (`PK13`),
+forces a reboot through `PK11` when the button is held 10 s, and checks a
+1.8 V fault line at start-up. The stock flash backup holds the same code:
+the magic number that marks its backup memory, 0x67F44F76, sits at offset
+0x59A4 in both banks and in Arduino's own prebuilt loader for this board,
+and the image names `eeprom@22` and `eeprom@2f`.
+
+**The fan.** By the owner's observation, the fan on the heatsink has run at
+a steady medium speed through the whole project, under the stock firmware
+and under this project's image. Its speed was not measured. This project's
+image does not configure `PG15` or `PA7`, so with it the fan's drive is
+whatever the circuit between `PG15` and the fan's connector makes of a pin
+the MCU leaves alone; the schematic shows an open-drain buffer there
+(SN74LVC1G07, U32), and the Phase 8 benchmarks ran in this state.
+
+**Not traced:** that bus 13's lines reach the MCU's `PB8` and `PB9`, the
+schematic's `I2C1_1V8` net
+([`notes/mcu/handshake.md`](notes/mcu/handshake.md)). That the stock MCU
+answers at those two addresses is from its source and its flash image; no
+transfer on the bus was seen.
+
+## 2026-12-19, the link read in C
+
+**Board:** Ventuno Q, kernel `6.8.0-1093-qcom`, image 0.5.5, the same boot
+as the entry below (`boot_id` `cd859787…`), a desktop session logged in,
+Ethernet connected, Linux as shipped: no pinning or idle hold unless a row
+says so. Cores 0 to 3 are Cortex-A78C, 4 to 7 Cortex-A55.
+**Tools:** `host/covlink`, a static aarch64 binary from
+`aarch64-linux-gnu-gcc` 11.4.0 with `-O2 -static`, run as user `arduino`
+from `/tmp/cov-host`; 32 receive requests queued unless a row says
+otherwise ([`notes/host/covlink.md`](notes/host/covlink.md)). Recordings
+were checked on the bench personal computer with
+`tools/acqstream.py check`. Four builds were used, named by what changed:
+the first, until the interval check moved (below); then with it moved; then
+from `tools/covlinkbuild.py` (`75601074…`); then with the sweep's exit
+status fixed (`869c8894…`). The stream and sink paths did not change
+between them.
+
+**MCU to Linux, `covlink stream --count 20000 --size N`**, against the
+Python reader's re-check on this kernel (the Phase 4 rows of the entry
+"2026-12-19, Phases 3, 4 and 6 again on kernel 1093", as shipped), in
+megabytes (MB) per second:
+
+| Chunk data | Python, MB/s | C, 1 request queued | C, 32 queued | Transfers a second, C, 32 queued |
+|---|---|---|---|---|
+| 1011 bytes | 0.728 | 2.942, 2.784 | 4.791, 4.792, 4.791 | 4742 |
+| 507 bytes | 0.887 | | 4.055 | 8000 |
+| 64 bytes | 0.153 | | 0.512 | 8000 |
+
+Every chunk arrived intact and in order in every run. At 507 and 64 bytes,
+20000 chunks took 2.498 s each, one transfer per 125-microsecond USB
+microframe; the MCU sends one transfer at a time, so with requests always
+waiting on Linux that rate is the MCU's. The C reader spent 790 to 970 ms of
+processor time on each 1011-byte run of 4.2 to 7.3 s.
+
+**Linux to MCU, `covlink sink --count 20000 --size N --batch B`**, B frames
+per transfer:
+
+| Chunk data | Python, MB/s | C, 1 frame per transfer | C, batched |
+|---|---|---|---|
+| 1011 bytes | 1.686 | 2.062, 2.091 | 3.386, 3.313 (16) |
+| 507 bytes | 1.003 | | 2.828 (16) |
+| 64 bytes | 0.393 | | 2.470 (64) |
+
+The MCU counted every chunk, in order, with no data or check-field error.
+
+**The converter at 120 kHz**, 5 s runs (one of them 2 s), after the
+interval check moved:
+
+| Reader | Runs | Runs with loss | Queue peak | Reader's processor time per run |
+|---|---|---|---|---|
+| C, not pinned | 11 | 0 | 1 of 64 | 586 to 637 ms per 5 s run; 1059 and 1201 in the two that ran partly or wholly on cores 4 to 7 |
+| C, `--cpu 5` (Cortex-A55), all recorded | 6 | 0 | 1 of 64 | 1349 to 1375 ms |
+| Python, not pinned (entry below) | 23 | 11 | | |
+| Python, `taskset -c 5` (entry below) | 4 | 3 | | |
+
+At 120 kHz the MCU sent each block in a transfer of its own: 12502 to 12505
+transfers for about 12503 blocks.
+
+**Where loss starts**, `covlink acq --rates ... --seconds 5`:
+
+| Rate | `--cpu 5`, recorded | Not pinned |
+|---|---|---|
+| 120 to 300 kHz | lossless, queue peak 1 to 9 | lossless, peak 1 |
+| 400 kHz | lossless, peak 21 and 44 | lossless, peak 3 (three runs, one of 2 s) |
+| 450 kHz | | lossless, peak 5 (twice) |
+| 500 kHz | | lossless, peak 5 (twice) |
+| 550 kHz | lossless, peak 8 | lossless, peak 8 |
+| 600 kHz | 2742 of about 62500 dropped, twice | 2746 dropped |
+| 800 kHz | 40588 dropped | 40578 dropped |
+
+Every block the MCU sent arrived, at every rate; the loss at 600 and 800 kHz
+is blocks the MCU dropped with its queue full, the same number whether the
+reader ran on a fast core or a slow one. The MCU sent 31246 to 40005
+transfers in a 5 s run at 300 and 400 kHz, 12760 and 12767 at 550 kHz, and
+3992 to 3996 at 600 kHz: the recorded run there put 59794 blocks in 3992
+transfers, so nearly every one carried 15 blocks, 4035 bytes, the most its
+4096-byte staging buffer holds. The pinned Cortex-A55 at 400 kHz,
+recording, used 2849 and 2857 ms of processor time a run, and is the least
+margin seen: a queue peak of 44 of 64.
+
+**The full checks agree.** `acqstream.py check` judged the 20 recorded runs
+made after the interval check moved, 120 kHz to 800 kHz: every verdict and
+every dropped count matched covlink's, no block was off the triangle
+(`bad_shape=0`), no frame failed its check field, and at 550 kHz the
+recorded blocks hold 550356 samples a second.
+
+**Judged against zero.** With the first build, 4 of 10 runs at 120 kHz said
+`LOSS`, each with one or two bad intervals, though every block had arrived
+and the MCU's queue never held more than one. A recording of six more runs
+with that build, one of them reported `LOSS` the same way, decoded in Python:
+every block of all six measured 399 to 403 microseconds against the
+expected 400, and `acqstream.py check` passed all six. covlink had checked
+each interval inside the chunk callback, against the expected span read
+from the start reply; a block that arrived in the same batch as that reply
+reached the callback first and was judged against zero. The intervals are
+now judged after the run ([`notes/host/covlink.md`](notes/host/covlink.md),
+"Judged against zero").
+
+**Sweep exit status.** `acqstream.py sweep` exited 0 only when its highest
+lossless rate was its first, so a sweep lossless past its first rate exited
+1, against its own documentation. It and `covlink acq --rates` now exit 0
+when the first rate is lossless.
+
+**So:** the blocks lost at 120 kHz on this kernel were the Python reader's.
+Read in C, the converter is lossless up to 550 kHz whichever core Linux
+picks, and loses blocks from 600 kHz, where the MCU's queue fills while the
+reader keeps up. That the MCU's processor is what runs out at 600 kHz is
+inferred from the same loss on fast and slow cores and from the drop in
+transfers; it was not traced on the MCU. Nothing on the MCU was changed.
+
+## 2026-12-19, why the converter loses blocks at 120 kHz on kernel 1093
+
+**Board:** Ventuno Q, kernel `6.8.0-1093-qcom`, image 0.5.5, after a power
+cycle (`boot_id` `cd859787…`), with a desktop session logged in at the
+board's own keyboard and screen, Ethernet connected. Cores 0 to 3 are
+Cortex-A78C and cores 4 to 7 Cortex-A55 (part numbers 0xd4b and 0xd05).
+**Tools:** `tools/acqstream.py run --rate 120000 --seconds 30`, Linux as
+shipped unless a row says otherwise; and a watcher, kept outside the
+repository, that ran the reader as its child and read every 10 ms the CPU
+it was on (`/proc/PID/stat`), how long it had waited for a CPU
+(`/proc/PID/schedstat`, the run-queue delay), and that CPU's clock
+(`scaling_cur_freq`).
+
+**The same kernel gives different runs.** In this boot, 120 kHz lost blocks
+in 1 of 3 runs and then 3 of 6, and 110 kHz in 1 of 3, where the entry
+below, from the boot before, saw loss in all six runs at 120 kHz and in
+none of three at 110 kHz. During the first six runs, about three minutes,
+Ethernet raised 2997 interrupts and the USB host controller 158489, all on
+CPU 0.
+
+**What the reader's placement and priority do:**
+
+| Reader | Runs | Runs with loss | Queue peak in the lossless runs |
+|---|---|---|---|
+| not pinned, normal priority | 6 | 3: 820, 2 and 588 dropped | 15 to 17 of 64 |
+| pinned to CPU 2 (`taskset -c 2`), normal priority | 6 | 0 | 7 to 14 |
+| not pinned, real-time priority (`chrt -f 50`) | 6 | 0 | 8 to 24 |
+| pinned to CPU 2, real-time priority | 6 | 0 | 7 to 17 |
+
+**Where the reader ran.** Under the watcher, 14 more runs, not pinned, at
+normal priority:
+
+| Runs | Share of samples on cores 4 to 7 | Longest wait for a CPU |
+|---|---|---|
+| 7 with loss: 39, 43, 87, 176, 86, 58 and 16 dropped | 80 to 99% each | 0.7 ms |
+| 7 lossless | 0 to about 45% each; the rest mostly on core 1 | 4.5 ms |
+
+The reader was not held off a CPU: the longest wait in a run with loss was
+0.7 ms, against the 4.5 ms of a lossless one. In the six of these runs that
+also recorded the clock, cores 4 to 7 ran at a median 1209 MHz whenever the
+reader was on them; their top operating point is 1958.4 MHz.
+
+**Pinned to a Cortex-A55 core** (`taskset -c 5`), the reader lost blocks
+in 3 of 4 runs of 30 s at 120 kHz (34, 2 and 54 dropped), and the fourth
+was lossless with the queue peaking at 55 of 64. The core ran at a median
+1209 MHz in all four.
+
+**The new frequency floors are not the cause.** Kernel 1093's device tree
+adds lower operating points to each cluster: 902.4 and 1017.6 MHz for
+cores 0 and 1, 940.8 and 1094.4 MHz for cores 2 and 3, and 844.8 MHz for
+cores 4 to 7. It also corrects the 1459.2 MHz point of cores 4 to 7, which
+1078's tree gives as 14592 MHz. Kernel 1078's lowest points were 1190.4,
+1267.2 and 1113.6 MHz. With each cluster's minimum raised to those, 1 of 6
+watched runs still lost 46 blocks, with the reader on cores 5 and 6 for
+89% of samples, and cores 4 to 7 again ran at a median 1209 MHz. The
+minimums were set back to 902.4, 940.8 and 844.8 MHz afterwards.
+
+**So:** at 120 kHz the reader keeps up on a Cortex-A78C core, and on a
+Cortex-A55 core, at the 1209 MHz the governor gives it there, it falls
+behind in most runs. Left to itself, Linux ran it mostly on the Cortex-A55
+cores in about half of these runs. Pinned to CPU 2 at normal priority,
+which needs no root, a sweep of 10 s runs was lossless at 140, 160, 200
+and 300 kHz, and lost blocks at 400 kHz, where 313403 samples/s arrived.
+
+**Energy-aware placement is off, so the energy model does not steer the
+reader.** `/proc/sys/kernel/sched_energy_aware` reads as empty. In Linux
+6.8's `kernel/sched/topology.c`, `sched_energy_aware_handler` returns an
+empty read when `sched_is_eas_possible()` is false, and that function
+requires the schedutil governor on every core; cores 2 and 3 run ondemand,
+as they did on 1078 in Phase 1. Placement is then by core capacity, which
+reads 915 for cores 0 and 1, 1024 for 2 and 3, and 446 for 4 to 7.
+
+**Not traced:** whether kernel 1078 put the reader on the Cortex-A55 cores
+less often. Its three runs at 120 kHz were lossless with the queue peaking
+at 26 to 33 blocks; where the reader ran was not recorded. In this boot,
+unpinned runs at normal priority lost blocks in 11 of 23, so three
+lossless runs on 1078 do not settle it.
+
+**Kernel 1078 no longer starts its drivers.** Booted once through
+`grub-reboot`, it refused 219 module loads, each with a line such as
+`failed to validate module [udc_core] BTF: -22`, among them the USB device
+controller core, so neither adb nor Ethernet came up, and the board was
+power-cycled back to 1093. Its previous boot, `5e92d936…`, the one the
+updates ran in, ended at 03:01 Coordinated Universal Time on 2026-12-19
+with no such refusal.
+The package log shows `linux-image-6.8.0-1078-qcom` reinstalled at the same
+version, 6.8.0-1078.83, during the 2026-12-19 updates, and
+`linux-modules-6.8.0-1078-qcom` left as it was; Ubuntu's archive is now the
+only source listed for either. This kernel refuses a module whose type
+information does not match its own (`MODULE_ALLOW_BTF_MISMATCH` is not
+set). That the stock image's 1078 kernel was a different build of the same
+version is inferred from this, not shown.
+
+## 2026-12-19, Phases 3, 4 and 6 again on kernel 1093
+
+**Board:** Ventuno Q, kernel `6.8.0-1093-qcom` (package 6.8.0-1093.98),
+`boot_id` `be8d6f9c…`, no Linux restart during the runs; the MCU on its own
+image 0.5.5 (SHA-256 `8e1d0664…416e`), the router units disabled, sleep
+disabled. The Phase 3, 4 and 6 entries below ran on `6.8.0-1078-qcom`.
+Since then the board has also taken the 2026-12-18 package updates, an
+Ethernet link and Rusticl, and Phase 4 ran on image 0.3.3, not 0.5.5.
+**Tools:** `tools/usblink.py`, `canloop.py`, `acqstream.py`,
+`mcuwhoami.py` and `pageproxy.py` on the board, each identical by SHA-256
+to the committed file, run as the login user except where noted. For the
+link, deep idle was held off by a wrapper that held `/dev/cpu_dma_latency`
+open at 0 around one command, as root; for the converter, by
+`acqstream.py --idle-off`.
+
+**Phase 4, the link: the same results.** `usblink.py lengths`: every
+argument length 0 to 1014, 1014 intact, 0 errors, and the one too long for
+a reply refused, as before. `canloop.py --count 200`, as root: 200 of 200
+frames on each of `can0` to `can2`, none missing, damaged or extra.
+
+Latency, `usblink.py latency --iters 1000`, deep idle held off, three
+runs; medians in microseconds, every echo intact:
+
+| Size | Run 1 | Run 2 | Run 3 | Phase 4, kernel 1078 |
+|---|---|---|---|---|
+| 1 B | 155.6 | 125.2 | 156.0 | 131.8 |
+| 16 B | 167.1 | 164.6 | 167.6 | 159.6 |
+| 64 B | 174.2 | 174.1 | 174.8 | 165.5 |
+| 128 B | 178.2 | 177.1 | 177.2 | 171.2 |
+| 192 B | 248.2 | 248.1 | 248.6 | 248.9 |
+| 224 B | 248.5 | 248.5 | 257.1 | 248.7 |
+| 512 B | 391.6 | 373.2 | 495.8 | 373.6 |
+| 1000 B | 498.6 | 498.4 | 498.8 | 498.9 |
+
+Between runs the 1-byte median moved between 125 and 156 µs and the
+512-byte median between 373 and 496 µs; the kernel-1078 values fall inside
+those spreads. One stock run, deep idle not held off, gave medians of 128.0
+to 1030.6 µs, varying by size as unevenly as the stock runs on 1078 did.
+
+Streams of 20000 chunks, `usblink.py stream` and `sink`, in megabytes (MB)
+per second of chunk data; each cell is one run, and no run lost, delayed or
+damaged a chunk:
+
+| Direction | Chunk data | Stock | Deep idle off | Phase 4, kernel 1078: stock / deep idle off |
+|---|---|---|---|---|
+| MCU to Linux | 1011 B | 0.728 | 3.156 | 0.719 / 3.332 |
+| MCU to Linux | 507 B | 0.887 | 2.518 | 0.386 / 2.839 |
+| MCU to Linux | 64 B | 0.153 | 0.478 | 0.103 / 0.548 |
+| Linux to MCU | 1011 B | 1.686 | 3.220 | 1.281 / 2.935 |
+| Linux to MCU | 507 B | 1.003 | 2.644 | 0.701 / 2.712 |
+| Linux to MCU | 64 B | 0.393 | 0.708 | 0.822 / 1.033 |
+
+`--no-wait`: 5207 sent, 14793 dropped and numbered, 5207 received, 14791
+gaps, 0 late; the 2 drops after the last chunk received leave no gap.
+
+**Phase 6, the converter: with Linux as shipped, loss now starts at
+120 kHz.** `acqstream.py run` and `sweep`, judged as in the Phase 6 entry:
+
+| Linux idle states | Rate | Runs | Result | Kernel 1078 |
+|---|---|---|---|---|
+| as shipped | 100 kHz | 1 of 60 s, then 3 of 30 s | LOSSLESS each; queue peak 17 of 64 | LOSSLESS, 1 of 60 s |
+| as shipped | 110 kHz | 3 of 30 s | LOSSLESS each; queue peak 27, 38 and 51 | not run |
+| as shipped | 120 kHz | 3 of 30 s, twice | **loss in all six:** 159, 258 and 90, then 825, 251 and 516 of about 75000 blocks dropped, the queue full | LOSSLESS three times; queue peak 26 to 33 |
+| as shipped | 140 kHz | 1 of 10 s | 806 of 29176 dropped | 1425 of 29183 dropped |
+| as shipped | 160 to 800 kHz | 1 of 10 s each | dropped, queue full; 145685, 154872, 162659, 191049 and 145288 samples/s arrived at 160, 180, 200, 400 and 800 kHz | dropped; 138177, 147833, 165268, 282767 and 250530 samples/s |
+| as shipped | 1.2 MHz | 1 | refused at start, status 3 | the same |
+| deep idle held off | 100, 120 kHz | 1 of 10 s each | LOSSLESS | LOSSLESS |
+| deep idle held off | 140 kHz | 1 of 10 s | 25 of 29173 dropped | LOSSLESS |
+| deep idle held off | 160, 180, 200, 400 kHz | 1 of 10 s each | LOSSLESS | 20 dropped at 160 kHz in one burst; the rest LOSSLESS |
+| deep idle held off | 160 kHz | 3 of 30 s | LOSSLESS each, 100001 blocks | LOSSLESS each |
+| deep idle held off | 400 kHz | 3 of 30 s | 1 block refused by the MCU on its interval in the first; LOSSLESS in the second; 3 of 250003 dropped in the third | 42 of 250005 dropped in one of three |
+| deep idle held off | 600, 800 kHz | 1 of 10 s each | dropped, queue full; 544115 and 390856 samples/s arrived | dropped; 455084 and 397912 samples/s |
+
+Every run reported 0 direct memory access (DMA) or converter overruns, 0
+send failures, 0 blocks with values off the triangle, and a median interval
+equal to the expected one. A0 read 1532 to 1537 with the
+digital-to-analog converter (DAC) held at 1536. The one interval refusal is
+the first on this image: every run on 1078 reported none.
+
+So, on the board as it is now: with Linux as shipped, 110 kHz is lossless
+and loss starts at 120 kHz, which was lossless on 1078; at 110 kHz the
+queue already peaks at 27 to 51 of 64. With deep idle held off, 160 kHz
+still holds for 90 s.
+
+**What was ruled out, and what was not.** The CPU idle states read the same
+as on 1078: wait for interrupt at 1 µs, then `cpu-sleep` states with exit
+latencies of 1250 to 1763 µs, under the `menu` governor. Arduino's
+distribution-terms screen, which keeps the login manager in
+`activating (start-pre)` and keeps restarting a client that fails, ran in
+both boots: its journal lines came at 1.76 a second on 1078 and 1.79 now.
+Not traced: which of the kernel, the package updates and the Ethernet link
+moved the onset.
+
+**Phase 3: the same results.** `mcuwhoami.py --count 20`: 20 of 20 parsed
+cleanly with token `ventunoq-mcu-whoami`. `pageproxy.py --count 20`,
+twice: 20 of 20 each, renders 1 to 40, 0 stale restarts. The page is 2536
+to 2538 bytes on 0.5.5, against 1576 to 1579 on 0.2.0, and each fetch took
+4.6 to 8.4 ms, with no step to about 29 ms as on 0.2.0. Over Hypertext
+Transfer Protocol (HTTP), as before: `GET /` 200 with 2538 bytes in 6.4 ms,
+`/index` and `/index?x=1` 200, `/absent` 404 "no such page: absent",
+`/a/b` 404, `HEAD /` 200 with `Cache-Control: no-store` and `X-Render`, and
+10 `GET /` at once all 200.
+
+**Result:** Phases 3 and 4 give the same results on kernel 1093 and image
+0.5.5, within their run-to-run spread. Phase 6's "lossless at 120 kHz with
+Linux as shipped" does not hold on the board as it is now: 110 kHz is
+lossless, and 120 kHz lost blocks in all six runs.
+
+## 2026-12-19, the ledger's kernel row on kernel 1093
+
+**Board:** Ventuno Q. **What was done:** the kernel row of `LEDGER.md`
+named Ubuntu's `linux-qcom` 6.8.0-1078.83, which the 2026-12-18 updates
+replaced, so the row was checked again on the running kernel, over adb:
+the package version with `dpkg-query`, the kernel's taint value from
+`/proc/sys/kernel/tainted`, every loaded module's `taint` file under
+`/sys/module`, and this boot's kernel log with `journalctl -k -b`.
+
+- **Kernel:** `6.8.0-1093-qcom`, from the package
+  `linux-image-6.8.0-1093-qcom` 6.8.0-1093.98.
+- **Modules:** 195 loaded, and every one's `taint` file is empty, so none
+  carries the out-of-tree or proprietary taint.
+- **The kernel's taint value is 4.** The boot log has no line naming a
+  taint. It has 12 lines whose message begins
+  `CPU features: SANITY CHECK: Unexpected variation in`, naming the feature
+  registers `SYS_ID_AA64ISAR0_EL1`, `SYS_ID_AA64ISAR1_EL1` and
+  `SYS_ID_AA64MMFR2_EL1`, each reported once for each of CPUs 4 to 7 as
+  differing from the boot CPU's value.
+
+**Result:** the row's module claim holds on 1093, and the row now names
+6.8.0-1093.98.
+
+## 2026-12-19, asking Qualcomm for the two headers
+
+**Board:** none. **What was done:** the Hexagon matrix extensions (HMX)
+cannot be used without the request that powers HMX up, so Qualcomm was
+asked, in its open FastRPC repository, to publish the two
+headers HMX needs.
+
+- **The earlier request.**
+  [`qualcomm/fastrpc#193`](https://github.com/qualcomm/fastrpc/issues/193),
+  "Open sourcing of DSP headers", was closed on 2026-02-18 by a Qualcomm
+  contributor: "Closing the issue as there are no plans to open source DSP
+  headers as of now." On 2026-03-30
+  [the same contributor](https://github.com/qualcomm/fastrpc/issues/193#issuecomment-4152321740)
+  listed what basic offload to the digital signal processor (DSP) needs,
+  said Qualcomm's interface definition language (IDL) compiler had just been
+  published as `qualcomm/QAIC`, so that offload needs no proprietary DSP
+  headers, and named the Hexagon software development kit (SDK), including a
+  Community Edition with no login, as the supported way to get the headers.
+- **What that leaves.** The IDL compiler generates skels and stubs, which
+  this project writes by hand. HMX needs two calls into the DSP runtime that
+  are neither: `HAP_compute_res.h`, which reserves tightly-coupled vector
+  memory (VTCM) and locks HMX, and `HAP_power.h`, which carries the power
+  request. No public page found states the Community Edition's license: the
+  Software Center catalog pages render only with JavaScript, and the copy
+  republished on GitHub carries no license.
+- **The request.**
+  [`qualcomm/fastrpc#451`](https://github.com/qualcomm/fastrpc/issues/451),
+  filed 2026-12-19, asks Qualcomm to publish the two headers under
+  BSD-3-Clause in that repository, beside the `HAP_farf.h`, `HAP_debug.h`
+  and `HAP_pls.h` it already publishes, or to state whether open projects
+  may use the Community Edition's headers. It links #193, so readers there
+  see it.
+- **Not done: reading the layout out of the board's binaries.** The DSP
+  firmware and libraries come from Ubuntu's `linux-firmware-dragonwing`
+  20260612, whose copyright file gives the Qualcomm files no license: "All
+  Rights Reserved. Confidential and Proprietary - Qualcomm Technologies,
+  Inc." A layout read from them could not be listed in
+  [`PROVENANCE.md`](PROVENANCE.md) under an open license.
+
+**Result:** HMX waits on that request. If Qualcomm publishes the headers, or
+says open projects may use the Community Edition's, HMX can be measured
+here with the power request in place.
+
 ## 2026-12-19, an open route to the matrix extensions
 
 **Board:** none. **What was checked:** whether code for the Hexagon matrix

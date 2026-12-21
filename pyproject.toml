@@ -1,0 +1,8 @@
+# The `cov` package: python/cov. Its build backend is python/covwheel.py,
+# which holds the package metadata and needs nothing installed, so
+# `pip install .` works with no network. See docs/notes/python/cov.md.
+
+[build-system]
+requires = []
+build-backend = "covwheel"
+backend-path = ["python"]

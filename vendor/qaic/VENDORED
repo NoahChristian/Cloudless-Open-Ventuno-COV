@@ -1,0 +1,7 @@
+# Files copied into vendor/qaic, and their SHA-256.
+# Checked by tools/vendorcheck.py. Regenerate only after a
+# deliberate re-vendor, with --write, and update
+# docs/PROVENANCE.md in the same commit.
+commit a66a0019fb488abae955bbc9b3a9de3dc15962d0
+3a15c06f7c0f8e38e884e0a20e739fe0d92c1ac0996928af4ab119170603d1f8  LICENSE.txt
+beea202eb5ee1f0adca7af04850511620172898a6e0cd03f227931aba7f22caf  inc/remote.idl

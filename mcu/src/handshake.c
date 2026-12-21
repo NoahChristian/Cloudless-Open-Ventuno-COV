@@ -3,8 +3,10 @@
  *
  * SPDX-License-Identifier: MIT
  *
- * ready  PG9, out:  high while the host has the bulk link configured.
- * wake   PG13, in:  high while a reader on Linux is listening. Both edges
+ * ready  PG14, out: high while the host has the bulk link configured.
+ *                   Linux reads it by level: its GPIO 96 raises no
+ *                   interrupt there.
+ * wake   PG12, in:  high while a reader on Linux is listening. Both edges
  *                   interrupt, so a change is seen without looking.
  * attn   PG10, out: high while a block is queued and wake is high. Linux
  *                   asks for its rising edge only, so a block that finds the

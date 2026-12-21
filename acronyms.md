@@ -44,22 +44,29 @@ python tools/acrocheck.py --staged || exit 1
 | `CDC` | communications device class, a USB device class |
 | `CDC-ACM` | USB communications device class, abstract control model: a device that presents as a serial port |
 | `CI` | continuous integration |
+| `CMSIS` | Common Microcontroller Software Interface Standard, Arm's headers for Cortex-M cores; Zephyr pins a copy |
 | `CPU` | central processing unit |
 | `CRC` | cyclic redundancy check |
 | `CRC-CCITT` | the CRC with polynomial 0x1021; `binascii.crc_hqx` computes it from a given initial value |
+| `CRLF` | carriage return then line feed, the Windows line ending |
 | `DAC` | digital-to-analog converter |
 | `DFU` | device firmware upgrade, the USB class ST's built-in bootloader presents |
 | `DMA` | direct memory access: a controller that moves data between a peripheral and memory without the processor |
 | `DSP` | digital signal processor |
+| `DWT` | Data Watchpoint and Trace, the Arm debug unit whose sample register gives a running core's program counter |
 | `ECDSA` | Elliptic Curve Digital Signature Algorithm |
+| `EEPROM` | electrically erasable programmable read-only memory; in Zephyr's I2C target of that name, a register file another chip reads and writes |
 | `ELF` | executable and linkable format, the object file format the sketch is built as |
 | `FD` | flexible data rate, as in CAN FD |
 | `FFT` | fast Fourier transform |
+| `FIFO` | first in, first out: a buffer read in the order it was written, such as a USB controller's packet buffers |
 | `FIR` | finite impulse response, a filter type |
 | `GCC` | the GNU Compiler Collection |
+| `GHC` | Glasgow Haskell Compiler, which builds QAIC |
 | `GPDMA` | general-purpose direct memory access, the STM32H5's DMA controller |
 | `GPIO` | general-purpose input/output |
 | `GPL` | GNU General Public License |
+| `LGPL` | GNU Lesser General Public License, the GNU C Library's license |
 | `GPU` | graphics processing unit |
 | `HAL` | hardware abstraction layer |
 | `HCLK` | the STM32's AHB clock, as ST's headers name it; 240 MHz on this board |
@@ -71,9 +78,11 @@ python tools/acrocheck.py --staged || exit 1
 | `I2C` | Inter-Integrated Circuit, a two-wire bus |
 | `IEEE` | Institute of Electrical and Electronics Engineers; IEEE 754 is its floating-point standard |
 | `ID` | identifier |
+| `IDL` | interface definition language: the description of a remote interface that a compiler turns into stubs and skels |
 | `LED` | light-emitting diode |
 | `LF` | line feed, the Unix line ending; CRLF is carriage return then line feed |
 | `LL` | low layer: ST's thin register-level helper functions, beside its HAL |
+| `LTO` | link-time optimization: the compiler optimizing across all files at link time |
 | `MB` | megabyte, 10^6 bytes; `MiB` and `KiB` are the powers of two |
 | `MCU` | microcontroller unit; here, the STM32 on each board |
 | `MISO` | master in, slave out: the SPI line carrying data to the master |
@@ -86,14 +95,19 @@ python tools/acrocheck.py --staged || exit 1
 | `OTG` | on-the-go, the USB controller type that can act as device or host |
 | `PLL` | phase-locked loop, the clock multiplier |
 | `PC` | personal computer |
+| `PCD` | peripheral control driver, ST's name for its USB device driver in the HAL |
 | `PDF` | Portable Document Format |
+| `PEP` | Python Enhancement Proposal, the numbered specifications of Python and its packaging |
 | `PHY` | physical layer transceiver |
 | `QAIRT` | Qualcomm AI Runtime, the software development kit that ships QNN |
 | `QEMU` | the Quick Emulator, a machine emulator |
 | `QNN` | Qualcomm AI Engine Direct, Qualcomm's neural network runtime |
 | `RCC` | reset and clock control, the STM32's clock-enable registers |
+| `RDP` | Remote Desktop Protocol |
 | `RDY` | ready, as a signal name |
 | `RPC` | remote procedure call |
+| `RMS` | root mean square |
+| `RPM` | revolutions per minute |
 | `RTOS` | real-time operating system |
 | `RX` | receive |
 | `SCL` | serial clock, the I2C clock line |
@@ -109,12 +123,16 @@ python tools/acrocheck.py --staged || exit 1
 | `SWD` | Serial Wire Debug, the two-wire Arm debug port |
 | `TCM` | tightly-coupled memory |
 | `TCP` | Transmission Control Protocol |
+| `TLS` | Transport Layer Security |
 | `TX` | transmit |
 | `UART` | universal asynchronous receiver-transmitter |
 | `UNO` | the Arduino UNO board family name; not an abbreviation |
+| `URB` | USB request block, one transfer queued with the Linux kernel's USB core |
 | `USB` | Universal Serial Bus |
+| `UTC` | Coordinated Universal Time |
 | `USB-C` | the USB Type-C connector |
 | `VREF` | voltage reference: the STM32 converters' reference input; `VREF+` is its positive pin |
+| `VTCM` | tightly-coupled vector memory: the Hexagon DSP's on-chip memory that HVX and HMX read and write directly |
 | `WFI` | wait for interrupt: the Arm instruction, and the shallowest CPU idle state named after it |
 | `WSL` | Windows Subsystem for Linux |
 
@@ -126,7 +144,10 @@ project.
 
 | Term | Meaning |
 |---|---|
+| `GNOME` | the desktop Ubuntu ships; the name is no longer an abbreviation |
+| `GNU` | the free software project behind GCC, the GNU C Library and the GPL; its expansion, "GNU's Not Unix", contains the name, so it is used as a name |
 | `LLVM` | the compiler infrastructure project; the name is no longer an abbreviation |
+| `QAIC` | Qualcomm's interface definition language (IDL) compiler, `qualcomm/QAIC`; its own expansion, "Qaic's Another IDL Compiler", contains the name, so it is used as a name |
 
 ## Not abbreviations
 

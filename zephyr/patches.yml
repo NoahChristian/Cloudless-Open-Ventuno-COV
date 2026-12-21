@@ -1,0 +1,65 @@
+# Patches west applies to the Zephyr workspace before a build of mcu/.
+#
+#   west patch apply
+#       where this repository is the workspace's manifest, as in CI
+#   west patch -b REPO/zephyr/patches -l REPO/zephyr/patches.yml apply
+#       anywhere else, REPO being this repository's absolute path
+#
+# Each patch is pinned by SHA-256, and west refuses one whose file no
+# longer matches. What each changes, and why, is in its own header and
+# in docs/notes/mcu/usb_link.md.
+#
+# SPDX-License-Identifier: MIT
+
+patches:
+  - path: zephyr/0001-udc_stm32-busy-during-zero-length-packet.patch
+    sha256sum: 3c95e37048633bdc91c3f7b320a2015d49bb234dd0fc0bb2f825862f0c242388
+    module: zephyr
+    author: Noah Christian
+    email: 3055521+NoahChristian@users.noreply.github.com
+    date: 2026-12-20
+    upstreamable: true
+    apply-command: git apply
+    comments: |
+      Keeps an IN endpoint busy while the zero-length packet that ends its
+      transfer is sent, so a buffer queued meanwhile is not started on top of
+      it. Lets the link keep several IN transfers queued.
+  - path: zephyr/0002-udc_stm32-deeper-txfifo-for-one-endpoint.patch
+    sha256sum: 2e8f33e474c599fbec013328959d1f858c20e09fd453f8e9dfb2975a25445b6d
+    module: zephyr
+    author: Noah Christian
+    email: 3055521+NoahChristian@users.noreply.github.com
+    date: 2026-12-20
+    upstreamable: true
+    apply-command: git apply
+    comments: |
+      Gives one IN endpoint of the OTG cores a TxFIFO deeper than one packet,
+      by address in Kconfig. Applies on top of 0001.
+  - path: zephyr/0003-udc_stm32-mask-otg-out-nak-interrupt.patch
+    sha256sum: 62a666ee03d1ac201493f37c00709aa17f6f6d17083eb45bd0be3b4f0db3a149
+    module: zephyr
+    author: Noah Christian
+    email: 3055521+NoahChristian@users.noreply.github.com
+    date: 2026-12-20
+    upstreamable: true
+    merge-pr: https://github.com/zephyrproject-rtos/zephyr/pull/122734
+    merge-status: true
+    merge-commit: e9a146bdc8c6cba8f7305d76942f36b97af1a12c
+    merge-date: 2026-11-23
+    apply-command: git apply
+    comments: |
+      Backport of upstream's mask of the OTG OUT NAK interrupt, by Lubor
+      Witkowski, with the condition spelled for v4.5.0. Applies on top of
+      0002.
+  - path: zephyr/0004-udc_stm32-zero-length-status-stage.patch
+    sha256sum: 07301446146641f00d2a59047a63e919e4868fe3bc956a45dc8bd0680e7b1098
+    module: zephyr
+    author: Noah Christian
+    email: 3055521+NoahChristian@users.noreply.github.com
+    date: 2026-12-20
+    upstreamable: true
+    apply-command: git apply
+    comments: |
+      Arms endpoint 0's OUT status stage for zero bytes, as ST's own device
+      library does, so that with the core's DMA on the HAL re-arms endpoint
+      0 for the next SETUP packet. Applies on top of 0003.

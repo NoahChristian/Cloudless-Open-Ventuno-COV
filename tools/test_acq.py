@@ -19,9 +19,9 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parent
-sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(REPO / "python"))
 
-import acq  # noqa: E402
+from cov import acq  # noqa: E402
 
 BLOCKS = REPO / "tests" / "linkframe" / "blocks.txt"
 
@@ -69,9 +69,9 @@ def test_agreement():
         check(len(b.flag) == sets, "one flag per set, not per channel")
         # Re-encoding must reproduce the firmware's bytes exactly. This is the
         # check that catches a field written in the wrong order or width.
-        check(acq.encode(b) == raw,
-              "re-encoding reproduces the firmware's bytes exactly (%d sets x %d)"
-              % (sets, channels))
+        check(acq.encode(b, b.pad) == raw,
+              "re-encoding reproduces the firmware's bytes exactly (%d sets x %d, "
+              "%d-byte)" % (sets, channels, b.width))
 
 
 def test_known_values():
@@ -88,7 +88,59 @@ def test_known_values():
           "sign are both right")
     check(b.interval_us == 250, "its interval is 250 us")
     check(b.flag == [acq.F_GOOD], "its provenance is good")
-    check(b.reserved == 0, "the reserved byte is zero, not left uninitialized")
+    check(raw[15] == 0 and b.width == 4 and not b.unsigned and b.pad == 0,
+          "a block of the original layout has a zero layout byte, read as "
+          "4-byte signed samples with no padding")
+
+
+def test_widths():
+    """The converter's 16-bit blocks and an 8-bit one, as C encoded them."""
+    blocks = load_blocks()
+    one = [raw for sets, ch, _, raw in blocks if sets == 5 and ch == 1]
+    two = [raw for sets, ch, _, raw in blocks if sets == 3 and ch == 2]
+    eight = [raw for sets, ch, _, raw in blocks if sets == 2 and ch == 3]
+    check(one and two and eight, "the 16-bit and 8-bit blocks were captured")
+    if not (one and two and eight):
+        return
+    b = acq.decode(one[0])
+    check(b.width == 2 and b.unsigned and b.pad == 3,
+          "the layout byte reads as unsigned 16-bit after three bytes of padding")
+    check(b.sample == [0, 65535, 4095, 0x1234, 32768],
+          "unsigned 16-bit samples decode to their values, both rails included")
+    check(b.flag == [acq.F_GOOD, acq.F_GOOD, acq.F_CLIPPED, acq.F_GOOD, acq.F_FILLED],
+          "the flags start after the samples' last word, not their last byte")
+    check(len(one[0]) == 16 + 3 + 12 + 5, "five 16-bit samples take three words")
+    b = acq.decode(two[0])
+    check(b.set_values(2) == [0xABCD, 0x00EF] and b.channel(1) == [2, 0, 0xEF],
+          "two channels of 16-bit samples interleave by set, the first channel first")
+    b = acq.decode(eight[0])
+    check(b.width == 1 and not b.unsigned and b.pad == 2 and
+          b.sample == [-128, 127, -1, 0, 1, -2],
+          "signed 8-bit samples decode with their signs")
+
+    raw = bytearray(one[0])
+    raw[17] = 1
+    try:
+        acq.decode(bytes(raw))
+        check(False, "MUST REFUSE padding that is not zero", True)
+    except acq.BlockError:
+        check(True, "MUST REFUSE padding that is not zero", True)
+    for lay, what in ((0x20, "a spare bit set"), (0x03, "the width code no width has"),
+                      (acq.L_UNSIGNED, "unsigned 4-byte samples")):
+        raw = bytearray(one[0])
+        raw[15] = lay
+        try:
+            acq.decode(bytes(raw))
+            check(False, "MUST REFUSE a layout byte with %s" % what, True)
+        except acq.BlockError:
+            check(True, "MUST REFUSE a layout byte with %s" % what, True)
+    b = acq.decode(one[0])
+    b.sample[1] = 65536
+    try:
+        acq.encode(b)
+        check(False, "MUST REFUSE to encode a value its width cannot hold", True)
+    except ValueError:
+        check(True, "MUST REFUSE to encode a value its width cannot hold", True)
 
 
 def test_flags_and_geometry():
@@ -175,30 +227,37 @@ def test_roundtrip_and_fit():
     # cannot know this one is a microsecond count.
     b.t_start_us = 281474976710655   # 2**48 - 1 us, about 8.9 years
     b.interval_us = 12000
-    # Every legal shape at its fullest, because the sample bound binds at
-    # some widths and the set bound at others, and a frame must hold both.
+    # Every legal shape at its fullest and most padded, because the byte
+    # bound is what keeps every block inside one frame.
     for channels in range(1, acq.MAX_CHANNELS + 1):
-        b.channels = channels
-        b.sets = acq.sets_for(channels)
-        b.sample = [((-1) ** i) * (i * 1000)
-                    for i in range(b.sets * b.channels)]
-        b.flag = [acq.F_GOOD] * b.sets
-        raw = acq.encode(b)
-        check(len(raw) == acq.encoded_size(b.sets, b.channels),
-              "a full %d-channel block encodes to its computed size" % channels)
-        check(len(raw) <= 1016,
-              "a full %d-channel block fits one frame payload" % channels)
-        back = acq.decode(raw)
-        check(back.sample == b.sample,
-              "a full %d-channel block round trips, signs included" % channels)
-        check(back.t_start_us == b.t_start_us, "a large timestamp survives")
+        for width, unsigned in ((4, False), (2, False), (2, True), (1, False), (1, True)):
+            b.channels, b.width, b.unsigned = channels, width, unsigned
+            b.sets = acq.sets_for(channels, width)
+            lo = 0 if unsigned else -(1 << (8 * width - 1))
+            span = 1 << (8 * width)
+            b.sample = [lo + (i * 2654435761) % span for i in range(b.sets * b.channels)]
+            b.flag = [acq.F_GOOD] * b.sets
+            raw = acq.encode(b, acq.MAX_PAD)
+            name = "%d channel(s) of %d-byte %s samples" % (
+                channels, width, "unsigned" if unsigned else "signed")
+            check(len(raw) == acq.wire_size(b.sets, channels, width, acq.MAX_PAD),
+                  "a full block of %s encodes to its computed size" % name)
+            check(len(raw) <= acq.MAX_BYTES and
+                  acq.wire_size(b.sets + 1, channels, width, acq.MAX_PAD) > acq.MAX_BYTES,
+                  "a full block of %s fits one frame, and one more set would not" % name)
+            back = acq.decode(raw)
+            check(back.sample == b.sample,
+                  "a full block of %s round trips, signs included" % name)
+            check(back.t_start_us == b.t_start_us, "a large timestamp survives")
+    check(acq.sets_for(1, 1) == acq.MAX_SETS and
+          acq.sets_for(acq.MAX_CHANNELS, 1) * acq.MAX_CHANNELS == acq.MAX_SAMPLES,
+          "MAX_SETS and MAX_SAMPLES are what the byte bound allows, as in shared/acq.h")
 
-    # One set more than the sample bound allows, with every byte present,
-    # so the refusal can only come from the bound.
-    b.channels = acq.MAX_CHANNELS
-    b.sets = acq.sets_for(acq.MAX_CHANNELS) + 1
-    raw = (struct.pack("<QIHBB", 0, 12000, b.sets, b.channels, 0)
-           + b"\x00" * (b.sets * b.channels * 4 + b.sets))
+    # More samples than the bound, with every byte present, so the refusal
+    # can only come from the bound.
+    sets = acq.sets_for(acq.MAX_CHANNELS, 1) + 1
+    raw = (struct.pack("<QIHBB", 0, 12000, sets, acq.MAX_CHANNELS, acq.layout(1))
+           + b"\x00" * (sets * acq.MAX_CHANNELS + sets))
     try:
         acq.decode(raw)
         check(False, "MUST REFUSE a block past the sample bound", True)
@@ -207,7 +266,7 @@ def test_roundtrip_and_fit():
 
 
 def main():
-    for fn in (test_agreement, test_known_values, test_flags_and_geometry,
+    for fn in (test_agreement, test_known_values, test_widths, test_flags_and_geometry,
                test_refuses_bad_counts, test_roundtrip_and_fit):
         fn()
 

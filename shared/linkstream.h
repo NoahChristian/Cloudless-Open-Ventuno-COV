@@ -58,6 +58,26 @@ void linkst_tx_init(struct linkst_tx *t, uint8_t stream);
  */
 size_t linkst_tx_build(struct linkst_tx *t, const uint8_t *data, size_t n,
                        uint8_t *out, size_t cap);
+/*
+ * A test chunk's data: byte j is the low byte of seq plus j
+ * (docs/PROTOCOL.md, "Test verbs and streams"). Written a word at a time
+ * from the first word boundary; out may sit at any address.
+ */
+void linkst_fill(uint8_t *out, size_t n, uint32_t seq);
+
+/* Where d[0 .. n-1] first differs from linkst_fill()'s data for seq, or n
+ * if nowhere. Read a word at a time, like the fill. */
+size_t linkst_check(const uint8_t *d, size_t n, uint32_t seq);
+
+/* linkst_tx_build() with linkst_fill()'s data for the chunk's own number,
+ * written straight into out, so test data is never built in one buffer
+ * and copied to another. */
+size_t linkst_tx_build_test(struct linkst_tx *t, size_t n, uint8_t *out, size_t cap);
+
+/* How the fill and the check add four bytes at once on this build:
+ * "UADD8" or "portable". */
+const char *linkst_word_adds(void);
+
 void linkst_tx_sent(struct linkst_tx *t);
 void linkst_tx_dropped(struct linkst_tx *t);
 

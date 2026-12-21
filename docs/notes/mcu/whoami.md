@@ -8,7 +8,7 @@ serial port, and nothing else.
 The MCU presents a USB communications device class, abstract control
 model (CDC-ACM) port to the Linux processor, as Arduino's image does, but
 with pid.codes' test identity, 1209:0001, which that registry sets aside
-for devices that are not distributed. `tools/mcuwhoami.py` finds the port
+for devices that are not distributed. `cov mcuwhoami` finds the port
 by that identity in `/sys`, so it never opens Arduino's Bridge port by
 mistake.
 

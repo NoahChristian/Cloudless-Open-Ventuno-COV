@@ -45,7 +45,8 @@ THIS PROJECT'S OWN IMAGE (target ventunoq-mcu-app, Phase 3) goes at
      there now and the new image, rounded up to the 8 KiB erase sector, so
      every byte the write can erase is saved first.
   6. the health gate asks whoami over the image's own USB port
-     (tools/mcuwhoami.py) and requires the manifest's appid token.
+     (cov.mcuwhoami, from the package in python/) and requires the
+     manifest's appid token.
 
 Reverting an own image puts Arduino's bootloader back; the factory sketch
 at 0x08100000 was never touched, because an own image must end below it.
@@ -67,6 +68,10 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+# In a checkout the package is beside tools/; copied to the board alone,
+# this uses the installed one.
+if os.path.isdir(os.path.join(os.path.dirname(HERE), "python", "cov")):
+    sys.path.insert(0, os.path.join(os.path.dirname(HERE), "python"))
 import mcuimg  # noqa: E402
 
 OPENOCD = "/opt/openocd/bin/openocd"
@@ -212,7 +217,7 @@ def round_up(n, to=SECTOR):
 
 def whoami_health(token, timeout):
     """Ask whoami on the own image's USB port until it answers with `token`."""
-    import mcuwhoami
+    from cov import mcuwhoami
     deadline = time.monotonic() + timeout
     last = "no attempt"
     while time.monotonic() < deadline:

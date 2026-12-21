@@ -5,9 +5,11 @@
  *
  * ONLY WHAT THE IMAGES USE: the clock tree, the USB high-speed port wired
  * to the Linux processor, the three CAN controllers with the board's one
- * CAN transceiver, and three handshake lines. Pins arrive with the verbs that
- * need them. Every value here is recorded with its source in
- * docs/PROVENANCE.md, "Board definition facts".
+ * CAN transceiver, three handshake lines, and the pins of the board duties
+ * the stock firmware performs for Linux. Pins arrive with the code that
+ * needs them. Every value here is recorded with its source in
+ * docs/PROVENANCE.md, "Board definition facts" and "Stock MCU firmware
+ * facts".
  *
  * See docs/notes/mcu/board.md.
  */
@@ -16,6 +18,7 @@
 #include <st/h5/stm32h5f5Xj.dtsi>
 #include <st/h5/stm32h5f5ljhxq-pinctrl.dtsi>
 #include <zephyr/dt-bindings/gpio/gpio.h>
+#include <zephyr/dt-bindings/memory-attr/memory-attr-arm.h>
 
 / {
 	model = "Arduino Ventuno Q microcontroller (cloudless-open-ventuno)";
@@ -37,19 +40,105 @@
 		#phy-cells = <0>;
 	};
 
-	/*
-	 * The handshake lines to the Linux processor, at 1.8 V through 0 ohm
-	 * links: PG9 reaches its GPIO 69, PG10 its GPIO 92 and PG13 its
-	 * GPIO 95. Of the five tried as inputs on Linux (all but 95), only 69
-	 * and 92 raised an interrupt, so the two lines Linux waits on are
-	 * those (docs/MEASURED.md, 2026-12-18, Phase 5;
-	 * docs/notes/mcu/handshake.md).
-	 */
 	zephyr,user {
-		ready-gpios = <&gpiog 9 GPIO_ACTIVE_HIGH>;
-		wake-gpios = <&gpiog 13 GPIO_ACTIVE_HIGH>;
+		/*
+		 * The handshake lines to the Linux processor, at 1.8 V through
+		 * 0 ohm links: PG10 reaches its GPIO 92, PG12 its GPIO 63 and
+		 * PG14 its GPIO 96. Of the five tried as inputs on Linux (all but
+		 * 95), only 69 (PG9) and 92 raised an interrupt. PG9 and PG13 do
+		 * what the stock firmware has them do, below, so attention, the
+		 * line Linux waits on, has 92; ready, which Linux reads by level,
+		 * has 96; and wake, which interrupts the MCU, has PG12, because
+		 * the MCU has one interrupt line per pin number across all ports
+		 * and PK13's button holds line 13 (docs/MEASURED.md, 2026-12-18,
+		 * Phase 5; docs/notes/mcu/handshake.md).
+		 */
+		ready-gpios = <&gpiog 14 GPIO_ACTIVE_HIGH>;
+		wake-gpios = <&gpiog 12 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;
 		attn-gpios = <&gpiog 10 GPIO_ACTIVE_HIGH>;
+
+		/*
+		 * The board duties the stock firmware performs, on its pins
+		 * (mcu/src/sysutil.c, docs/notes/mcu/sysutil.md): the power
+		 * button, PG9 following it toward Linux's GPIO 69, PG13, the
+		 * input from Linux's GPIO 95 that the stock firmware names "Linux
+		 * ready", the line that reboots the board, the 1.8 V fault input,
+		 * the line that reads low in USB flashing mode, and the four
+		 * lights' red, green and blue lines in the stock order: green,
+		 * blue, red for lights 0 to 3.
+		 */
+		button-gpios = <&gpiok 13 GPIO_ACTIVE_HIGH>;
+		button-follower-gpios = <&gpiog 9 GPIO_ACTIVE_HIGH>;
+		linux-ready-gpios = <&gpiog 13 GPIO_ACTIVE_HIGH>;
+		board-reboot-gpios = <&gpiok 11 GPIO_ACTIVE_HIGH>;
+		fault-1v8-gpios = <&gpiod 6 GPIO_ACTIVE_HIGH>;
+		usb-flash-mode-gpios = <&gpiok 10 GPIO_ACTIVE_HIGH>;
+		light-gpios = <&gpiog 6 GPIO_ACTIVE_LOW>, <&gpiok 2 GPIO_ACTIVE_LOW>,
+			      <&gpiog 3 GPIO_ACTIVE_LOW>, <&gpiod 10 GPIO_ACTIVE_LOW>,
+			      <&gpiok 1 GPIO_ACTIVE_LOW>, <&gpiog 4 GPIO_ACTIVE_LOW>,
+			      <&gpiog 5 GPIO_ACTIVE_LOW>, <&gpiok 0 GPIO_ACTIVE_LOW>,
+			      <&gpiod 11 GPIO_ACTIVE_LOW>, <&gpiog 8 GPIO_ACTIVE_LOW>,
+			      <&gpioc 6 GPIO_ACTIVE_LOW>, <&gpiog 2 GPIO_ACTIVE_LOW>;
 	};
+};
+
+/*
+ * I2C1 toward Linux, which expects a fan controller at 0x2f and a light
+ * controller at 0x22 there. As on the stock firmware, each is a 256-byte
+ * register file (mcu/src/sysutil.c).
+ */
+&i2c1 {
+	pinctrl-0 = <&i2c1_scl_pb8 &i2c1_sda_pb9>;
+	pinctrl-names = "default";
+	status = "okay";
+
+	fan_regs: eeprom@2f {
+		compatible = "zephyr,i2c-target-eeprom";
+		reg = <0x2f>;
+		size = <256>;
+	};
+
+	light_regs: eeprom@22 {
+		compatible = "zephyr,i2c-target-eeprom";
+		reg = <0x22>;
+		size = <256>;
+	};
+};
+
+/* The fan's drive on PG15, with the stock firmware's prescaler. */
+&timers16 {
+	st,prescaler = <500>;
+	status = "okay";
+
+	fan_pwm: pwm {
+		pinctrl-0 = <&tim16_ch1_pg15>;
+		pinctrl-names = "default";
+		status = "okay";
+	};
+};
+
+/* The fan's tach on PA7, measured by capture, with the stock prescaler. */
+&timers14 {
+	st,prescaler = <254>;
+	status = "okay";
+
+	fan_tach: pwm {
+		pinctrl-0 = <&tim14_ch1_pa7>;
+		pinctrl-names = "default";
+		four-channel-capture-support;
+		status = "okay";
+	};
+};
+
+/*
+ * Keeps the two register files across MCU resets, as the stock firmware does.
+ * Mapped as normal memory, not the Device memory of the peripheral range, so
+ * an unaligned access that C or the library makes to it does not fault. See
+ * docs/notes/mcu/sysutil.md, "Mapped as normal memory".
+ */
+&backup_sram {
+	status = "okay";
+	zephyr,memory-attr = <( DT_MEM_ARM(ATTR_MPU_RAM_NOCACHE) )>;
 };
 
 &fdcan1 {
@@ -102,6 +191,14 @@
 zephyr_udc0: &usbotg_hs {
 	status = "okay";
 
+	/*
+	 * The FIFOs' share of the controller's 4096 bytes: the words from 952
+	 * up hold its per-endpoint DMA state (GDFIFOCFG, read 0x03B80400), and
+	 * Zephyr's driver places FIFOs anywhere below ram-size.
+	 * See docs/notes/mcu/usb_dma.md.
+	 */
+	ram-size = <3808>;
+
 	cdc_acm_uart0: cdc_acm_uart0 {
 		compatible = "zephyr,cdc-acm-uart";
 	};
@@ -118,8 +215,20 @@ zephyr_udc0: &usbotg_hs {
  * 48 MHz. The port takes the crystal divided by 2 and the PHY is told its
  * reference is 24 MHz, the selection ST's own 48 MHz STM32H5F5 board makes.
  */
-/* GPDMA1 carries ADC1's results into memory (mcu/src/acq_run.c). */
+/*
+ * GPDMA1 carries ADC1's results into memory (mcu/src/acq_run.c). Its
+ * channels' interrupts rank one below the USB controller's, so the USB
+ * handler can refill its transmit FIFO while the converter's callback
+ * writes frames. See docs/notes/mcu/acq_run.md, "Why the DMA interrupt ranks
+ * below USB's".
+ */
 &gpdma1 {
+	interrupts = <27 1>, <28 1>, <29 1>, <30 1>, <31 1>, <32 1>, <33 1>, <34 1>;
+	status = "okay";
+};
+
+/* The CRC unit computes the link's frame check (mcu/src/crc_unit.c). */
+&crc {
 	status = "okay";
 };
 

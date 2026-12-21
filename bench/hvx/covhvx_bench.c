@@ -14,12 +14,10 @@
  * --hold adds board power (bench/power.h).
  * See docs/notes/bench/hvx.md, "What each number includes".
  *
- * libcdsprpc is opened with dlopen; the declarations below are from the
- * BSD-licensed inc/remote.h of the FastRPC project, as in
- * bench/dsp/covdsp_probe.c.
+ * The DSP is called through the stub QAIC generates from covhvx.idl, and
+ * libcdsprpc is opened with dlopen by bench/common/remote_dl.c.
  */
 #define _GNU_SOURCE
-#include <dlfcn.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -27,32 +25,15 @@
 #include <string.h>
 #include <time.h>
 
+#include "covhvx.h"
 #include "dspref.h"
 #include "power.h"
+#include "remote_dl.h"
 
-typedef uint64_t remote_handle64;
-typedef struct { void *pv; size_t nLen; } remote_buf;
-typedef union {
-	remote_buf buf;
-	uint32_t h;
-	remote_handle64 h64;
-	struct { int32_t fd; uint32_t offset; } dma;
-} remote_arg;
-
-#define SC_MAKE(m, in, out) ((((uint32_t)(m) & 0x1fu) << 24) | \
-	(((uint32_t)(in) & 0xffu) << 16) | (((uint32_t)(out) & 0xffu) << 8))
-#define DSPRPC_CONTROL_UNSIGNED_MODULE 2
-#define CDSP_DOMAIN_ID 3
 #define COV_MAGIC 0x43485658u
 #define HVX_BIT 0x10u
 #define BLOCK 4096u
 
-typedef int (*ctl_fn)(uint32_t, void *, uint32_t);
-typedef int (*open_fn)(const char *, remote_handle64 *);
-typedef int (*inv_fn)(remote_handle64, uint32_t, remote_arg *);
-typedef int (*close_fn)(remote_handle64);
-
-static inv_fn inv;
 static remote_handle64 handle;
 
 enum { K_FIR, K_DECIMATE, K_FFT, K_S24, K_COUNT };
@@ -85,31 +66,22 @@ static int cmp_u64(const void *a, const void *b)
 	return x < y ? -1 : x > y;
 }
 
-/* One FastRPC call: kernel k, reps repetitions. Returns the rc, and the
- * DSP's cycle count through *cycles. */
+/* One FastRPC call: kernel k, reps repetitions. Lengths are in bytes.
+ * Returns the rc, and the DSP's cycle count through *cycles. */
 static int dsp_run(uint32_t k, uint32_t reps, uint32_t n, const void *in,
                    size_t in_len, const float *coef, size_t coef_len,
                    float *out, size_t out_len, uint64_t *cycles)
 {
-	uint32_t prm[3] = { k, reps, n }, stats[4] = { 0 };
-	remote_arg a[5];
+	unsigned int magic = 0;
 	int rc;
 
-	a[0].buf.pv = prm;
-	a[0].buf.nLen = sizeof prm;
-	a[1].buf.pv = (void *)in;
-	a[1].buf.nLen = in_len;
-	a[2].buf.pv = (void *)coef;
-	a[2].buf.nLen = coef_len;
-	a[3].buf.pv = out;
-	a[3].buf.nLen = out_len;
-	a[4].buf.pv = stats;
-	a[4].buf.nLen = sizeof stats;
-	rc = inv(handle, SC_MAKE(2, 3, 2), a);
-	if (rc == 0 && (stats[2] != COV_MAGIC || stats[3] != 0u)) {
+	*cycles = 0;
+	rc = covhvx_run(handle, k, reps, n, in, (int)in_len, coef,
+	                (int)(coef_len / sizeof(float)), out,
+	                (int)(out_len / sizeof(float)), cycles, &magic);
+	if (rc == 0 && magic != COV_MAGIC) {
 		rc = -1;
 	}
-	*cycles = (uint64_t)stats[1] << 32 | stats[0];
 	return rc;
 }
 
@@ -138,24 +110,15 @@ int main(int argc, char **argv)
 		return 2;
 	}
 
-	void *lib = dlopen("libcdsprpc.so.1", RTLD_NOW);
-	if (!lib) {
-		printf("dlopen failed: %s\nresult ERROR\n", dlerror());
+	if (remote_dl_load() != 0) {
+		printf("result ERROR\n");
 		return 3;
 	}
-	ctl_fn ctl = (ctl_fn)dlsym(lib, "remote_session_control");
-	open_fn op = (open_fn)dlsym(lib, "remote_handle64_open");
-	close_fn cl = (close_fn)dlsym(lib, "remote_handle64_close");
-	inv = (inv_fn)dlsym(lib, "remote_handle64_invoke");
-	if (!ctl || !op || !inv || !cl) {
-		printf("missing symbol in libcdsprpc\nresult ERROR\n");
-		return 3;
-	}
-	struct { int domain; int enable; } ureq = { CDSP_DOMAIN_ID, 1 };
+	struct remote_rpc_control_unsigned_module ureq = { CDSP_DOMAIN_ID, 1 };
 	printf("session_control unsigned rc=0x%x\n",
-	       ctl(DSPRPC_CONTROL_UNSIGNED_MODULE, &ureq, sizeof ureq));
-	int rc = op("file:///libcovhvx_skel.so?covhvx_skel_handle_invoke"
-	            "&_modver=1.0&_dom=cdsp", &handle);
+	       cov_remote_session_control(DSPRPC_CONTROL_UNSIGNED_MODULE, &ureq,
+	                                  sizeof ureq));
+	int rc = covhvx_open(covhvx_URI "&_dom=cdsp", &handle);
 	printf("open rc=0x%x\n", rc);
 	if (rc) {
 		printf("result REFUSED\n");
@@ -329,7 +292,7 @@ int main(int argc, char **argv)
 			free(ns);
 		}
 	}
-	printf("close rc=0x%x\n", cl(handle));
+	printf("close rc=0x%x\n", covhvx_close(handle));
 	printf("result %s\n", failed ? "FAIL" : "PASS");
 	return failed;
 }

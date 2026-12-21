@@ -1,0 +1,48 @@
+Zephyr v4.5.0, drivers/usb/udc/udc_stm32.c: arm endpoint 0's OUT status
+stage for zero bytes, so the OTG cores' DMA mode keeps receiving SETUP
+packets.
+
+udc_ctrl_status_alloc() gives the status stage a buffer of one maximum
+packet, and udc_stm32_initiate_ep_rx() armed the receive for that length.
+With the core's DMA on, ST's HAL re-arms endpoint 0 for SETUP packets after
+an OUT transfer completes only when it was armed for zero bytes
+(PCD_EP_OutXfrComplete_int(), "this is ZLP, so prepare EP0 for next setup"),
+which is how ST's own device library arms a status stage. Armed for 64,
+endpoint 0 stays disabled after the first control read's status stage, and
+the host's next SETUP packet is never delivered: enumeration stopped at the
+configuration descriptor (docs/notes/mcu/usb_dma.md).
+
+Arming for zero changes nothing the core accepts: USB_EPStartXfer() sets
+endpoint 0's transfer size to its maximum packet size whatever length is
+asked. Without DMA, the HAL then also resets the SETUP packet count, as it
+does for ST's library.
+
+Applies on top of 0003.
+
+SPDX-License-Identifier: Apache-2.0
+
+diff --git a/drivers/usb/udc/udc_stm32.c b/drivers/usb/udc/udc_stm32.c
+--- a/drivers/usb/udc/udc_stm32.c
++++ b/drivers/usb/udc/udc_stm32.c
+@@ -598,6 +598,21 @@ static int udc_stm32_initiate_ep_rx(const struct device *dev,
+ 		 * how much data the host wants to send in total.
+ 		 */
+ 		rx_size = MIN(buf->size, UDC_STM32_EP0_MAX_PACKET_SIZE);
++
++		/*
++		 * A status stage carries no data: arm it for zero bytes, as
++		 * ST's own device library does. The core still accepts up
++		 * to one packet, since USB_EPStartXfer() sets endpoint 0's
++		 * transfer size to its maximum packet size whatever the
++		 * length asked for. With the core's DMA on, ST's HAL arms
++		 * endpoint 0 for the next SETUP packet after an OUT transfer
++		 * only if that transfer was armed for zero bytes; armed for
++		 * more, endpoint 0 stays disabled and the next SETUP packet
++		 * is never delivered.
++		 */
++		if (udc_get_buf_info(buf)->status) {
++			rx_size = 0U;
++		}
+ 	} else {
+ 		/* One call to HAL_PCD_EP_Receive() is enough,
+ 		 * the HAL will split in multiple receive transfers

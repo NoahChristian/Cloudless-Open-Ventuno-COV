@@ -7,7 +7,7 @@
 #   sudo udevadm control --reload-rules && sudo udevadm trigger
 #   sudo usermod -aG plugdev arduino          # then log in again
 #
-# The device node is group plugdev, so tools/usblink.py can claim the link
+# The device node is group plugdev, so python/cov/usblink.py can claim the link
 # interface without root.
 #
 # Linux's gs_usb driver knows CANnectivity's own identity only from kernel

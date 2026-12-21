@@ -27,12 +27,24 @@ target_sources(app PRIVATE
   ${REPO}/shared/linkverb.c
   ${REPO}/shared/linkpage.c
   ${REPO}/shared/linkstream.c
+  # Run once at start: the fill and check add with UADD8 here, which no
+  # Linux-side selftest reaches (src/main.c, link_word_check).
+  ${REPO}/shared/linkstream_selftest.c
   src/usb_link.c
+  src/crc_unit.c
   src/handshake.c
   src/acq_run.c
+  src/sysutil.c
   ${REPO}/shared/acq.c
+  ${REPO}/shared/acqframe.c
   ${REPO}/shared/whoami_app.c
   ${REPO}/vendor/whoami-spec/ref/c/whoami_core.c)
+
+# The frame check is computed by the CRC unit (src/crc_unit.c), through the
+# hook in shared/linkframe_port.h.
+target_compile_definitions(app PRIVATE LINKF_CRC16_PORT=1)
+# The USB controller's own DMA engine (Kconfig, COV_USB_DMA).
+target_sources_ifdef(CONFIG_COV_USB_DMA app PRIVATE src/usb_dma.c)
 
 # Each template in pages/ is compiled in as a byte array, included by
 # src/main.c as pages/NAME.inc from the build directory.

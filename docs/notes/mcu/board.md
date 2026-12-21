@@ -11,7 +11,11 @@ definition facts".
 Only what the first image uses: the clock tree, the static random-access
 memory (SRAM) the image runs in, and the USB high-speed port wired to the
 Linux processor. Pins arrive with the verbs that need them, so nothing here
-is a guess about a pin nobody has driven.
+is a guess about a pin nobody has driven. The pins of the stock firmware's
+board duties, the fan, the lights, the power button and their
+inter-integrated circuit (I2C) bus, are
+the ones Arduino's image uses, from the devicetree it ships
+([`sysutil.md`](sysutil.md)).
 
 ## Clocks
 

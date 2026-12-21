@@ -27,9 +27,9 @@ import pathlib
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / "python"))
 
-import linkframe as lf  # noqa: E402
+from cov import linkframe as lf  # noqa: E402
 
 VECTORS = HERE.parent / "tests" / "linkframe" / "vectors.txt"
 

@@ -2,7 +2,7 @@
 
 `shared/linkpage.h`. The microcontroller unit (MCU) renders a Hypertext
 Markup Language (HTML) template with its own live values and the Linux
-processor reads the result out over the link; `tools/pageproxy.py` serves
+processor reads the result out over the link; `python/cov/pageproxy.py` serves
 it over HTTP. The wire format is in
 [`docs/PROTOCOL.md`](../../PROTOCOL.md), "Pages".
 
@@ -49,7 +49,7 @@ reader of one page receive bytes of another.
 
 Each carries a reason string, as every verb refusal does.
 
-| Status | When | `tools/pageproxy.py` serves |
+| Status | When | `python/cov/pageproxy.py` serves |
 |---|---|---|
 | `LINKV_S_BAD_ARGS` "no such page" | the name is valid and not in the table | 404 |
 | `LINKV_S_BAD_ARGS`, other reasons | arguments too short, a bad name, render 0 with an offset, an offset past the end | 502 |

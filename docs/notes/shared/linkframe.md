@@ -182,7 +182,48 @@ and the host tests are what prove the framer.
 
 Whether the H5F5's instruction cache makes placement matter at all is
 unmeasured here. If a later phase finds the framer on its hot path, that is
-the measurement to take before defining either macro.
+the measurement to take before defining either macro. The checksum was found
+on the hot path of the microcontroller unit (MCU) on 2026-12-20, and the
+answer there was to take the table off the MCU rather than move it: see
+"The CRC unit on the MCU".
+
+## The CRC unit on the MCU
+
+Since image 0.6.3 the MCU does not use the table. Its
+build defines `LINKF_CRC16_PORT` (`mcu/CMakeLists.txt`), so
+`linkf_crc16_update()` calls `linkf_port_crc16_update()` in
+`mcu/src/crc_unit.c`, which hands the bytes to the STM32H5F5's cyclic
+redundancy check (CRC) unit, set to this file's definition: polynomial
+0x1021 over 16 bits, no reversal in or out. Linux, the host tools and the
+selftests leave the macro undefined and keep the table, so the bytes on the
+wire are the same either way. `linkf_crc16_table()` is the table path by
+name, for the fallback and for the check below.
+
+**Why.** Measured on 0.6.2 (`docs/MEASURED.md`, "2026-12-20, processor load
+from link transfers"): the table loop was 24% of the MCU's time while it
+streamed 4.8 megabytes (MB) per second, 18% while it received batched sends,
+and 16% while the converter ran at 550 kHz, the three cases that left it
+with little or no idle time. The table is read from flash, one entry for
+every byte.
+
+**Continuing a check.** The unit holds one running value. Each call loads
+the caller's value as the unit's initial value and resets it, which
+continues a check from wherever it was left, so `linkf_crc16_update()` keeps
+its meaning. Each word read from the buffer is byte-swapped before it is
+written, because the unit takes a 32-bit write most significant byte first;
+bytes before the first word boundary and after the last go in one at a time.
+Every caller shares the unit, so each 256-byte piece is taken under one
+spinlock, and 256 bytes bounds how long interrupts are held off.
+
+**The startup check, and the fallback.** Before the USB device starts,
+`crc_unit_init()` compares the unit with the table: the standard check
+string "123456789" must give 0x29B1, and a 299-byte buffer that starts and
+ends off a word boundary and runs past one piece must give the table's
+value, taken whole from 0xFFFF and in two pieces from another starting
+value. Any difference leaves the table in use for every frame. The status
+page's "Check field computed by" row says which, `CRC unit` or `table`. The
+byte order of a 32-bit write is the one assumption here only the chip can
+settle, and that row is where it is read.
 
 ## A read offset, not a ring buffer
 

@@ -66,8 +66,8 @@ void acq_synth_init(struct acq_synth_cfg *cfg)
 		s_state.cfg.channels = 1u;
 	}
 	if (s_state.cfg.sets_per_block == 0u ||
-	    s_state.cfg.sets_per_block > ACQ_SETS_FOR(s_state.cfg.channels)) {
-		s_state.cfg.sets_per_block = ACQ_SETS_FOR(s_state.cfg.channels);
+	    s_state.cfg.sets_per_block > acq_sets_for(s_state.cfg.channels, 4u)) {
+		s_state.cfg.sets_per_block = acq_sets_for(s_state.cfg.channels, 4u);
 	}
 	if (s_state.cfg.period_sets < 4u) {
 		s_state.cfg.period_sets = 4u;

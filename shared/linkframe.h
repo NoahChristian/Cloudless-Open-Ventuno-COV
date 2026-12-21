@@ -67,9 +67,15 @@ extern "C" {
  * all 256 entries from it and compares, so the table cannot drift from the
  * polynomial without a selftest failure. It is exported for that reason and
  * is not meant for ordinary use; it is eight times the work.
+ *
+ * `linkf_crc16_table` is the table path by name. `linkf_crc16_update` is it
+ * too, unless the target computes the check in hardware (LINKF_CRC16_PORT in
+ * linkframe_port.h); a target that does falls back to this one and checks
+ * its hardware against it.
  */
 uint16_t linkf_crc16(const uint8_t *data, size_t len);
 uint16_t linkf_crc16_update(uint16_t crc, const uint8_t *data, size_t len);
+uint16_t linkf_crc16_table(uint16_t crc, const uint8_t *data, size_t len);
 uint16_t linkf_crc16_bitwise(uint16_t crc, const uint8_t *data, size_t len);
 
 /* ------------------------------------------------------------------ encode */
@@ -85,6 +91,19 @@ int linkf_encode(uint8_t type, const void *payload, size_t payload_len,
 
 /* How many bytes linkf_encode will produce for a payload of this size. */
 size_t linkf_encoded_size(size_t payload_len);
+
+/* How many of them come before the payload: 4 in the short form, 6 in the
+ * extended one. */
+size_t linkf_header_size(size_t payload_len);
+
+/*
+ * linkf_encode() for a payload already in place at
+ * out[linkf_header_size(payload_len)]: writes the header in front of it and
+ * the check field after it, so a payload built where it will be sent is
+ * never copied. The same frame, byte for byte, and the same errors.
+ */
+int linkf_encode_in_place(uint8_t type, size_t payload_len, uint8_t *out, size_t out_cap,
+                          size_t *out_len);
 
 /* ------------------------------------------------------------------ decode */
 

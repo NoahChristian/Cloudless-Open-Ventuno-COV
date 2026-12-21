@@ -13,7 +13,7 @@ either board here, and nothing in `STATUS.md` rests on them.
 
 **What this is not.** It is not an implementation of the report format. That is
 `vendor/whoami-spec/ref/c/whoami_core.{c,h}`, which is vendored byte-identical from its
-specification and must never be edited here - `tools/whoami_vendor_check.py`
+specification and must never be edited here - `tools/vendorcheck.py`
 enforces that, and the commit gate runs it. This file is only the glue: it
 assembles the facts **this** project knows and hands them to the core.
 

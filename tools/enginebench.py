@@ -21,9 +21,11 @@ also runs for that many seconds while the board's input power is read
 (bench/power.h). See docs/notes/bench/engines.md, "Reading the report".
 
 The DSP module is built with upstream clang (--hexagon-cc, listing the
-Hexagon target), the Linux programs with an aarch64 gcc (--cc). The GPU
-program needs Khronos's OpenCL headers at build time (--cl-include) and the
-board's libOpenCL.so.1 at run time.
+Hexagon target), the Linux programs with an aarch64 gcc (--cc). The DSP
+interface, bench/hvx/covhvx.idl, is generated with QAIC (--qaic, built by
+tools/qaicbuild.sh; --qaic-wsl). The GPU program needs Khronos's OpenCL
+headers at build time (--cl-include) and the board's libOpenCL.so.1 at run
+time.
 """
 import argparse
 import os
@@ -32,7 +34,11 @@ import sys
 import tempfile
 import time
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TOOLS = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(TOOLS)
+sys.path.insert(0, TOOLS)
+import qaicgen  # noqa: E402  (QAIC generation and the two-step build)
+
 REMOTE = "/tmp/cov-engines"
 SEARCH = "%s;/usr/lib/dsp/cdsp;/usr/lib/dsp" % REMOTE
 ENGINES = ("cpu", "hvx", "gpu")
@@ -79,6 +85,37 @@ def compiler(cc, distro):
     return prefix, path, ver[0] if ver else "(unknown)"
 
 
+def build_hvx(a, tmp):
+    """Generate covhvx with QAIC and build both sides. Returns the module,
+    the Linux program, report lines, and the module's imports."""
+    qaic = qaicgen.Tool(a.qaic, a.qaic_wsl, "enginebench")
+    hexcc = qaicgen.Tool(a.hexagon_cc, a.hexagon_wsl, "enginebench")
+    cc = qaicgen.Tool(a.cc, a.wsl, "enginebench")
+    gen = os.path.join(tmp, "gen-hvx")
+    qaic_ver, g = qaicgen.generate(qaic, os.path.join(REPO, "bench/hvx/covhvx.idl"), gen)
+    dspref = os.path.join(REPO, "shared/dspref.c")
+    skel = os.path.join(tmp, "libcovhvx_skel.so")
+    qaicgen.build(hexcc, HEXAGON_FLAGS,
+                  [os.path.join(REPO, "bench/hvx/covhvx_imp.c"), dspref], [g["skel"]],
+                  [gen, os.path.join(REPO, "bench/hvx/include"), os.path.join(REPO, "shared"),
+                   qaicgen.FASTRPC_INCLUDE, qaicgen.DSP_LIBC_INCLUDE],
+                  qaicgen.SKEL_DEFINES, skel)
+    imports = qaicgen.check_module(hexcc, skel, "covhvx", HEXAGON_IMPORTS_ALLOWED)
+    exe = os.path.join(tmp, "covhvx_bench")
+    qaicgen.build(cc, ["-std=c11", "-D_DEFAULT_SOURCE"] + HOST_FLAGS,
+                  [os.path.join(REPO, "bench/hvx/covhvx_bench.c"), dspref, qaicgen.REMOTE_DL],
+                  [g["stub"]],
+                  [gen, os.path.join(REPO, "bench"), os.path.join(REPO, "shared"),
+                   qaicgen.FASTRPC_INCLUDE, qaicgen.COMMON],
+                  qaicgen.HOST_DEFINES, exe, ["-ldl", "-lm"])
+    report = [
+        "interface compiler: %s, commit %s" % (qaic_ver, qaicgen.pinned_commit()),
+        "dsp compiler: %s, %s" % (hexcc.version(), " ".join(HEXAGON_FLAGS)),
+        "generated code: %s" % " ".join(qaicgen.GENERATED_FLAGS),
+    ]
+    return skel, exe, report, imports
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--adb", default=os.environ.get("ADB", "adb"))
@@ -87,6 +124,8 @@ def main():
     ap.add_argument("--wsl", help="run --cc inside this WSL distribution")
     ap.add_argument("--hexagon-cc", default="clang")
     ap.add_argument("--hexagon-wsl", help="run --hexagon-cc inside this WSL distribution")
+    ap.add_argument("--qaic", help="QAIC, built by tools/qaicbuild.sh (needed for hvx)")
+    ap.add_argument("--qaic-wsl", help="run --qaic inside this WSL distribution")
     ap.add_argument("--cl-include", help="directory holding CL/cl.h (needed for gpu)")
     ap.add_argument("--engines", default=",".join(ENGINES))
     ap.add_argument("--cpus", default="2,4", help="cores for the cpu engine")
@@ -106,6 +145,8 @@ def main():
             sys.exit("enginebench: unknown engine %r (have %s)" % (e, ", ".join(ENGINES)))
     if "gpu" in engines and not a.cl_include:
         sys.exit("enginebench: the gpu engine needs --cl-include")
+    if "hvx" in engines and not a.qaic:
+        sys.exit("enginebench: the hvx engine needs --qaic")
     base = [a.adb] + (["-s", a.serial] if a.serial else [])
     lines = []
 
@@ -137,25 +178,7 @@ def main():
              "-o", host_path(exe), "-lm"], "build of bench/kernels.c")
         built.append(exe)
     if "hvx" in engines:
-        hex_pre, hex_path, hex_ver = compiler(a.hexagon_cc, a.hexagon_wsl)
-        skel = os.path.join(tmp, "libcovhvx_skel.so")
-        run(hex_pre + [a.hexagon_cc] + HEXAGON_FLAGS +
-            ["-I" + hex_path(os.path.join(REPO, "bench/hvx/include")),
-             "-I" + hex_path(os.path.join(REPO, "shared")),
-             hex_path(os.path.join(REPO, "bench/hvx/covhvx_skel.c")),
-             hex_path(os.path.join(REPO, "shared/dspref.c")),
-             "-o", hex_path(skel)], "build of bench/hvx/covhvx_skel.c")
-        llvm_nm = run(hex_pre + [a.hexagon_cc, "-print-prog-name=llvm-nm"],
-                      "finding llvm-nm").strip()
-        nm = hex_pre + [llvm_nm, "-D", "--undefined-only", hex_path(skel)]
-        imports = {l.split()[-1] for l in run(nm, "llvm-nm").splitlines() if l.strip()}
-        if not imports <= HEXAGON_IMPORTS_ALLOWED:
-            sys.exit("enginebench: the DSP module imports %s; only %s are allowed"
-                     % (sorted(imports - HEXAGON_IMPORTS_ALLOWED), sorted(HEXAGON_IMPORTS_ALLOWED)))
-        exe = os.path.join(tmp, "covhvx_bench")
-        run(host_pre + [a.cc, "-std=c11", "-D_DEFAULT_SOURCE"] + HOST_FLAGS + shared +
-            [host_path(os.path.join(REPO, "bench/hvx/covhvx_bench.c")), dspref,
-             "-o", host_path(exe), "-ldl", "-lm"], "build of bench/hvx/covhvx_bench.c")
+        skel, exe, hvx_report, imports = build_hvx(a, tmp)
         built += [skel, exe]
     if "gpu" in engines:
         exe = os.path.join(tmp, "covcl_bench")
@@ -177,7 +200,8 @@ def main():
     emit("user: " + adb("shell", "id -un").strip())
     emit("host compiler: %s, %s" % (host_ver, " ".join(HOST_FLAGS)))
     if "hvx" in engines:
-        emit("dsp compiler: %s, %s" % (hex_ver, " ".join(HEXAGON_FLAGS)))
+        for line in hvx_report:
+            emit(line)
         emit("dsp module imports: %s" % (", ".join(sorted(imports)) or "none"))
         emit("fastrpc package: " + adb("shell", "dpkg-query -W qcom-fastrpc1 2>&1").strip())
     if "gpu" in engines:

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  *
  * GLUE ONLY. The report format is vendor/whoami-spec/ref/c/whoami_core.{c,h},
- * vendored byte-identical and never edited here (tools/whoami_vendor_check.py). This
+ * vendored byte-identical and never edited here (tools/vendorcheck.py). This
  * file assembles the facts THIS project knows and hands them to the core.
  *
  * READY VALUES, ASSEMBLED ONCE: struct whoami_info is filled at init, and

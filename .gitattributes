@@ -11,3 +11,8 @@
 # Check it by counting bytes, not with grep. Eight carriage returns is right:
 #   python -c "print(open('vendor/whoami-spec/tests/corpus/crlf.report','rb').read().count(b'\r'))"
 vendor/whoami-spec/tests/corpus/** -text eol=crlf
+
+# QAIC publishes inc/remote.idl with CRLF line endings: 35 carriage returns.
+# The vendored copy keeps those bytes, so its hash in vendor/qaic/VENDORED
+# matches the upstream blob; converting it would fail tools/vendorcheck.py.
+vendor/qaic/inc/remote.idl -text eol=crlf

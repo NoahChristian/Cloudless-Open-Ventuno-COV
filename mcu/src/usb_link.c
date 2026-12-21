@@ -4,14 +4,16 @@
  *
  * SPDX-License-Identifier: MIT
  *
- * Phase 4 in docs/PLAN.md. OUT: receive buffers one packet long stay
- * queued with the controller, so every packet completes a transfer and the
- * host never has to end a write with a zero-length packet. A filled one is
- * handed to the main thread, which feeds the frame reader and queues it
- * again, so a slow reader makes the host wait (the controller answers NAK)
- * instead of losing bytes. IN: each frame is
- * one transfer, ending in a short packet or, at a multiple of the packet
- * size, a zero-length one, so the host's read always completes.
+ * Phase 4 in docs/PLAN.md. OUT: receive buffers of eight packets stay
+ * queued with the controller. One completes when it fills or when a packet
+ * shorter than the endpoint's maximum ends the host's write, so the host
+ * ends a write whose length is a multiple of the packet size with a
+ * zero-length packet. A completed one is handed to the main thread, which
+ * feeds the frame reader and queues it again, so a slow reader makes the
+ * host wait (the controller answers NAK) instead of losing bytes. IN: a
+ * transfer carries one frame or several, ending in a short packet or, at a
+ * multiple of the packet size, a zero-length one, so the host's read always
+ * completes.
  *
  * See docs/notes/mcu/usb_link.md.
  */
@@ -28,18 +30,31 @@
 #include "usb_link.h"
 
 #define OUT_BUFS     4
+/* Eight high-speed packets. Before 0.6.5 a buffer was one packet, so a
+ * send of 16 frames came in as 32 completions; see docs/notes/mcu/usb_link.md,
+ * "Receive buffers of eight packets". */
+#define OUT_BUF_BYTES USB_LINK_OUT_BYTES_MAX
 
 /*
- * ONE TRANSFER IN FLIGHT. Zephyr's STM32 driver, in handle_msg_data_in(),
- * marks the endpoint idle before it removes the finished buffer; a buffer
- * queued in that window is started at once by udc_stm32_ep_enqueue(), and
- * if the finished one still carries its zero-length-packet flag the driver
- * then starts a zero-length send on an endpoint already sending. With eight
- * in flight, streams of 1024-byte frames stopped for good, intermittently
- * (2026-12-18, docs/MEASURED.md). With one, the next buffer can only be
- * queued after the stack has handed this one back, which is after removal.
+ * SEVERAL TRANSFERS IN FLIGHT NEED zephyr/patches 0001. Unpatched, Zephyr's
+ * STM32 driver starts the zero-length packet that ends a whole-packet
+ * transfer and leaves the endpoint marked idle, so a buffer queued before
+ * that packet completes is started on top of it. With eight in flight,
+ * streams of 1024-byte frames stopped for good, intermittently; image 0.6.8
+ * and earlier kept one. With four, the driver starts the next transfer as
+ * soon as one completes, without waiting for this code to queue it.
+ * See docs/notes/mcu/usb_link.md, "Several transfers in flight".
  */
-#define IN_INFLIGHT  1
+#define IN_INFLIGHT  USB_LINK_IN_INFLIGHT
+/* The largest send: the converter's and the stream verb's transfers. */
+#define IN_BUF_BYTES 4096u
+
+/* The sends come from the link's own pool, as CDC-ACM's and CANnectivity's
+ * do, not the controller's shared one: four of 4 KiB beside the four
+ * receive buffers would leave the shared pool, which Zephyr caps at 32 KiB,
+ * nothing for control transfers. */
+UDC_BUF_POOL_DEFINE(link_in_pool, IN_INFLIGHT, IN_BUF_BYTES,
+		    sizeof(struct udc_buf_info), NULL);
 
 struct link_desc {
 	struct usb_if_descriptor if0;
@@ -113,11 +128,12 @@ static const struct usb_desc_header *const hs_desc[] = {
 
 static struct usbd_class_data *link_c_data;
 static atomic_t enabled;
-static atomic_t out_queued;   /* receive buffers with the controller now */
+static atomic_t out_held;     /* receive buffers queued, or waiting in rx_q */
 static struct k_sem *wake;
 K_MSGQ_DEFINE(rx_q, sizeof(struct net_buf *), OUT_BUFS + 1, 4);
 static K_SEM_DEFINE(in_slots, IN_INFLIGHT, IN_INFLIGHT);
 static struct usb_link_counters counters;
+static atomic_t out_bytes = ATOMIC_INIT(OUT_BUF_BYTES);
 
 static bool is_hs(struct usbd_class_data *c)
 {
@@ -136,27 +152,31 @@ static uint8_t ep_in(struct usbd_class_data *c)
 
 static int queue_out(struct usbd_class_data *c)
 {
-	struct net_buf *buf = usbd_ep_buf_alloc(c, ep_out(c), is_hs(c) ? 512u : 64u);
+	struct net_buf *buf = usbd_ep_buf_alloc(c, ep_out(c), (size_t)atomic_get(&out_bytes));
 	int err;
 
 	if (buf == NULL) {
 		counters.alloc_failures++;
 		return -ENOMEM;
 	}
+	atomic_inc(&out_held);
 	err = usbd_ep_enqueue(c, buf);
 	if (err != 0) {
+		atomic_dec(&out_held);
 		net_buf_unref(buf);
 		return err;
 	}
-	atomic_inc(&out_queued);
 	return 0;
 }
 
-/* Back up to OUT_BUFS queued. A buffer that could not be queued is tried
- * again on the next poll, so a failed allocation never loses one for good. */
+/* Back up to OUT_BUFS held. A buffer stays held until usb_link_poll() has
+ * fed it, so no more than OUT_BUFS can wait in rx_q and none is dropped
+ * there. A buffer that could not be queued is tried again on the next poll,
+ * so a failed allocation never loses one for good.
+ * See docs/notes/mcu/usb_link.md, "Receive buffers". */
 static void top_up_out(struct usbd_class_data *c)
 {
-	while (atomic_get(&enabled) && atomic_get(&out_queued) < OUT_BUFS) {
+	while (atomic_get(&enabled) && atomic_get(&out_held) < OUT_BUFS) {
 		if (queue_out(c) != 0) {
 			break;
 		}
@@ -168,7 +188,6 @@ static int on_request(struct usbd_class_data *const c, struct net_buf *buf, int 
 	struct udc_buf_info *bi = udc_get_buf_info(buf);
 
 	if (bi->ep == ep_out(c)) {
-		atomic_dec(&out_queued);
 		if (err == 0 && atomic_get(&enabled)) {
 			counters.out_transfers++;
 			counters.out_bytes += buf->len;
@@ -180,6 +199,7 @@ static int on_request(struct usbd_class_data *const c, struct net_buf *buf, int 
 			}
 			counters.rx_queue_full++;
 		}
+		atomic_dec(&out_held);
 		net_buf_unref(buf);
 		return 0;
 	}
@@ -191,6 +211,11 @@ static int on_request(struct usbd_class_data *const c, struct net_buf *buf, int 
 	}
 	net_buf_unref(buf);
 	k_sem_give(&in_slots);
+	/* A sender that found the slot taken and did not wait for it is woken
+	 * here, now that it is free (mcu/src/acq_run.c). */
+	if (wake != NULL) {
+		k_sem_give(wake);
+	}
 	return 0;
 }
 
@@ -255,6 +280,7 @@ size_t usb_link_poll(void (*feed)(const uint8_t *data, size_t n))
 		feed(buf->data, buf->len);
 		total += buf->len;
 		net_buf_unref(buf);
+		atomic_dec(&out_held);
 	}
 	if (link_c_data != NULL) {
 		top_up_out(link_c_data);
@@ -272,16 +298,23 @@ int usb_link_send(const uint8_t *data, size_t n, k_timeout_t wait)
 	if (c == NULL || !atomic_get(&enabled)) {
 		return -ENOTCONN;
 	}
+	if (n > IN_BUF_BYTES) {
+		return -EMSGSIZE;
+	}
 	if (k_sem_take(&in_slots, wait) != 0) {
 		counters.in_busy++;
 		return -EAGAIN;
 	}
-	buf = usbd_ep_buf_alloc(c, ep_in(c), n);
+	/* in_slots lets no more senders past than the pool has buffers, and
+	 * on_request() frees a buffer before it gives its slot back, so this
+	 * finds one free. A failure is counted all the same. */
+	buf = net_buf_alloc(&link_in_pool, K_NO_WAIT);
 	if (buf == NULL) {
 		counters.alloc_failures++;
 		k_sem_give(&in_slots);
 		return -ENOMEM;
 	}
+	udc_get_buf_info(buf)->ep = ep_in(c);
 	net_buf_add_mem(buf, data, n);
 	mps = is_hs(c) ? 512u : 64u;
 	if (n == 0u || (n % mps) == 0u) {
@@ -298,4 +331,36 @@ int usb_link_send(const uint8_t *data, size_t n, k_timeout_t wait)
 const struct usb_link_counters *usb_link_counters(void)
 {
 	return &counters;
+}
+
+int usb_link_hold(unsigned int n, k_timeout_t wait)
+{
+	for (unsigned int i = 0; i < n; i++) {
+		if (k_sem_take(&in_slots, wait) != 0) {
+			usb_link_release(i);
+			return -EAGAIN;
+		}
+	}
+	return 0;
+}
+
+void usb_link_release(unsigned int n)
+{
+	for (unsigned int i = 0; i < n; i++) {
+		k_sem_give(&in_slots);
+	}
+}
+
+int usb_link_set_out_bytes(size_t n)
+{
+	if (n < 512u || n > OUT_BUF_BYTES || (n % 512u) != 0u) {
+		return -EINVAL;
+	}
+	atomic_set(&out_bytes, (atomic_val_t)n);
+	return 0;
+}
+
+size_t usb_link_out_bytes(void)
+{
+	return (size_t)atomic_get(&out_bytes);
 }

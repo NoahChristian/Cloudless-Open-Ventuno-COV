@@ -40,6 +40,8 @@ and read out over USB by the Linux processor, which serves it here.</p>
 <table>
 <tr><th>Frames received</th><td><!--#echo var="link_frames" --></td></tr>
 <tr><th>Frames refused for their check field</th><td><!--#echo var="link_crc_errors" --></td></tr>
+<tr><th>Check field computed by</th><td><!--#echo var="link_crc_path" --></td></tr>
+<tr><th>Test data written and checked by</th><td><!--#echo var="link_word_check" --></td></tr>
 <tr><th>Transfers in, out</th><td><!--#echo var="link_out_transfers" -->, <!--#echo var="link_in_transfers" --></td></tr>
 <tr><th>Sends that found no free slot</th><td><!--#echo var="link_in_busy" --></td></tr>
 <tr><th>Failed sends</th><td><!--#echo var="link_in_errors" --></td></tr>

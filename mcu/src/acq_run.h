@@ -16,10 +16,12 @@
 /* The stream number acquisition blocks carry (shared/linkstream.h). */
 #define ACQ_RUN_STREAM 3u
 
-/* `wake` is given each time a block is ready to send. */
+/* `wake` is given each time a transfer's worth of blocks is ready to send,
+ * and when a run ends. */
 int acq_run_init(struct k_sem *wake);
 
-/* Main thread, after each wake: send the block waiting in the slot, if any. */
+/* Main thread, after each wake: send one waiting transfer, if the link has
+ * room for it. */
 void acq_run_service(void);
 
 /* The `acq` verb, in shared/linkverb.h's shape. */

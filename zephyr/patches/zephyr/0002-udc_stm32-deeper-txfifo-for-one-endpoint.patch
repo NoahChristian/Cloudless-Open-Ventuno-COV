@@ -1,0 +1,63 @@
+Zephyr v4.5.0, drivers/usb/udc: a deeper TxFIFO for one IN endpoint of the
+OTG cores, chosen by address in Kconfig.
+
+udc_stm32_ep_mem_config() gives every IN endpoint a TxFIFO of one packet, or
+two for packets of 256 bytes or less. With one 512-byte packet of room, the
+driver refills the FIFO after every high-speed packet, and the host meets
+NAK in between. UDC_STM32_OTG_TXFIFO_DEEP_EP and _DEEP_SIZE give one endpoint
+more (docs/notes/mcu/usb_link.md, "A deeper transmit buffer").
+
+Applies on top of 0001. Upstream main as of 2026-12-16 (d75a7140cd) sizes
+TxFIFOs the same way.
+
+SPDX-License-Identifier: Apache-2.0
+
+diff --git a/drivers/usb/udc/Kconfig.stm32 b/drivers/usb/udc/Kconfig.stm32
+--- a/drivers/usb/udc/Kconfig.stm32
++++ b/drivers/usb/udc/Kconfig.stm32
+@@ -74,6 +74,30 @@ config UDC_STM32_OTG_RXFIFO_BASELINE_SIZE
+ 	  configuration (e.g., number of endpoints implemented).
+ 
+ 	  Refer to STM32 Reference Manuals for more details about the RxFIFO.
++
++config UDC_STM32_OTG_TXFIFO_DEEP_EP
++	hex "IN endpoint given a deeper TxFIFO"
++	default 0x0
++	range 0x0 0x8f
++	help
++	  The address of one IN endpoint, such as 0x84, whose TxFIFO is
++	  UDC_STM32_OTG_TXFIFO_DEEP_SIZE bytes instead of one packet, or two
++	  for packets of 256 bytes or less. With room for several packets,
++	  the core can send them back to back while the driver refills the
++	  FIFO, instead of answering the host with NAK between packets.
++	  0x0 gives no endpoint a deeper TxFIFO.
++
++	  The endpoint's address is the one the device stack assigns, which
++	  depends on the order the classes are registered in.
++
++config UDC_STM32_OTG_TXFIFO_DEEP_SIZE
++	int "Size of that TxFIFO (in bytes)"
++	default 1536
++	help
++	  The size of the TxFIFO of UDC_STM32_OTG_TXFIFO_DEEP_EP. A value
++	  smaller than what the endpoint would get anyway is ignored. The
++	  endpoint fails to enable if the controller's FIFO memory has no
++	  room left for it.
+ endmenu
+ 
+ menu "ST USB options"
+diff --git a/drivers/usb/udc/udc_stm32.c b/drivers/usb/udc/udc_stm32.c
+--- a/drivers/usb/udc/udc_stm32.c
++++ b/drivers/usb/udc/udc_stm32.c
+@@ -1083,6 +1083,11 @@ static int udc_stm32_ep_mem_config(const struct device *dev,
+ 
+ 	words = DIV_ROUND_UP(MIN(udc_mps_ep_size(ep_cfg), cfg->ep_mps), 4U);
+ 	words = (words <= 64) ? words * 2 : words;
++#if CONFIG_UDC_STM32_OTG_TXFIFO_DEEP_EP != 0
++	if (ep_cfg->addr == CONFIG_UDC_STM32_OTG_TXFIFO_DEEP_EP) {
++		words = MAX(words, DIV_ROUND_UP(CONFIG_UDC_STM32_OTG_TXFIFO_DEEP_SIZE, 4U));
++	}
++#endif
+ 
+ 	ret = sys_bitarray_alloc(cfg->sram_bitmap, words, &offset);
+ 	if (ret != 0) {

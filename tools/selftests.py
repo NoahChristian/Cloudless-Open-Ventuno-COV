@@ -8,11 +8,13 @@ SPDX-License-Identifier: MIT
 No board, no toolchain, standard library only. Continuous integration runs
 exactly this, so a local pass and a pass there are the same list.
 
-THE LIST IS DISCOVERED, NOT WRITTEN DOWN. Every tools/*.py that mentions
-`--selftest` is run with it, and every tools/test_*.py is run bare. A new
-tool with a selftest joins without anyone editing this file. The commands in
-EXTRA are the ones QUICKSTART.md lists that take a subcommand rather than the
-flag, and those have to be named.
+THE LIST IS DISCOVERED, NOT WRITTEN DOWN. Every tools/*.py and python/*.py
+that mentions `--selftest` is run with it, every module of the package in
+python/cov that mentions it is run as `python -m cov.NAME --selftest`, and
+every tools/test_*.py is run bare. A new tool with a selftest joins without
+anyone editing this file. The commands in EXTRA are the ones QUICKSTART.md
+lists that take a subcommand rather than the flag, and those have to be
+named.
 
 ONE LINE PER TEST, PASSES INCLUDED. The passes are what show a test ran.
 
@@ -34,41 +36,57 @@ import time
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(TOOLS)
+PYTHON = os.path.join(REPO, "python")
 SELF = os.path.basename(__file__)
 
 EXTRA = [
-    ["whoami_vendor_check.py"],
+    ["vendorcheck.py"],
     ["ledgercheck.py"],
 ]
 
-MIN_RUNS = 20
+MIN_RUNS = 25
 TIMEOUT_S = 300
 
 
+def mentions_selftest(path):
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return "--selftest" in f.read()
+
+
 def discover():
+    """(label, arguments after the interpreter) for every test found."""
     runs = []
     for path in sorted(glob.glob(os.path.join(TOOLS, "*.py"))):
         name = os.path.basename(path)
         if name == SELF:
             continue
         if name.startswith("test_"):
-            runs.append([name])
-            continue
-        with open(path, encoding="utf-8", errors="replace") as f:
-            if "--selftest" in f.read():
-                runs.append([name, "--selftest"])
-    return runs + EXTRA
+            runs.append((name, [path]))
+        elif mentions_selftest(path):
+            runs.append((name + " --selftest", [path, "--selftest"]))
+    for path in sorted(glob.glob(os.path.join(PYTHON, "*.py"))):
+        if mentions_selftest(path):
+            runs.append((os.path.basename(path) + " --selftest", [path, "--selftest"]))
+    for path in sorted(glob.glob(os.path.join(PYTHON, "cov", "*.py"))):
+        module = "cov." + os.path.splitext(os.path.basename(path))[0]
+        if mentions_selftest(path):
+            runs.append((module + " --selftest", ["-m", module, "--selftest"]))
+    for argv in EXTRA:
+        runs.append((" ".join(argv), [os.path.join(TOOLS, argv[0])] + argv[1:]))
+    return runs
 
 
 def main():
     runs = discover()
     failed = []
-    for argv in runs:
-        label = " ".join(argv)
+    # The package's modules import each other as cov.NAME, from this checkout.
+    env = dict(os.environ)
+    env["PYTHONPATH"] = PYTHON + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    for label, args in runs:
         start = time.monotonic()
         try:
-            p = subprocess.run([sys.executable, os.path.join(TOOLS, argv[0])]
-                               + argv[1:], cwd=REPO, stdin=subprocess.DEVNULL,
+            p = subprocess.run([sys.executable] + args, cwd=REPO, env=env,
+                               stdin=subprocess.DEVNULL,
                                capture_output=True, text=True,
                                timeout=TIMEOUT_S)
             rc, out = p.returncode, p.stdout + p.stderr

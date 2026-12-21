@@ -17,6 +17,7 @@
 #include <string.h>
 
 #include "acq.h"
+#include "acqframe.h"
 #include "dspref.h"
 #include "linkframe.h"
 #include "linkpage.h"
@@ -70,6 +71,8 @@ int main(int argc, char **argv)
 	fails += report("linkstatus", n, links_selftest_failed_case);
 	n = acq_selftest();
 	fails += report("acq", n, acq_selftest_failed_case);
+	n = acqf_selftest();
+	fails += report("acqframe", n, acqf_selftest_failed_case);
 	n = whoami_app_selftest();
 	fails += report("whoami_app", n, whoami_app_selftest_failed_case);
 	n = dspref_selftest();

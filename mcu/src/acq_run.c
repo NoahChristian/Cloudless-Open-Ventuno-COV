@@ -1,18 +1,21 @@
 /*
- * The MCU's analog-to-digital converter through the acq seam (Phase 6).
+ * The MCU's analog-to-digital converters through the acq seam (Phase 6).
  *
  * SPDX-License-Identifier: MIT
  *
- * TIM6 triggers the analog-to-digital converter (ADC) ADC1 on PA4 and steps
- * a triangle from the digital-to-analog converter (DAC) DAC1 on the same
- * pin. The general-purpose direct memory access (GPDMA) controller copies
- * each result into a two-half circular buffer; at each half the callback
- * closes one acq block, timed by the cycle counter (shared/acq.h, invariant
- * 1), and queues it without waiting, dropping and counting it when the queue
- * is full (invariant 4). Every block is numbered when it is made. The main
- * thread sends up to 4096 bytes of queued blocks per USB transfer. The timer,
- * ADC and DAC use ST's low-layer (LL) helpers; the transfers use Zephyr's
- * GPDMA driver. See docs/notes/mcu/acq_run.md, "The signal path".
+ * TIM6 triggers the analog-to-digital converter (ADC) ADC1 on PA4 and, for a
+ * second channel, ADC2 on PA5 at the same instants. TIM7, counting with TIM6
+ * a little behind it, steps a triangle from each channel of the
+ * digital-to-analog converter (DAC) DAC1 on the same pins.
+ * Above what one converter can take, ADC1 and ADC2 read PA4 in turn.
+ * The general-purpose direct memory access (GPDMA) controller copies each
+ * result into a two-half circular buffer, already in the wire's layout. At
+ * each half the callback writes that block's whole frame into a 4096-byte
+ * transfer buffer (shared/acqframe.h), timed by the cycle counter
+ * (shared/acq.h, invariant 1), and drops and counts it when every buffer is
+ * waiting to be sent (invariant 4). The main thread sends the full buffers.
+ * The timer, ADCs and DAC use ST's low-layer (LL) helpers; the transfers use
+ * Zephyr's GPDMA driver. See docs/notes/mcu/acq_run.md, "The signal path".
  */
 
 #include "acq_run.h"
@@ -29,16 +32,15 @@
 #include <stm32_ll_bus.h>
 #include <stm32_ll_dac.h>
 #include <stm32_ll_dma.h>
+#include <stm32_ll_rcc.h>
 #include <stm32_ll_tim.h>
 
 #include "acq.h"
-#include "linkframe.h"
-#include "linkstream.h"
+#include "acqframe.h"
 #include "linkverb.h"
 #include "usb_link.h"
 
-/* One channel, so a block holds ACQ_SETS_FOR(1) sets: one block per half. */
-#define SETS ACQ_SETS_FOR(1u)
+#define CH_MAX 2u
 
 /* TIM6 counts APB1's timer clock: the bus clock, doubled when APB1 is
  * divided. Every block's measured interval checks this against the cycle
@@ -47,62 +49,159 @@
 #define APB1_DIV DT_PROP(DT_NODELABEL(rcc), apb1_prescaler)
 #define TIM_HZ   (APB1_DIV == 1 ? RCC_HZ : 2u * (RCC_HZ / APB1_DIV))
 
-/* The converter could take 2.4 million samples a second: 12.5 sampling
- * cycles plus 12.5 to convert, at HCLK/4 = 60 MHz. The processor cannot. At
- * 2.4 MHz the DMA callback left the main thread no time, so the request to
- * stop was never read and only a reset ended the run; at 1.2 MHz the
- * callback missed halves. 800 kHz is the fastest rate measured with neither
- * (docs/MEASURED.md, Phase 6). */
-#define MAX_RATE_HZ 800000u
+/* Paced by TIM6, the converters run from HCLK/4, so a converter cycle is four
+ * timer clocks. A conversion is its sampling time plus 12.5 cycles, and PA4
+ * and PA5 are slow channels, which need 61 ns of sampling with a 47 ohm
+ * source (DS14971 Table 97): 12.5 cycles while a sample's period allows
+ * them, 6.5 above 2.4 MHz. Above 3.158 MHz, one channel only, ADC1 and ADC2
+ * read PA4 in turn and run continuously from TIM6's first trigger, each
+ * starting its next conversion as its last ends: two samples every
+ * TURNS_CYCLES converter cycles. The converter clock alone sets that rate,
+ * so taking turns, the converters run from PLL2's R output, set for each
+ * run to TURNS_CYCLES * TIM_HZ / pair, where pair is the timer clocks a pair
+ * of samples takes at the rate asked. The datasheet's ceiling for the
+ * converter clock, ADC_KER_MAX_HZ, sets the fastest such rate. See
+ * docs/notes/mcu/acq_run.md, "Two converters on one pin" and "The
+ * converters' clock". */
+#define CONV_LONG      100u   /* timer clocks: 12.5 sampling + 12.5 */
+#define CONV_SHORT     76u    /* 6.5 sampling + 12.5 */
+#define TURNS_CYCLES   19u    /* converter cycles: 6.5 sampling + 12.5 */
+#define GAP_FIXED      7u
+#define GAP_TURNS      10u    /* ADC2's start after ADC1's, converter cycles */
+#define ADC_KER_MAX_HZ 75000000u
+BUILD_ASSERT(TIM_HZ == RCC_HZ && DT_PROP(DT_NODELABEL(rcc), ahb_prescaler) == 1,
+	     "the converter timing assumes TIM6 counts HCLK");
+
+/* PLL2 takes the crystal divided by PLL2_M to a 12 MHz reference, inside its
+ * 8 to 16 MHz input range, and its oscillator runs between PLL2_VCO_MIN_HZ
+ * and 560 MHz in the wide range (RM0517 11.4.5). */
+#define HSE_HZ          DT_PROP(DT_NODELABEL(clk_hse), clock_frequency)
+#define PLL2_REF_HZ     12000000u
+#define PLL2_M          (HSE_HZ / PLL2_REF_HZ)
+#define PLL2_VCO_MIN_HZ 128000000u
+#define PLL2_FRAC_ONE   8192u
+BUILD_ASSERT(HSE_HZ % PLL2_REF_HZ == 0u && PLL2_M >= 1u && PLL2_M <= 63u,
+	     "PLL2's reference is the crystal divided by a whole number");
+
+/* TIM7 steps the DAC's triangle, counting with TIM6 and struct pace's
+ * dac_lag behind it, so that a step lands after the converters' sampling
+ * window closes and not in it: the step's glitch otherwise reads in the
+ * sample, up to 40 codes on every eighth code. Paced, the window opens up
+ * to 2.25 converter cycles after TIM6's edge (ADC_LAT_TCK, DS14971's
+ * tLATR) and lasts the sampling time; the DAC moves 7 of its cycles after
+ * TIM7's edge with its slowest update timing (DAC_LAT_TCK, RM0517 Table
+ * 316). The step then comes STEP_MARGIN_TCK timer clocks after the window
+ * ends. See docs/notes/mcu/acq_run.md, "The outliers". */
+#define ADC_LAT_TCK     9u
+#define DAC_LAT_TCK     7u
+#define STEP_MARGIN_TCK 8u
 /* Slow enough that a block takes seconds; fast enough to stay well inside
  * one wrap of the 32-bit cycle counter. */
 #define MIN_RATE_HZ 10u
 
+/* A block holds at least SETS_MIN sets, and as many more as keep it to
+ * 1/BLOCKS_HZ of a second, up to what one frame carries. See
+ * docs/notes/mcu/acq_run.md, "Block size". */
+#define SETS_MIN  48u
+#define BLOCKS_HZ 20u
+
+/* The two halves of the largest block: 198 sets of two 16-bit channels. */
+#define HALF_MAX 792u
+
+/* Frames are gathered into transfers of up to TBUF_BYTES, holding a run's
+ * blocks for at most BATCH_US, where its blocks are that short. See
+ * docs/notes/mcu/acq_run.md, "Why several blocks per transfer". */
+#define TBUF_N     16u
+#define TBUF_BYTES 4096u
+#define BATCH_US   2000u
+
+/* Callbacks with the main thread never in acq_run_service() before the run
+ * stops itself. See docs/notes/mcu/acq_run.md, "When the main thread cannot
+ * run". */
+#define UNSERVICED_MAX 4096u
+
 #define DMA_CHANNEL 7u
-#define SEND_WAIT K_MSEC(100)
 #define DAC_BASE 1536u
+/* Codes at the converters' rails, which flag a set ACQ_F_CLIPPED. */
+#define CODE_LO 0u
+#define CODE_HI 4095u
 
 static const struct device *const dma = DEVICE_DT_GET(DT_NODELABEL(gpdma1));
 
-static uint16_t dma_buf[2u * SETS] __aligned(4);
+/* Channel c's DAC channel and triangle: A1's half as tall as A0's, so that
+ * channels read the wrong way round fail a reader's check. */
+static const uint32_t dac_ch[CH_MAX] = { LL_DAC_CHANNEL_1, LL_DAC_CHANNEL_2 };
+static const uint32_t tri_ll[CH_MAX] = { LL_DAC_TRIANGLE_AMPLITUDE_1023,
+					 LL_DAC_TRIANGLE_AMPLITUDE_511 };
+static const uint16_t tri_amp[CH_MAX] = { 1023u, 511u };
+
+/* How a run uses the converters: ADC1 alone, ADC1 and ADC2 at the same
+ * instants on PA4 and PA5, or both on PA4 in turn. */
+enum { CONV_NONE, CONV_ONE, CONV_PAIR, CONV_TURNS };
+
+/* How a run is paced. */
+struct pace {
+	uint32_t psc;
+	uint32_t arr;
+	uint32_t smp;          /* LL_ADC_SAMPLINGTIME_* */
+	uint8_t conv;          /* CONV_* */
+	uint8_t gap;           /* CONV_TURNS: converter cycles from ADC1 to ADC2 */
+	uint8_t per_trigger;   /* samples each TIM6 trigger yields */
+	uint16_t pair;         /* CONV_TURNS: timer clocks a pair; else 0, HCLK/4 */
+	uint16_t dac_lag;      /* TIM7's update after TIM6's, prescaled clocks */
+};
+
+/* ADC_CCR's DELAY for 1 to 12 cycles. */
+static const uint32_t delay_ll[] = {
+	LL_ADC_MULTI_TWOSMP_DELAY_1CYCLE,   LL_ADC_MULTI_TWOSMP_DELAY_2CYCLES,
+	LL_ADC_MULTI_TWOSMP_DELAY_3CYCLES,  LL_ADC_MULTI_TWOSMP_DELAY_4CYCLES,
+	LL_ADC_MULTI_TWOSMP_DELAY_5CYCLES,  LL_ADC_MULTI_TWOSMP_DELAY_6CYCLES,
+	LL_ADC_MULTI_TWOSMP_DELAY_7CYCLES,  LL_ADC_MULTI_TWOSMP_DELAY_8CYCLES,
+	LL_ADC_MULTI_TWOSMP_DELAY_9CYCLES,  LL_ADC_MULTI_TWOSMP_DELAY_10CYCLES,
+	LL_ADC_MULTI_TWOSMP_DELAY_11CYCLES, LL_ADC_MULTI_TWOSMP_DELAY_12CYCLES,
+};
+
+static uint32_t dma_words[2u * HALF_MAX / 4u];
 static struct k_sem *main_wake;
 static struct k_spinlock lock;
 static bool hw_ready;
+static uint8_t conv_set;   /* CONV_*, as the converters are now set up */
+static uint8_t gap_set;    /* and their gap, for CONV_TURNS */
+static uint16_t pair_set;  /* and their clock, as struct pace's pair */
 
 /* Written by the DMA callback while running; read under `lock`. */
 static struct {
 	bool running;
+	bool both;              /* ADC2 converts too */
+	uint8_t channels;
+	uint8_t per_transfer;   /* blocks gathered into one transfer */
+	uint16_t half_bytes;
+	struct acqf_plan plan;
 	uint32_t target;        /* blocks to make, 0 for no limit */
 	uint32_t seq;           /* the next block's production number */
 	uint64_t t_prev_us;
 	uint32_t cyc_hi;        /* cycle counter extended to 64 bits */
 	uint32_t cyc_last;
+	uint32_t unserviced;    /* callbacks since the main thread's last service */
 	struct acq_limits limits;
 	struct acq_stats stats;
 	uint32_t dma_overruns;  /* halves the DMA wrote over before they were read */
-	uint32_t adc_overruns;  /* conversions the ADC overwrote before the DMA took them */
+	uint32_t adc_overruns;  /* conversions overwritten before the DMA took them */
 	uint32_t dma_errors;
 	uint32_t clipped_sets;
 } run;
 
-static struct acq_block work;
-
-/* Encoded blocks waiting to be sent. The DMA callback fills q[head] and then
- * advances head; the main thread reads q[tail] and then advances tail. */
-#define QCAP 64u
-#define ENC_MAX (16u + SETS * 4u + SETS)    /* shared/acq.h, the wire layout */
-static struct {
-	uint32_t seq;
-	uint16_t len;
-	uint8_t data[ENC_MAX];
-} q[QCAP];
-static uint32_t q_head;
-static uint32_t q_tail;
-static uint32_t q_dropped;    /* blocks made with the queue full */
+/* Transfer buffers. The callback writes frames into tbuf[tb_w % TBUF_N] and
+ * advances tb_w when it is full; those from tb_r up to tb_w are waiting, and
+ * the main thread sends tbuf[tb_r % TBUF_N] and then advances tb_r. */
+static uint8_t tbuf[TBUF_N][TBUF_BYTES] __aligned(4);
+static uint16_t tb_len[TBUF_N];
+static uint8_t tb_blocks[TBUF_N];
+static uint32_t tb_w;
+static uint32_t tb_r;
+static uint32_t waiting;      /* blocks written and not yet sent */
+static uint32_t q_dropped;    /* blocks made with every buffer waiting */
 static uint32_t q_high;       /* the most blocks ever waiting at once */
-
-/* One USB transfer's worth of frames; a block's frame is about 270 bytes. */
-#define STAGE_BYTES 4096u
 
 /* Main thread only. */
 static uint32_t sent;            /* blocks in transfers the link accepted */
@@ -119,14 +218,40 @@ static uint64_t now_us(void)
 	return k_cyc_to_us_floor64(((uint64_t)run.cyc_hi << 32) | c);
 }
 
+/* One block's frame, at the end of the transfer buffer being filled.
+ * Returns true when that buffer is now full. */
+static bool put_frame(const uint16_t *src, uint32_t seq, uint32_t interval)
+{
+	uint32_t b = tb_w % TBUF_N;
+	uint8_t *f = &tbuf[b][tb_len[b]];
+	k_spinlock_key_t key;
+	bool full = false;
+
+	acqf_open(&run.plan, f, seq, run.t_prev_us, interval);
+	run.clipped_sets += (uint32_t)acqf_put_u16(&run.plan, f, src, CODE_LO, CODE_HI);
+	acqf_seal(&run.plan, f);
+	key = k_spin_lock(&lock);
+	tb_len[b] += run.plan.frame;
+	if (++tb_blocks[b] >= run.per_transfer) {
+		tb_w++;
+		full = true;
+	}
+	if (++waiting > q_high) {
+		q_high = waiting;
+	}
+	k_spin_unlock(&lock, key);
+	return full;
+}
+
 static void dma_cb(const struct device *dev, void *user, uint32_t ch, int status)
 {
-	k_spinlock_key_t key;
 	struct dma_status st;
 	uint32_t half;
+	uint32_t interval;
 	uint64_t now;
 	uint32_t seq;
 	bool late = false;
+	bool wake = false;
 
 	ARG_UNUSED(user);
 	if (status == DMA_STATUS_BLOCK) {
@@ -144,57 +269,46 @@ static void dma_cb(const struct device *dev, void *user, uint32_t ch, int status
 	/* The DMA should now be filling the other half. If it is back in this
 	 * one, part of this half was overwritten before it could be read. */
 	if (dma_get_status(dev, ch, &st) == 0) {
-		uint32_t pos = (sizeof(dma_buf) - st.pending_length) / sizeof(dma_buf[0]);
+		uint32_t pos = 2u * run.half_bytes - st.pending_length;
 
-		late = (pos / SETS) % 2u == half;
+		late = (pos / run.half_bytes) % 2u == half;
 	}
-	if (LL_ADC_IsActiveFlag_OVR(ADC1)) {
+	if (LL_ADC_IsActiveFlag_OVR(ADC1) != 0u ||
+	    (run.both && LL_ADC_IsActiveFlag_OVR(ADC2) != 0u)) {
 		LL_ADC_ClearFlag_OVR(ADC1);
+		if (run.both) {
+			LL_ADC_ClearFlag_OVR(ADC2);
+		}
 		run.adc_overruns++;
 	}
 	seq = run.seq++;
 	if (late) {
 		run.dma_overruns++;
-	} else {
-		const uint16_t *s = &dma_buf[half * SETS];
-
-		(void)acq_begin(&work, run.t_prev_us, 1u);
-		for (uint32_t i = 0; i < SETS; i++) {
-			int32_t v = s[i];
-			uint8_t flag = (v == 0 || v == 4095) ? ACQ_F_CLIPPED : ACQ_F_GOOD;
-
-			if (flag != ACQ_F_GOOD) {
-				run.clipped_sets++;
-			}
-			(void)acq_push(&work, &v, flag);
-		}
-		if (acq_close(&work, now, &run.limits, &run.stats) == ACQ_OK) {
-			uint32_t used;
-			size_t en = 0;
-
-			key = k_spin_lock(&lock);
-			used = q_head - q_tail;
-			k_spin_unlock(&lock, key);
-			if (used >= QCAP) {
-				q_dropped++;
-			} else if (acq_encode(&work, q[q_head % QCAP].data, ENC_MAX, &en) ==
-				   ACQ_OK) {
-				q[q_head % QCAP].seq = seq;
-				q[q_head % QCAP].len = (uint16_t)en;
-				key = k_spin_lock(&lock);
-				q_head++;
-				if (used + 1u > q_high) {
-					q_high = used + 1u;
-				}
-				k_spin_unlock(&lock, key);
-				k_sem_give(main_wake);
-			}
+	} else if (acq_judge(run.t_prev_us, now, &run.limits, &run.stats, &interval) == ACQ_OK) {
+		if (tb_w - tb_r >= TBUF_N) {
+			q_dropped++;
+			wake = true;   /* a link that stalls is not a main thread that cannot run */
+		} else {
+			wake = put_frame((const uint16_t *)((const uint8_t *)dma_words +
+							    half * run.half_bytes),
+					 seq, interval);
 		}
 	}
 	run.t_prev_us = now;
-	if (run.target != 0u && run.seq >= run.target) {
+	/* Only blocks waiting to be sent give the main thread work; with none,
+	 * a main thread that has not run is not one that cannot. */
+	if (waiting == 0u) {
+		run.unserviced = 0u;
+	}
+	if (++run.unserviced >= UNSERVICED_MAX ||
+	    (run.target != 0u && run.seq >= run.target)) {
 		LL_TIM_DisableCounter(TIM6);
+		LL_TIM_DisableCounter(TIM7);
 		run.running = false;
+		wake = true;   /* so the main thread sends what is left */
+	}
+	if (wake) {
+		k_sem_give(main_wake);
 	}
 }
 
@@ -209,30 +323,142 @@ static void dma_cb(const struct device *dev, void *user, uint32_t ch, int status
 	})
 
 /*
- * With its triangle on, the DAC outputs DAC_BASE plus a counter that moves
- * only on a TIM6 trigger, so a value written while the timer is stopped is
- * not what the pin shows. Holding turns the triangle and the trigger off,
- * which makes the written value reach the pin at once.
+ * With its triangle on, a DAC channel outputs DAC_BASE plus a counter that
+ * moves only on a TIM7 trigger, so a value written while the timer is stopped
+ * is not what the pin shows. Holding turns the triangle and the trigger off,
+ * which makes the written value reach the pin at once. A channel past the
+ * run's count is left off, so PA5 is driven only by a run that reads it.
  */
-static void dac_hold(void)
+static void dac_hold(uint8_t channels)
 {
-	LL_DAC_Disable(DAC1, LL_DAC_CHANNEL_1);
-	LL_DAC_DisableTrigger(DAC1, LL_DAC_CHANNEL_1);
-	LL_DAC_SetWaveAutoGeneration(DAC1, LL_DAC_CHANNEL_1, LL_DAC_WAVE_AUTO_GENERATION_NONE);
-	LL_DAC_ConvertData12RightAligned(DAC1, LL_DAC_CHANNEL_1, DAC_BASE);
-	LL_DAC_Enable(DAC1, LL_DAC_CHANNEL_1);
+	for (uint8_t c = 0; c < CH_MAX; c++) {
+		LL_DAC_Disable(DAC1, dac_ch[c]);
+		LL_DAC_DisableTrigger(DAC1, dac_ch[c]);
+		LL_DAC_SetWaveAutoGeneration(DAC1, dac_ch[c], LL_DAC_WAVE_AUTO_GENERATION_NONE);
+		if (c < channels) {
+			LL_DAC_ConvertData12RightAligned(DAC1, dac_ch[c], DAC_BASE);
+			LL_DAC_Enable(DAC1, dac_ch[c]);
+		}
+	}
 	k_busy_wait(LL_DAC_DELAY_STARTUP_VOLTAGE_SETTLING_US + 12u);
 }
 
-/* A triangle 1023 codes above DAC_BASE, one step per TIM6 update. */
-static void dac_triangle(void)
+/* Each channel's triangle above DAC_BASE, one step per TIM7 update. */
+static void dac_triangle(uint8_t channels)
 {
-	LL_DAC_Disable(DAC1, LL_DAC_CHANNEL_1);
-	LL_DAC_SetWaveAutoGeneration(DAC1, LL_DAC_CHANNEL_1,
-				     LL_DAC_WAVE_AUTO_GENERATION_TRIANGLE);
-	LL_DAC_EnableTrigger(DAC1, LL_DAC_CHANNEL_1);
-	LL_DAC_Enable(DAC1, LL_DAC_CHANNEL_1);
+	for (uint8_t c = 0; c < channels; c++) {
+		LL_DAC_Disable(DAC1, dac_ch[c]);
+		LL_DAC_SetWaveAutoGeneration(DAC1, dac_ch[c],
+					     LL_DAC_WAVE_AUTO_GENERATION_TRIANGLE);
+		LL_DAC_EnableTrigger(DAC1, dac_ch[c]);
+		LL_DAC_Enable(DAC1, dac_ch[c]);
+	}
 	k_busy_wait(LL_DAC_DELAY_STARTUP_VOLTAGE_SETTLING_US);
+}
+
+/* Out of deep power-down, regulated and calibrated, then left off: one
+ * channel, 12 bits, 12.5 sampling cycles. */
+static int adc_init(ADC_TypeDef *adc, uint32_t channel)
+{
+	LL_ADC_DisableDeepPowerDown(adc);
+	LL_ADC_EnableInternalRegulator(adc);
+	k_busy_wait(LL_ADC_DELAY_INTERNAL_REGUL_STAB_US);
+	LL_ADC_StartCalibration(adc, LL_ADC_SINGLE_ENDED);
+	if (SPIN_UNTIL(LL_ADC_IsCalibrationOnGoing(adc) == 0u, 10000u) != 0) {
+		return -ETIMEDOUT;
+	}
+	k_busy_wait(10);
+	LL_ADC_SetResolution(adc, LL_ADC_RESOLUTION_12B);
+	LL_ADC_REG_SetSequencerLength(adc, LL_ADC_REG_SEQ_SCAN_DISABLE);
+	LL_ADC_REG_SetOverrun(adc, LL_ADC_REG_OVR_DATA_OVERWRITTEN);
+	LL_ADC_SetChannelSamplingTime(adc, channel, LL_ADC_SAMPLINGTIME_12CYCLES_5);
+	LL_ADC_REG_SetSequencerRanks(adc, LL_ADC_REG_RANK_1, channel);
+	return 0;
+}
+
+static int adc_on(ADC_TypeDef *adc)
+{
+	LL_ADC_ClearFlag_ADRDY(adc);
+	LL_ADC_Enable(adc);
+	return SPIN_UNTIL(LL_ADC_IsActiveFlag_ADRDY(adc) != 0u, 10000u);
+}
+
+static int adc_off(ADC_TypeDef *adc)
+{
+	if (LL_ADC_IsEnabled(adc) == 0u) {
+		return 0;
+	}
+	LL_ADC_Disable(adc);
+	return SPIN_UNTIL(LL_ADC_IsEnabled(adc) == 0u, 10000u);
+}
+
+/*
+ * PLL2's R output set to TURNS_CYCLES * TIM_HZ / pair. R is even, which the
+ * converters' 50% duty needs (RM0517, the kernel clock table's note 8), and
+ * the smallest even value that keeps the oscillator at or above its minimum.
+ * The multiplier is a whole part and 13 bits of fraction, which leaves the
+ * clock within five parts in a million of the one asked at every rate this
+ * image takes; with a fraction PLL2 dithers its oscillator to make it
+ * (RM0517 11.4.5).
+ */
+static int pll2_set(uint16_t pair)
+{
+	uint64_t want = (uint64_t)TURNS_CYCLES * TIM_HZ;   /* Hz, times pair */
+	uint64_t ref = (uint64_t)PLL2_REF_HZ * pair;
+	uint64_t n13;
+	uint32_t r = 2u;
+
+	while ((uint64_t)PLL2_VCO_MIN_HZ * pair > want * r) {
+		r += 2u;
+	}
+	n13 = (want * r * PLL2_FRAC_ONE + ref / 2u) / ref;
+
+	LL_RCC_PLL2_Disable();
+	if (SPIN_UNTIL(LL_RCC_PLL2_IsReady() == 0u, 1000u) != 0) {
+		return -ETIMEDOUT;
+	}
+	LL_RCC_PLL2_SetSource(LL_RCC_PLL2SOURCE_HSE);
+	LL_RCC_PLL2_SetM(PLL2_M);
+	LL_RCC_PLL2_SetVCOInputRange(LL_RCC_PLLINPUTRANGE_8_16);
+	LL_RCC_PLL2_SetVCOOutputRange(LL_RCC_PLLVCORANGE_WIDE);
+	LL_RCC_PLL2_SetN((uint32_t)(n13 / PLL2_FRAC_ONE));
+	LL_RCC_PLL2_SetR(r);
+	LL_RCC_PLL2FRACN_Disable();
+	LL_RCC_PLL2_SetFRACN((uint32_t)(n13 % PLL2_FRAC_ONE));
+	if (n13 % PLL2_FRAC_ONE != 0u) {
+		LL_RCC_PLL2FRACN_Enable();
+	}
+	LL_RCC_PLL2R_Enable();
+	LL_RCC_PLL2_Enable();
+	return SPIN_UNTIL(LL_RCC_PLL2_IsReady() != 0u, 1000u);
+}
+
+/*
+ * The converters' clock, set with both off: HCLK/4 for a pair of 0, else
+ * PLL2's R output undivided. The kernel clock selection, ADCDACSEL in the
+ * reset and clock controller, also clocks the DAC, whose triangle steps a
+ * fixed count of its own cycles after TIM6's trigger. Paced, the converters
+ * sample from that same trigger, and the step's glitch lands in the sample:
+ * on 0.6.10, which left the selection on PLL2 after a run that took turns,
+ * a paced run's error grew as PLL2's clock fell. So every run that does not
+ * take turns puts it back on HCLK, as before 0.6.10. It is also on HCLK
+ * while PLL2 is stopped and changed, with the converters synchronous, so
+ * neither is ever left without a clock. See docs/notes/mcu/acq_run.md, "The
+ * outliers".
+ */
+static int clock_set(uint16_t pair)
+{
+	LL_ADC_SetCommonClock(ADC12_COMMON, LL_ADC_CLOCK_SYNC_PCLK_DIV4);
+	LL_RCC_SetADCDACClockSource(LL_RCC_ADCDAC_CLKSOURCE_HCLK);
+	if (pair == 0u) {
+		return 0;
+	}
+	if (pll2_set(pair) != 0) {
+		return -ETIMEDOUT;
+	}
+	LL_RCC_SetADCDACClockSource(LL_RCC_ADCDAC_CLKSOURCE_PLL2R);
+	LL_ADC_SetCommonClock(ADC12_COMMON, LL_ADC_CLOCK_ASYNC_DIV1);
+	return 0;
 }
 
 static int hw_init(void)
@@ -243,49 +469,136 @@ static int hw_init(void)
 	LL_AHB2_GRP1_EnableClock(LL_AHB2_GRP1_PERIPH_ADC);
 	LL_AHB2_GRP1_EnableClock(LL_AHB2_GRP1_PERIPH_DAC1);
 	LL_APB1_GRP1_EnableClock(LL_APB1_GRP1_PERIPH_TIM6);
+	LL_APB1_GRP1_EnableClock(LL_APB1_GRP1_PERIPH_TIM7);
 
-	/* DAC1 channel 1 on PA4, held at DAC_BASE until start(). */
+	/* DAC1 channel 1 on PA4 and channel 2 on PA5, both off until a run. */
 	LL_DAC_SetHighFrequencyMode(DAC1, LL_DAC_HIGH_FREQ_MODE_ABOVE_160MHZ);
-	LL_DAC_SetOutputBuffer(DAC1, LL_DAC_CHANNEL_1, LL_DAC_OUTPUT_BUFFER_ENABLE);
-	LL_DAC_SetOutputConnection(DAC1, LL_DAC_CHANNEL_1, LL_DAC_OUTPUT_CONNECT_GPIO);
-	LL_DAC_SetTriggerSource(DAC1, LL_DAC_CHANNEL_1, LL_DAC_TRIG_EXT_TIM6_TRGO);
-	LL_DAC_SetWaveTriangleAmplitude(DAC1, LL_DAC_CHANNEL_1,
-					LL_DAC_TRIANGLE_AMPLITUDE_1023);
-	dac_hold();
+	for (uint8_t c = 0; c < CH_MAX; c++) {
+		LL_DAC_Disable(DAC1, dac_ch[c]);
+		LL_DAC_SetOutputBuffer(DAC1, dac_ch[c], LL_DAC_OUTPUT_BUFFER_ENABLE);
+		LL_DAC_SetOutputConnection(DAC1, dac_ch[c], LL_DAC_OUTPUT_CONNECT_GPIO);
+		LL_DAC_SetTriggerSource(DAC1, dac_ch[c], LL_DAC_TRIG_EXT_TIM7_TRGO);
+		LL_DAC_SetWaveTriangleAmplitude(DAC1, dac_ch[c], tri_ll[c]);
+	}
 
-	/* ADC1 from HCLK/4, out of deep power-down, regulated, calibrated. */
+	/* ADC1 on PA4 (channel 18) and ADC2 on PA5 (channel 19), from HCLK/4.
+	 * The clock is common to both and is set with both off. */
 	LL_ADC_SetCommonClock(ADC12_COMMON, LL_ADC_CLOCK_SYNC_PCLK_DIV4);
-	LL_ADC_DisableDeepPowerDown(ADC1);
-	LL_ADC_EnableInternalRegulator(ADC1);
-	k_busy_wait(LL_ADC_DELAY_INTERNAL_REGUL_STAB_US);
-	LL_ADC_StartCalibration(ADC1, LL_ADC_SINGLE_ENDED);
-	if (SPIN_UNTIL(LL_ADC_IsCalibrationOnGoing(ADC1) == 0u, 10000u) != 0) {
+	if (adc_init(ADC1, LL_ADC_CHANNEL_18) != 0 || adc_init(ADC2, LL_ADC_CHANNEL_19) != 0) {
 		return -ETIMEDOUT;
 	}
-	k_busy_wait(10);
-	LL_ADC_SetResolution(ADC1, LL_ADC_RESOLUTION_12B);
-	LL_ADC_REG_SetSequencerLength(ADC1, LL_ADC_REG_SEQ_SCAN_DISABLE);
-	LL_ADC_REG_SetOverrun(ADC1, LL_ADC_REG_OVR_DATA_OVERWRITTEN);
-	LL_ADC_SetChannelSamplingTime(ADC1, LL_ADC_CHANNEL_18, LL_ADC_SAMPLINGTIME_12CYCLES_5);
-	LL_ADC_REG_SetSequencerRanks(ADC1, LL_ADC_REG_RANK_1, LL_ADC_CHANNEL_18);
-	LL_ADC_ClearFlag_ADRDY(ADC1);
-	LL_ADC_Enable(ADC1);
-	return SPIN_UNTIL(LL_ADC_IsActiveFlag_ADRDY(ADC1) != 0u, 10000u);
+	conv_set = CONV_NONE;
+	pair_set = 0u;
+	return 0;
 }
 
-/* PA4 read once from software with the DAC held at DAC_BASE: the loopback
- * check a reader compares against before trusting the stream. */
-static int probe(uint16_t *out)
+/* A run's pace at `rate`, or -EINVAL for one the converters cannot take. */
+static int pace_for(uint8_t channels, uint32_t rate, struct pace *p)
 {
-	dac_hold();
-	LL_ADC_REG_SetTriggerSource(ADC1, LL_ADC_REG_TRIG_SOFTWARE);
+	uint32_t div = (TIM_HZ + rate / 2u) / rate;   /* timer clocks a sample */
+	uint32_t smp_tck = 26u;                       /* 6.5 cycles at HCLK/4 */
+	uint32_t lag;
+
+	p->conv = channels == 2u ? CONV_PAIR : CONV_ONE;
+	p->gap = 0u;
+	p->per_trigger = 1u;
+	p->pair = 0u;
+	if (div >= CONV_LONG) {
+		p->smp = LL_ADC_SAMPLINGTIME_12CYCLES_5;
+		smp_tck = 50u;
+	} else if (div >= CONV_SHORT) {
+		p->smp = LL_ADC_SAMPLINGTIME_6CYCLES_5;
+	} else if (channels == 1u) {
+		/* One trigger a pair, which starts the run, and one step of the
+		 * triangle; the clock this pair implies paces the samples, which
+		 * run freely against the steps. */
+		div = (2u * TIM_HZ + rate / 2u) / rate;
+		if ((uint64_t)TURNS_CYCLES * TIM_HZ > (uint64_t)ADC_KER_MAX_HZ * div) {
+			return -EINVAL;
+		}
+		p->smp = LL_ADC_SAMPLINGTIME_6CYCLES_5;
+		p->conv = CONV_TURNS;
+		p->gap = GAP_TURNS;
+		p->per_trigger = 2u;
+		p->pair = (uint16_t)div;
+	} else {
+		return -EINVAL;
+	}
+	p->psc = (div - 1u) / 65536u;
+	p->arr = div / (p->psc + 1u) - 1u;
+	lag = ADC_LAT_TCK + smp_tck + STEP_MARGIN_TCK - DAC_LAT_TCK;
+	p->dac_lag = (uint16_t)((lag + p->psc) / (p->psc + 1u));
+	return 0;
+}
+BUILD_ASSERT(ADC_LAT_TCK + 26u + STEP_MARGIN_TCK - DAC_LAT_TCK < CONV_SHORT &&
+	     ADC_LAT_TCK + 50u + STEP_MARGIN_TCK - DAC_LAT_TCK < CONV_LONG,
+	     "the DAC's step falls inside the sample's period");
+
+/* The converters set up for a run's pace. The dual mode, the gap and the
+ * clock can only be written with both off; the sampling time, between
+ * conversions. In both dual modes ADC2 converts on ADC1's trigger. */
+static int configure(const struct pace *p)
+{
+	uint32_t ch2 = p->conv == CONV_TURNS ? LL_ADC_CHANNEL_18 : LL_ADC_CHANNEL_19;
+
+	if (p->conv != conv_set || p->gap != gap_set || p->pair != pair_set) {
+		conv_set = CONV_NONE;
+		if (adc_off(ADC1) != 0 || adc_off(ADC2) != 0) {
+			return -ETIMEDOUT;
+		}
+		if (clock_set(p->pair) != 0) {
+			pair_set = 0u;
+			return -ETIMEDOUT;
+		}
+		pair_set = p->pair;
+		LL_ADC_SetMultimode(ADC12_COMMON,
+				    p->conv == CONV_PAIR    ? LL_ADC_MULTI_DUAL_REG_SIMULT
+				    : p->conv == CONV_TURNS ? LL_ADC_MULTI_DUAL_REG_INTERL
+							    : LL_ADC_MULTI_INDEPENDENT);
+		if (p->conv == CONV_TURNS) {
+			LL_ADC_SetMultiTwoSamplingDelay(ADC12_COMMON,
+							delay_ll[p->gap - GAP_FIXED - 1u]);
+		}
+		LL_ADC_REG_SetSequencerRanks(ADC2, LL_ADC_REG_RANK_1, ch2);
+		if (adc_on(ADC1) != 0 || (p->conv != CONV_ONE && adc_on(ADC2) != 0)) {
+			return -ETIMEDOUT;
+		}
+		conv_set = p->conv;
+		gap_set = p->gap;
+	}
+	LL_ADC_SetChannelSamplingTime(ADC1, LL_ADC_CHANNEL_18, p->smp);
+	LL_ADC_SetChannelSamplingTime(ADC2, ch2, p->smp);
+	return 0;
+}
+
+/* Each channel's pin read once from software with the DAC held at DAC_BASE:
+ * the loopback check a reader compares against before trusting the stream.
+ * In either dual mode ADC1's start converts both, and ADC2's result is read
+ * even when it is not reported, so no stale end of conversion pairs it with
+ * the run's first. */
+static int probe(const struct pace *p, uint8_t channels, uint16_t *out)
+{
+	bool both = p->conv != CONV_ONE;
+	uint16_t second;
+
+	dac_hold(channels);
+	LL_ADC_SetMultiDMATransfer(ADC12_COMMON, LL_ADC_MULTI_REG_DMA_EACH_ADC);
 	LL_ADC_REG_SetDMATransfer(ADC1, LL_ADC_REG_DMA_TRANSFER_NONE);
+	LL_ADC_REG_SetTriggerSource(ADC1, LL_ADC_REG_TRIG_SOFTWARE);
 	LL_ADC_ClearFlag_EOC(ADC1);
+	LL_ADC_ClearFlag_EOC(ADC2);
 	LL_ADC_REG_StartConversion(ADC1);
-	if (SPIN_UNTIL(LL_ADC_IsActiveFlag_EOC(ADC1) != 0u, 1000u) != 0) {
+	if (SPIN_UNTIL(LL_ADC_IsActiveFlag_EOC(ADC1) != 0u, 1000u) != 0 ||
+	    (both && SPIN_UNTIL(LL_ADC_IsActiveFlag_EOC(ADC2) != 0u, 1000u) != 0)) {
 		return -ETIMEDOUT;
 	}
-	*out = (uint16_t)LL_ADC_REG_ReadConversionData32(ADC1);
+	out[0] = (uint16_t)LL_ADC_REG_ReadConversionData32(ADC1);
+	if (both) {
+		second = (uint16_t)LL_ADC_REG_ReadConversionData32(ADC2);
+		if (channels == 2u) {
+			out[1] = second;
+		}
+	}
 	return 0;
 }
 
@@ -296,19 +609,49 @@ static void stop(void)
 	run.running = false;
 	k_spin_unlock(&lock, key);
 	LL_TIM_DisableCounter(TIM6);
+	LL_TIM_DisableCounter(TIM7);
 	if (LL_ADC_REG_IsConversionOngoing(ADC1) != 0u) {
 		LL_ADC_REG_StopConversion(ADC1);
 		(void)SPIN_UNTIL(LL_ADC_REG_IsConversionOngoing(ADC1) == 0u, 1000u);
 	}
+	if (LL_ADC_REG_IsConversionOngoing(ADC2) != 0u) {
+		LL_ADC_REG_StopConversion(ADC2);
+		(void)SPIN_UNTIL(LL_ADC_REG_IsConversionOngoing(ADC2) == 0u, 1000u);
+	}
+	/* Back to one conversion a trigger, which the probe relies on. */
+	LL_ADC_REG_SetContinuousMode(ADC1, LL_ADC_REG_CONV_SINGLE);
+	LL_ADC_REG_SetContinuousMode(ADC2, LL_ADC_REG_CONV_SINGLE);
 	(void)dma_stop(dma, DMA_CHANNEL);
+	if (main_wake != NULL) {
+		k_sem_give(main_wake);   /* so what is left is sent */
+	}
 }
 
-static int start(uint32_t psc, uint32_t arr, uint32_t blocks)
+/* The sets in each block of a run at `rate`; even, so each half of the DMA
+ * buffer starts on a word. */
+static uint16_t sets_for(uint8_t channels, uint32_t rate)
 {
+	uint32_t most = acqf_max_sets(channels, 2u);
+	uint32_t n = rate / BLOCKS_HZ;
+
+	if (n > most) {
+		n = most;
+	}
+	if (n < SETS_MIN) {
+		n = SETS_MIN;
+	}
+	return (uint16_t)(n & ~1u);
+}
+
+static int start(uint8_t channels, uint16_t sets, const struct pace *p, uint32_t blocks)
+{
+	bool both = p->conv != CONV_ONE;
+	uint32_t half = (uint32_t)sets * channels * 2u;
+	uint32_t word = both ? 4u : 2u;
 	struct dma_block_config blk = {
-		.source_address = (uint32_t)&ADC1->DR,
-		.dest_address = (uint32_t)dma_buf,
-		.block_size = sizeof(dma_buf),
+		.source_address = both ? (uint32_t)&ADC12_COMMON->CDR : (uint32_t)&ADC1->DR,
+		.dest_address = (uint32_t)dma_words,
+		.block_size = 2u * half,
 		.source_addr_adj = DMA_ADDR_ADJ_NO_CHANGE,
 		.dest_addr_adj = DMA_ADDR_ADJ_INCREMENT,
 		/* Zephyr's GPDMA driver (dma_stm32u5.c) builds its circular
@@ -321,35 +664,64 @@ static int start(uint32_t psc, uint32_t arr, uint32_t blocks)
 		.dma_slot = LL_GPDMA1_REQUEST_ADC1,
 		.channel_direction = PERIPHERAL_TO_MEMORY,
 		.cyclic = 1,
-		.source_data_size = 2,
-		.dest_data_size = 2,
-		.source_burst_length = 2,   /* bytes: one 16-bit beat */
-		.dest_burst_length = 2,
+		.source_data_size = word,
+		.dest_data_size = word,
+		.source_burst_length = word,   /* bytes: one beat */
+		.dest_burst_length = word,
 		.block_count = 1,
 		.head_block = &blk,
 		.dma_callback = dma_cb,
 	};
-	uint64_t span_us = (uint64_t)SETS * (psc + 1u) * (arr + 1u) * 1000000u / TIM_HZ;
+	uint64_t span_us = (uint64_t)sets * (p->psc + 1u) * (p->arr + 1u) * 1000000u /
+			   ((uint64_t)TIM_HZ * p->per_trigger);
+	uint32_t per;
 	k_spinlock_key_t key;
 	int err;
 
 	memset(&run, 0, sizeof(run));
+	if (half > HALF_MAX ||
+	    acqf_plan(&run.plan, ACQ_RUN_STREAM, channels, 2u, 1u, sets) != ACQ_OK) {
+		return -EINVAL;
+	}
+	run.channels = channels;
+	run.both = both;
+	run.half_bytes = (uint16_t)half;
 	run.target = blocks;
 	run.limits.min_interval_us = (uint32_t)(span_us * 3u / 4u);
 	run.limits.max_interval_us = (uint32_t)(span_us * 5u / 4u + 1u);
-	q_head = 0;
-	q_tail = 0;
+	per = span_us >= BATCH_US ? 1u : (uint32_t)(BATCH_US / (span_us + 1u));
+	if (per > TBUF_BYTES / run.plan.frame) {
+		per = TBUF_BYTES / run.plan.frame;
+	}
+	run.per_transfer = (uint8_t)(per < 1u ? 1u : per);
+	memset(tb_len, 0, sizeof(tb_len));
+	memset(tb_blocks, 0, sizeof(tb_blocks));
+	tb_w = 0;
+	tb_r = 0;
+	waiting = 0;
 	q_dropped = 0;
 	q_high = 0;
 	sent = 0;
 	send_failures = 0;
 
+	/* TIM6 and TIM7 alike, each with its prescaler loaded and no trigger
+	 * out. TIM7's counter starts dac_lag short of a period, so it updates
+	 * dac_lag after each of TIM6's, and once before TIM6's first: a step
+	 * before the first sample, which a reader's fit of the triangle's phase
+	 * takes in. */
 	LL_TIM_DisableCounter(TIM6);
-	LL_TIM_SetPrescaler(TIM6, psc);
-	LL_TIM_SetAutoReload(TIM6, arr);
+	LL_TIM_DisableCounter(TIM7);
+	LL_TIM_SetPrescaler(TIM6, p->psc);
+	LL_TIM_SetAutoReload(TIM6, p->arr);
+	LL_TIM_SetPrescaler(TIM7, p->psc);
+	LL_TIM_SetAutoReload(TIM7, p->arr);
 	LL_TIM_SetTriggerOutput(TIM6, LL_TIM_TRGO_RESET);
-	LL_TIM_GenerateEvent_UPDATE(TIM6);   /* loads the prescaler; no trigger out */
+	LL_TIM_SetTriggerOutput(TIM7, LL_TIM_TRGO_RESET);
+	LL_TIM_GenerateEvent_UPDATE(TIM6);
+	LL_TIM_GenerateEvent_UPDATE(TIM7);
+	LL_TIM_SetCounter(TIM7, p->arr + 1u - p->dac_lag);
 	LL_TIM_SetTriggerOutput(TIM6, LL_TIM_TRGO_UPDATE);
+	LL_TIM_SetTriggerOutput(TIM7, LL_TIM_TRGO_UPDATE);
 
 	err = dma_config(dma, DMA_CHANNEL, &cfg);
 	if (err == 0) {
@@ -358,19 +730,44 @@ static int start(uint32_t psc, uint32_t arr, uint32_t blocks)
 	if (err != 0) {
 		return err;
 	}
-	LL_ADC_REG_SetDMATransfer(ADC1, LL_ADC_REG_DMA_TRANSFER_UNLIMITED);
+	/* Both converters: one request per pair, the common data register
+	 * holding ADC1's result in its low half and ADC2's in its high half.
+	 * Taking turns, ADC1's is the earlier, so the words hold PA4's samples
+	 * in the order they were taken. */
+	if (both) {
+		LL_ADC_SetMultiDMATransfer(ADC12_COMMON, LL_ADC_MULTI_REG_DMA_UNLMT_RES12_10B);
+	} else {
+		LL_ADC_REG_SetDMATransfer(ADC1, LL_ADC_REG_DMA_TRANSFER_UNLIMITED);
+	}
+	/* Taking turns, a trigger that comes while ADC2 is still converting is
+	 * ignored (RM0517 30.4.18), and triggered pairs were no faster than one
+	 * converter. So the pair runs continuously from TIM6's first trigger,
+	 * each converter starting again as its conversion ends: two samples
+	 * every TURNS_CYCLES cycles of PLL2's clock, which configure() set for
+	 * the rate asked. See docs/notes/mcu/acq_run.md, "Two converters on one
+	 * pin". */
+	if (p->conv == CONV_TURNS) {
+		LL_ADC_REG_SetContinuousMode(ADC1, LL_ADC_REG_CONV_CONTINUOUS);
+		LL_ADC_REG_SetContinuousMode(ADC2, LL_ADC_REG_CONV_CONTINUOUS);
+	}
 	LL_ADC_REG_SetTriggerSource(ADC1, LL_ADC_REG_TRIG_EXT_TIM6_TRGO);
 	LL_ADC_REG_SetTriggerEdge(ADC1, LL_ADC_REG_TRIG_EXT_RISING);
 	LL_ADC_ClearFlag_OVR(ADC1);
+	LL_ADC_ClearFlag_OVR(ADC2);
+	LL_ADC_ClearFlag_EOC(ADC1);
+	LL_ADC_ClearFlag_EOC(ADC2);
 	LL_ADC_REG_StartConversion(ADC1);   /* armed: waits for TIM6 */
-	dac_triangle();
+	dac_triangle(channels);
 
 	key = k_spin_lock(&lock);
 	run.cyc_last = k_cycle_get_32();
 	run.t_prev_us = k_cyc_to_us_floor64(run.cyc_last);
 	run.running = true;
-	k_spin_unlock(&lock, key);
+	/* TIM7 second, a few clocks after TIM6, which only adds to its lag;
+	 * under the lock so nothing comes between them. */
 	LL_TIM_EnableCounter(TIM6);
+	LL_TIM_EnableCounter(TIM7);
+	k_spin_unlock(&lock, key);
 	return 0;
 }
 
@@ -381,56 +778,50 @@ int acq_run_init(struct k_sem *wake)
 }
 
 /*
- * One transfer per call, then back to the main loop. Draining the whole
- * queue here never returns when blocks are made faster than USB takes them,
- * and the main loop then never reads the request that would stop the run:
- * seen at 400 kHz on 0.5.3 (docs/MEASURED.md, Phase 6).
+ * One transfer per call, then back to the main loop, which reads requests in
+ * between: draining every buffer here never returns when blocks are made
+ * faster than USB takes them. The send does not wait for the link; when it
+ * is busy, the end of the transfer in flight wakes the main loop. See
+ * docs/notes/mcu/acq_run.md, "Why one transfer per main-loop pass".
  */
 void acq_run_service(void)
 {
-	static uint8_t chunk[LINKF_MAX_PAYLOAD];
-	static uint8_t stage[STAGE_BYTES];
-	const size_t frame_max = linkf_encoded_size(LINKST_HDR + ENC_MAX);
 	k_spinlock_key_t key = k_spin_lock(&lock);
-	uint32_t tail = q_tail;
-	uint32_t head = q_head;
-	size_t off = 0;
-	uint32_t blocks = 0;
+	uint32_t b = tb_r % TBUF_N;
+	uint16_t len;
+	uint8_t blocks;
 	bool more;
+	int err;
 
+	run.unserviced = 0u;
+	if (tb_r == tb_w && !run.running && tb_len[b] != 0u) {
+		tb_w++;   /* the run is over: send what the last buffer holds */
+	}
+	len = tb_len[b];
+	blocks = tb_blocks[b];
+	more = tb_r != tb_w;
 	k_spin_unlock(&lock, key);
-	if (tail == head) {
+	if (!more) {
 		return;
 	}
-	while (tail != head && off + frame_max <= sizeof(stage)) {
-		struct linkst_tx one = { .stream = ACQ_RUN_STREAM,
-					 .next_seq = q[tail % QCAP].seq };
-		size_t n = linkst_tx_build(&one, q[tail % QCAP].data,
-					   q[tail % QCAP].len, chunk, sizeof(chunk));
-		size_t fn = 0;
-
-		if (n == 0u || linkf_encode(LINKST_T_CHUNK, chunk, n, &stage[off],
-					    sizeof(stage) - off, &fn) != LINKF_OK) {
-			send_failures++;
-		} else {
-			off += fn;
-			blocks++;
-		}
-		tail++;
+	err = usb_link_send(tbuf[b], len, K_NO_WAIT);
+	if (err == -EAGAIN) {
+		return;
+	}
+	if (err == 0) {
+		sent += blocks;
+	} else {
+		send_failures += blocks;
 	}
 	key = k_spin_lock(&lock);
-	q_tail = tail;
-	more = q_head != tail;
+	tb_len[b] = 0u;
+	tb_blocks[b] = 0u;
+	tb_r++;
+	waiting -= blocks;
+	more = tb_r != tb_w;
 	k_spin_unlock(&lock, key);
-	if (off != 0u) {
-		if (usb_link_send(stage, off, SEND_WAIT) != 0) {
-			send_failures += blocks;
-		} else {
-			sent += blocks;
-		}
-	}
 	if (more) {
-		k_sem_give(main_wake);   /* come back once requests have been read */
+		k_sem_give(main_wake);
 	}
 }
 
@@ -448,14 +839,24 @@ static void put_le32(uint8_t *p, uint32_t v)
 	p[3] = (uint8_t)(v >> 24);
 }
 
+static void put_le16(uint8_t *p, uint16_t v)
+{
+	p[0] = (uint8_t)v;
+	p[1] = (uint8_t)(v >> 8);
+}
+
 /*
  * acq: op(1), then
- *   op 1 start: rate_hz(4) blocks(4, 0 for no limit). Reply: tim_hz(4)
- *     prescaler(4) reload(4) sets(2) a0_at_base(2) dac_base(2).
+ *   op 1 start: rate_hz(4) blocks(4, 0 for no limit) [channels(1), 1 if
+ *     absent]. Reply: tim_hz(4) prescaler(4) reload(4) sets(2) a0_at_base(2)
+ *     dac_base(2) channels(1) layout(1), then per channel at_base(2)
+ *     triangle_amplitude(2), then per_trigger(1): the samples each timer
+ *     trigger, and each step of the triangle, yields.
  *   op 0 stop, op 2 status: no arguments. Reply: running(1), then twelve
- *     u32: made, sent, dropped with the queue full, rejected, DMA overruns,
- *     ADC overruns, send failures, DMA errors, clipped sets, gap_us (low 32
- *     bits), blocks numbered, the queue's high-water mark.
+ *     u32: made, sent, dropped with every buffer waiting, rejected, DMA
+ *     overruns, ADC overruns, send failures, DMA errors, clipped sets, gap_us
+ *     (low 32 bits), blocks numbered, the most blocks ever waiting.
+ * See docs/notes/mcu/acq_run.md, "The verb".
  */
 uint8_t acq_run_verb(void *ctx, const uint8_t *args, uint16_t args_len,
 		     uint8_t *out, size_t out_cap, size_t *out_len)
@@ -472,36 +873,43 @@ uint8_t acq_run_verb(void *ctx, const uint8_t *args, uint16_t args_len,
 		hw_ready = true;
 	}
 	if (args[0] == 1u) {
+		uint16_t at_base[CH_MAX] = { 0 };
+		uint8_t channels = 1u;
+		struct pace pace;
+		uint16_t sets;
 		uint32_t rate;
-		uint32_t div;
-		uint32_t psc;
-		uint32_t arr;
-		uint16_t a0 = 0;
 
-		if (args_len != 9u) {
+		if (args_len != 9u && args_len != 10u) {
 			return LINKV_S_BAD_ARGS;
 		}
+		if (args_len == 10u) {
+			channels = args[9];
+		}
 		rate = get_le32(&args[1]);
-		if (rate < MIN_RATE_HZ || rate > MAX_RATE_HZ) {
+		if (rate < MIN_RATE_HZ || channels < 1u || channels > CH_MAX ||
+		    pace_for(channels, rate, &pace) != 0) {
 			return LINKV_S_BAD_ARGS;
 		}
 		stop();
-		div = (TIM_HZ + rate / 2u) / rate;
-		psc = (div - 1u) / 65536u;
-		arr = div / (psc + 1u) - 1u;
-		if (probe(&a0) != 0 || start(psc, arr, get_le32(&args[5])) != 0) {
+		sets = sets_for(channels, rate);
+		if (configure(&pace) != 0 || probe(&pace, channels, at_base) != 0 ||
+		    start(channels, sets, &pace, get_le32(&args[5])) != 0) {
 			return LINKV_S_FAILED;
 		}
 		put_le32(&out[0], TIM_HZ);
-		put_le32(&out[4], psc);
-		put_le32(&out[8], arr);
-		out[12] = (uint8_t)SETS;
-		out[13] = (uint8_t)(SETS >> 8);
-		out[14] = (uint8_t)a0;
-		out[15] = (uint8_t)(a0 >> 8);
-		out[16] = (uint8_t)DAC_BASE;
-		out[17] = (uint8_t)(DAC_BASE >> 8);
-		*out_len = 18u;
+		put_le32(&out[4], pace.psc);
+		put_le32(&out[8], pace.arr);
+		put_le16(&out[12], sets);
+		put_le16(&out[14], at_base[0]);
+		put_le16(&out[16], DAC_BASE);
+		out[18] = channels;
+		out[19] = run.plan.layout;
+		for (uint8_t c = 0; c < channels; c++) {
+			put_le16(&out[20u + 4u * c], at_base[c]);
+			put_le16(&out[22u + 4u * c], tri_amp[c]);
+		}
+		out[20u + 4u * channels] = pace.per_trigger;
+		*out_len = 21u + 4u * channels;
 		return LINKV_S_OK;
 	}
 	if ((args[0] == 0u || args[0] == 2u) && args_len == 1u) {

@@ -514,5 +514,44 @@ int linkf_selftest(void)
 		CHECK(memcmp(seen.payload, "two", 3) == 0, "the second is the last seen");
 	}
 
+	/* A payload built where it will be sent: the same frame, byte for
+	 * byte, as one copied in, on both sides of the short form's limit. */
+	{
+		static uint8_t placed[LINKF_MAX_FRAME];
+		static const size_t lens[] = { 0u, 1u, LINKF_SHORT_MAX, LINKF_SHORT_MAX + 1u,
+					       LINKF_MAX_PAYLOAD };
+		size_t a = 0;
+		size_t b = 0;
+		int same = 1;
+
+		for (i = 0; i < sizeof(big); i++) {
+			big[i] = (uint8_t)(i * 7u + 3u);
+		}
+		for (size_t k = 0; k < sizeof(lens) / sizeof(lens[0]); k++) {
+			size_t h = linkf_header_size(lens[k]);
+
+			memset(placed, 0xEE, sizeof(placed));
+			memcpy(&placed[h], big, lens[k]);
+			rc = linkf_encode_in_place(0x05u, lens[k], placed, sizeof(placed), &a);
+			(void)linkf_encode(0x05u, big, lens[k], frame, sizeof(frame), &b);
+			same = same && rc == LINKF_OK && a == b && memcmp(placed, frame, a) == 0 &&
+			       h == (lens[k] <= LINKF_SHORT_MAX ? 4u : 6u);
+		}
+		CHECK(same, "in place: the same frame as a copied payload");
+		CHECK(linkf_encode_in_place(0x05u, LINKF_MAX_PAYLOAD + 1u, placed, sizeof(placed),
+					    &a) == LINKF_E_TOO_LONG,
+		      "in place: a payload too long is refused");
+		CHECK(linkf_encode_in_place(0x05u, 10u, placed, 15u, &a) == LINKF_E_NO_ROOM,
+		      "in place: no room for the check field is refused");
+
+		/* linkf_encode() now moves the payload into place itself; one that
+		 * already overlaps the destination must come out whole. */
+		memcpy(&placed[2], big, 100u);
+		rc = linkf_encode(0x05u, &placed[2], 100u, placed, sizeof(placed), &a);
+		(void)linkf_encode(0x05u, big, 100u, frame, sizeof(frame), &b);
+		CHECK(rc == LINKF_OK && a == b && memcmp(placed, frame, a) == 0,
+		      "a payload overlapping its frame is encoded whole");
+	}
+
 	return fails;
 }

@@ -16,7 +16,7 @@ Two rules, over the C sources in bench/, mcu/, shared/ and tests/:
     heading in it, so moving a section cannot strand the comment citing it.
 
 Everything under vendor/ is outside these roots: it must stay byte-identical
-to its upstream (tools/whoami_vendor_check.py).
+to its upstream (tools/vendorcheck.py).
 """
 
 import os

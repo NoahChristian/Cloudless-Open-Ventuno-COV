@@ -139,7 +139,7 @@ converter blocks to 32-bit floating point.
 |---|---|---|
 | Kryo CPU | GCC, LLVM | none |
 | Adreno 623 graphics processing unit (GPU) | Mesa freedreno and Rusticl (OpenCL) | GPU microcode |
-| Hexagon v75 vector extensions (HVX) | `toolchain_for_hexagon` or upstream clang, QEMU for tests | DSP runtime and firmware |
+| Hexagon v75 vector extensions (HVX) | `toolchain_for_hexagon` or upstream clang, QEMU for tests; QAIC, Qualcomm's open interface compiler, for the calls from Linux | DSP runtime and firmware |
 | Hexagon v75 matrix extensions (HMX) | clang built from LLVM's main branch, which added HMX in November and December 2026; no release has it yet | as HVX; the request that powers HMX up has no open definition found |
 
 QNN is Qualcomm AI Engine Direct. Phase 1 found that the image allows

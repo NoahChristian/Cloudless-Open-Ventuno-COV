@@ -1,0 +1,33 @@
+Zephyr v4.5.0, drivers/usb/udc/udc_stm32.c: keep an IN endpoint busy while
+its zero-length packet is sent.
+
+handle_msg_data_in() marks the endpoint not busy on entry. When the finished
+buffer needs a zero-length packet, it starts that packet and returns with
+the endpoint still marked not busy, the finished buffer at the head of the
+queue. A buffer queued before the packet completes is then started at once
+by udc_stm32_ep_enqueue() on an endpoint that is still sending. With several
+IN transfers queued, transfers whose length is a whole number of packets
+stopped for good (docs/notes/mcu/usb_link.md, "Several transfers in flight").
+
+Upstream main as of 2026-12-16 (d75a7140cd) has the same code.
+
+SPDX-License-Identifier: Apache-2.0
+
+diff --git a/drivers/usb/udc/udc_stm32.c b/drivers/usb/udc/udc_stm32.c
+--- a/drivers/usb/udc/udc_stm32.c
++++ b/drivers/usb/udc/udc_stm32.c
+@@ -811,6 +811,14 @@ static void handle_msg_data_in(struct udc_stm32_data *priv, uint8_t epnum)
+ 		if (status != HAL_OK) {
+ 			LOG_ERR("hal_udc_set_endpoint_transmit failed: %d", status);
+ 			__ASSERT_NO_MSG(0);
++		} else {
++			/*
++			 * The endpoint is sending again. Without this, a buffer
++			 * queued before the zero-length packet completes is
++			 * started at once by udc_stm32_ep_enqueue(), on an
++			 * endpoint that is still sending.
++			 */
++			udc_ep_set_busy(ep_cfg, true);
+ 		}
+ 
+ 		return;

@@ -1,5 +1,5 @@
 # Files copied from the whoami specification, and their SHA-256.
-# Checked by tools/whoami_vendor_check.py. Regenerate only after
+# Checked by tools/vendorcheck.py. Regenerate only after
 # a deliberate re-vendor, with --write, and update
 # docs/PROVENANCE.md in the same commit.
 commit 240a6d6a391872c014f8258f4ed1c5d4e2634877

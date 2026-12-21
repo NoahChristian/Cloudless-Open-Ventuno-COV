@@ -110,7 +110,7 @@ place of Arduino's bootloader, so `flash` differs in four steps:
   4-byte words.
 - **Step 4: the new image is padded with 0xFF to the rollback's length,**
   so nothing of a longer old occupant is left behind it.
-- **Step 6: the health gate is `whoami:<token>`.** `tools/mcuwhoami.py`
+- **Step 6: the health gate is `whoami:<token>`.** `python/cov/mcuwhoami.py`
   asks over the own image's port until a reply parses with the
   specification's reference parser and carries the token.
 
@@ -156,7 +156,7 @@ evidence.
 start-up drives line 47 low, and that was the only thing that did. With the
 four router units disabled for the own image, a fresh boot leaves line 47 an
 undriven input. On 2026-12-18, after a reboot, a reset from
-`handshake.py ready` started ST's bootloader (`0483:df11`) instead of the
+`cov handshake ready` started ST's bootloader (`0483:df11`) instead of the
 own image. Line 47 driven low and one more reset brought the own image back,
 answering `whoami` 5 of 5. So `pulse_reset` now drives BOOT0 to a stated
 level before every reset, low unless `boot0` asks for high, and `resync`,

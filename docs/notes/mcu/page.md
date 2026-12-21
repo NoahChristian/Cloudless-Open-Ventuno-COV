@@ -30,8 +30,8 @@ about 1600 bytes.
 
 ## On Linux
 
-`tools/pageproxy.py` runs on the board. It finds the image's port by its
-USB identity, as `tools/mcuwhoami.py` does, and answers HTTP `GET` and
+`python/cov/pageproxy.py` runs on the board. It finds the image's port by its
+USB identity, as `python/cov/mcuwhoami.py` does, and answers HTTP `GET` and
 `HEAD` requests: `/` is the page `index`, and `/` followed by any other
 page name is that page. The status codes it returns for each device answer
 are in its docstring.

@@ -139,8 +139,8 @@ static const uint16_t linkf_crc_table[256] LINKF_HOT_RODATA = {
 	0x6E17u, 0x7E36u, 0x4E55u, 0x5E74u, 0x2E93u, 0x3EB2u, 0x0ED1u, 0x1EF0u,
 };
 
-uint16_t LINKF_HOT_TEXT linkf_crc16_update(uint16_t crc, const uint8_t *data,
-                                            size_t len)
+uint16_t LINKF_HOT_TEXT linkf_crc16_table(uint16_t crc, const uint8_t *data,
+                                           size_t len)
 {
 	size_t i;
 
@@ -154,6 +154,23 @@ uint16_t LINKF_HOT_TEXT linkf_crc16_update(uint16_t crc, const uint8_t *data,
 							   data[i])]);
 	}
 	return crc;
+}
+
+/*
+ * The hardware path, where the target has one. See linkframe_port.h and
+ * docs/notes/shared/linkframe.md, "The CRC unit on the MCU".
+ */
+uint16_t LINKF_HOT_TEXT linkf_crc16_update(uint16_t crc, const uint8_t *data,
+                                            size_t len)
+{
+	if (data == NULL) {
+		return crc;
+	}
+#ifdef LINKF_CRC16_PORT
+	return linkf_port_crc16_update(crc, data, len);
+#else
+	return linkf_crc16_table(crc, data, len);
+#endif
 }
 
 uint16_t linkf_crc16(const uint8_t *data, size_t len)
@@ -176,8 +193,6 @@ int linkf_encode(uint8_t type, const void *payload, size_t payload_len,
 {
 	const uint8_t *p = (const uint8_t *)payload;
 	size_t need;
-	size_t n = 0;
-	uint16_t crc;
 
 	if (out == NULL) {
 		return LINKF_E_ARG;
@@ -197,6 +212,33 @@ int linkf_encode(uint8_t type, const void *payload, size_t payload_len,
 
 	need = linkf_encoded_size(payload_len);
 	if (out_cap < need) {
+		return LINKF_E_NO_ROOM;
+	}
+	if (payload_len > 0u) {
+		/* memmove: a caller may hand in a payload that overlaps out. */
+		memmove(&out[linkf_header_size(payload_len)], p, payload_len);
+	}
+	return linkf_encode_in_place(type, payload_len, out, out_cap, out_len);
+}
+
+size_t linkf_header_size(size_t payload_len)
+{
+	return linkf_encoded_size(payload_len) - payload_len - 2u;
+}
+
+int linkf_encode_in_place(uint8_t type, size_t payload_len, uint8_t *out, size_t out_cap,
+                          size_t *out_len)
+{
+	size_t n = 0;
+	uint16_t crc;
+
+	if (out == NULL) {
+		return LINKF_E_ARG;
+	}
+	if (payload_len > LINKF_MAX_PAYLOAD) {
+		return LINKF_E_TOO_LONG;
+	}
+	if (out_cap < linkf_encoded_size(payload_len)) {
 		return LINKF_E_NO_ROOM;
 	}
 
@@ -219,7 +261,6 @@ int linkf_encode(uint8_t type, const void *payload, size_t payload_len,
 	crc = linkf_crc16_update(crc, &out[2], n - 2u);
 
 	if (payload_len > 0u) {
-		memcpy(&out[n], p, payload_len);
 		crc = linkf_crc16_update(crc, &out[n], payload_len);
 		n += payload_len;
 	}

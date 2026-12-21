@@ -4,15 +4,14 @@
  * twice: as shared/dspref.c compiled for the DSP's scalar core, and written
  * with the Hexagon vector extensions (HVX) through upstream clang's
  * intrinsics. Built with upstream clang and never signed; loaded through
- * FastRPC in an unsigned session, as bench/dsp/covdsp_skel.c is.
+ * FastRPC in an unsigned session, as bench/dsp/covdsp_imp.c is.
  *
  * Every HVX kernel performs the reference's IEEE single-precision
  * operations in the reference's order, one vector lane per output, so its
  * output can be compared with the CPU's bit for bit.
  * See docs/notes/bench/hvx.md, "Why the outputs can match exactly".
  *
- * Methods follow the FastRPC module convention: 0 opens, 1 closes, 2 runs
- * (in: parameters, input, coefficients; out: output, statistics).
+ * The methods of covhvx.idl; QAIC generates the skel that calls them.
  */
 #include <stddef.h>
 #include <stdint.h>
@@ -20,20 +19,8 @@
 #include <hexagon_types.h>
 #include <hvx_hexagon_protos.h>
 
+#include "covhvx.h"
 #include "dspref.h"
-
-typedef uint64_t remote_handle64;
-typedef struct { void *pv; size_t nLen; } remote_buf;
-typedef union {
-	remote_buf buf;
-	uint32_t h;
-	remote_handle64 h64;
-	struct { int32_t fd; uint32_t offset; } dma;
-} remote_arg;
-
-#define SC_METHOD(sc)  (((sc) >> 24) & 0x1fu)
-#define SC_INBUFS(sc)  (((sc) >> 16) & 0xffu)
-#define SC_OUTBUFS(sc) (((sc) >> 8) & 0xffu)
 
 #define COV_MAGIC 0x43485658u /* "CHVX" */
 #define COV_EBADPARM 14
@@ -297,50 +284,42 @@ static int sizes_ok(uint32_t k, size_t n, size_t in_len, size_t coef_len,
 	}
 }
 
-__attribute__((visibility("default")))
-int covhvx_skel_handle_invoke(remote_handle64 h, uint32_t sc, remote_arg *pra)
+int covhvx_open(const char *uri, remote_handle64 *h)
 {
-	switch (SC_METHOD(sc)) {
-	case 0:
-		if (SC_INBUFS(sc) != 2) {
-			return COV_EBADPARM;
-		}
-		pra[2].h64 = COV_MAGIC;
-		return 0;
-	case 1:
-		return 0;
-	case 2: {
-		/* in: {kernel, repetitions, n}, input, coefficients;
-		 * out: output, {cycles low, cycles high, magic, status}. */
-		if (h != COV_MAGIC || SC_INBUFS(sc) != 3 || SC_OUTBUFS(sc) != 2 ||
-		    pra[0].buf.nLen < 12u || pra[4].buf.nLen < 16u) {
-			return COV_EBADPARM;
-		}
-		const uint32_t *prm = pra[0].buf.pv;
-		uint32_t k = prm[0], reps = prm[1];
-		size_t n = prm[2];
-		uint32_t *stats = pra[4].buf.pv;
+	(void)uri;
+	*h = COV_MAGIC;
+	return 0;
+}
 
-		if (reps == 0u || !sizes_ok(k, n, pra[1].buf.nLen, pra[2].buf.nLen,
-		                            pra[3].buf.nLen)) {
-			return COV_EBADPARM;
-		}
-		if (k == (K_FFT | HVX_BIT)) {
-			fft_stage_twiddles(pra[2].buf.pv);
-		}
-		uint64_t t0 = upcycle();
-		int rc = 0;
-		for (uint32_t r = 0; r < reps && rc == 0; r++) {
-			rc = run_once(k, pra[1].buf.pv, n, pra[2].buf.pv, pra[3].buf.pv);
-		}
-		uint64_t dt = upcycle() - t0;
-		stats[0] = (uint32_t)dt;
-		stats[1] = (uint32_t)(dt >> 32);
-		stats[2] = COV_MAGIC;
-		stats[3] = (uint32_t)rc;
-		return rc;
-	}
-	default:
+int covhvx_close(remote_handle64 h)
+{
+	(void)h;
+	return 0;
+}
+
+/* The lengths are counts: bytes of input, floats of coef and output. A
+ * nonzero return reaches Linux as the call's return code, and the skel
+ * then sends back neither cycles nor magic. */
+int covhvx_run(remote_handle64 h, unsigned int kernel, unsigned int reps,
+               unsigned int n, const unsigned char *input, int inputLen,
+               const float *coef, int coefLen, float *output, int outputLen,
+               uint64_t *cycles, unsigned int *magic)
+{
+	if (h != COV_MAGIC || reps == 0u || inputLen < 0 || coefLen < 0 ||
+	    outputLen < 0 ||
+	    !sizes_ok(kernel, n, (size_t)inputLen, (size_t)coefLen * 4u,
+	              (size_t)outputLen * 4u)) {
 		return COV_EBADPARM;
 	}
+	if (kernel == (K_FFT | HVX_BIT)) {
+		fft_stage_twiddles(coef);
+	}
+	uint64_t t0 = upcycle();
+	int rc = 0;
+	for (uint32_t r = 0; r < reps && rc == 0; r++) {
+		rc = run_once(kernel, input, n, coef, output);
+	}
+	*cycles = upcycle() - t0;
+	*magic = COV_MAGIC;
+	return rc;
 }

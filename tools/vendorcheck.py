@@ -1,29 +1,32 @@
 #!/usr/bin/env python3
-"""Check vendor/whoami-spec against the commit it was copied from.
+"""Check every folder under vendor/ against the commit it was copied from.
 
 SPDX-License-Identifier: MIT
 
-    python tools/whoami_vendor_check.py                   the pinned hashes
-    python tools/whoami_vendor_check.py --upstream DIR    also a checkout:
-                                                          its HEAD must be the
-                                                          pinned commit and
-                                                          every file must match
-    python tools/whoami_vendor_check.py --write           rewrite the manifest
-                                                          from the tree (after
-                                                          a deliberate re-vendor)
-    python tools/whoami_vendor_check.py --selftest        planted drift, refused
+    python tools/vendorcheck.py                        every vendor/NAME
+    python tools/vendorcheck.py --upstream NAME DIR    also a checkout of
+                                                       vendor/NAME's source:
+                                                       its HEAD must be the
+                                                       pinned commit and every
+                                                       file must match
+    python tools/vendorcheck.py --write NAME COMMIT    rewrite vendor/NAME's
+                                                       manifest from the tree
+                                                       (after a deliberate
+                                                       re-vendor)
+    python tools/vendorcheck.py --selftest             planted drift, refused
 
-The reference is copied in rather than fetched, so a build never depends on
-a neighboring checkout. The cost is that the copy can drift, so it is
-checked: vendor/whoami-spec/VENDORED names the upstream commit and the
-SHA-256 of every vendored file, and this compares the tree against it.
+Outside code is copied in rather than fetched, so a build never depends on
+a neighboring checkout. The cost is that a copy can drift, so it is
+checked: each vendor/NAME/VENDORED names the upstream commit and the SHA-256
+of every vendored file, and this compares the tree against it.
 
 THE DEFAULT MODE NEEDS NO UPSTREAM, so continuous integration runs it on
 every push. It proves the files are the ones recorded. --upstream adds the
 other half: that what was recorded is what that commit holds.
 
-A file in the directory that the manifest does not list is a failure as
-well. An unlisted file is one nobody checks.
+A file in a folder that its manifest does not list is a failure as well. An
+unlisted file is one nobody checks. So is a folder under vendor/ with no
+manifest, and an empty vendor/: a check that read nothing must not pass.
 """
 
 import hashlib
@@ -33,8 +36,16 @@ import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-VENDOR = os.path.join(REPO, "vendor", "whoami-spec")
+VENDOR_ROOT = os.path.join(REPO, "vendor")
 MANIFEST = "VENDORED"
+
+
+def vendored_dirs(root=VENDOR_ROOT):
+    """Every folder directly under root, sorted."""
+    if not os.path.isdir(root):
+        return []
+    return sorted(d for d in os.listdir(root)
+                  if os.path.isdir(os.path.join(root, d)))
 
 
 def sha256(path):
@@ -120,9 +131,10 @@ def check_upstream(root, upstream):
 
 
 def write_manifest(root, commit):
-    lines = ["# Files copied from the whoami specification, and their SHA-256.",
-             "# Checked by tools/whoami_vendor_check.py. Regenerate only after",
-             "# a deliberate re-vendor, with --write, and update",
+    name = os.path.basename(os.path.normpath(root))
+    lines = ["# Files copied into vendor/%s, and their SHA-256." % name,
+             "# Checked by tools/vendorcheck.py. Regenerate only after a",
+             "# deliberate re-vendor, with --write, and update",
              "# docs/PROVENANCE.md in the same commit.",
              "commit " + commit]
     for rel in tree_files(root):
@@ -162,36 +174,78 @@ def selftest():
         os.remove(os.path.join(t, MANIFEST))
         case("a missing manifest is refused, not passed",
              len(check_tree(t)), 1)
+
+    with tempfile.TemporaryDirectory() as t:
+        case("an empty vendor/ is refused, not passed",
+             len(check_all(t)), 1)
+        os.makedirs(os.path.join(t, "good"))
+        with open(os.path.join(t, "good", "a.h"), "w") as fh:
+            fh.write("int a;\n")
+        write_manifest(os.path.join(t, "good"), "planted-commit")
+        case("a vendor/ whose folders all agree passes",
+             len(check_all(t)), 0)
+        os.makedirs(os.path.join(t, "bare"))
+        with open(os.path.join(t, "bare", "b.h"), "w") as fh:
+            fh.write("int b;\n")
+        case("a second folder with no manifest is refused",
+             len(check_all(t)), 1)
     print("selftest: %d failure(s)" % fails)
     return 1 if fails else 0
+
+
+def check_all(root=VENDOR_ROOT):
+    """(name, problem) for every vendored folder under root."""
+    names = vendored_dirs(root)
+    if not names:
+        return [("vendor", "no vendored folders under %s" % root)]
+    return [(n, p) for n in names for p in check_tree(os.path.join(root, n))]
+
+
+def named_dir(argv, flag, count):
+    """The arguments after flag, or None when there are too few."""
+    i = argv.index(flag)
+    args = argv[i + 1:i + 1 + count]
+    return args if len(args) == count else None
 
 
 def main(argv):
     if "--selftest" in argv:
         return selftest()
     if "--write" in argv:
-        i = argv.index("--write")
-        if i + 1 >= len(argv):
-            print("--write needs the upstream commit")
+        args = named_dir(argv, "--write", 2)
+        if not args:
+            print("--write needs a vendor folder name and the upstream commit")
             return 2
-        write_manifest(VENDOR, argv[i + 1])
-        print("wrote %s" % os.path.join(VENDOR, MANIFEST))
+        root = os.path.join(VENDOR_ROOT, args[0])
+        if not os.path.isdir(root):
+            print("no folder %s" % root)
+            return 2
+        write_manifest(root, args[1])
+        print("wrote %s" % os.path.join(root, MANIFEST))
         return 0
-    problems = check_tree(VENDOR)
     if "--upstream" in argv:
-        i = argv.index("--upstream")
-        if i + 1 >= len(argv):
-            print("--upstream needs a directory")
+        args = named_dir(argv, "--upstream", 2)
+        if not args:
+            print("--upstream needs a vendor folder name and a directory")
             return 2
+        root = os.path.join(VENDOR_ROOT, args[0])
+        problems = check_tree(root) or check_upstream(root, args[1])
+        for p in problems:
+            print("vendor/%s: FAIL %s" % (args[0], p))
         if not problems:
-            problems = check_upstream(VENDOR, argv[i + 1])
-    for p in problems:
-        print("whoami-vendor: FAIL " + p)
-    if not problems:
-        commit, files = read_manifest(VENDOR)
-        print("whoami-vendor: ok, %d file(s) match commit %s%s"
-              % (len(files), commit,
-                 " and the upstream checkout" if "--upstream" in argv else ""))
+            commit, files = read_manifest(root)
+            print("vendor/%s: ok, %d file(s) match commit %s and the upstream "
+                  "checkout" % (args[0], len(files), commit))
+        return 1 if problems else 0
+    problems = check_all()
+    for name, p in problems:
+        print("vendor/%s: FAIL %s" % (name, p))
+    bad = {name for name, _ in problems}
+    for name in vendored_dirs():
+        if name not in bad:
+            commit, files = read_manifest(os.path.join(VENDOR_ROOT, name))
+            print("vendor/%s: ok, %d file(s) match commit %s"
+                  % (name, len(files), commit))
     return 1 if problems else 0
 
 

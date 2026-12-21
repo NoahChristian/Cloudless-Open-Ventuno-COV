@@ -239,7 +239,6 @@ SKIP_FILES = (
     # source is source.
     "tools/aphorismcheck.py",
     "tools/acrocheck.py",
-    "tools/whoami_vendor_check.py",
 )
 
 # Whole directories copied in unmodified and pinned by hash.

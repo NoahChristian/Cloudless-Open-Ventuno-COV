@@ -1,0 +1,11 @@
+# Files copied into vendor/fastrpc, and their SHA-256.
+# Checked by tools/vendorcheck.py. Regenerate only after a
+# deliberate re-vendor, with --write, and update
+# docs/PROVENANCE.md in the same commit.
+commit cee3789f0dad7238908acf3c6fded7d17a71ba6a
+683e80f5436e6b0761139e626d2c764870ea0ed19b14916ef4c82772b99c4d44  LICENSE.txt
+319a834050e0a53eaecaef0c54d84dab3133ea340de5f68d9f213a7d5463ed3d  inc/AEEStdDef.h
+e25d3f48cfff870394c2af5a18b21c7b050c1370594f3193b5ad7d8033a3ff57  inc/AEEStdErr.h
+68103f23d79da9149588d07fb1397e3508730e8b0f71e4a5a1ffaa5b3baf4c43  inc/HAP_debug.h
+08656b697776a6a25b34d57e2bb908ddba499972c202e103c21ebebbbf47e07a  inc/HAP_farf.h
+a73a0d759c3a396bbcba4c983b2dd89af8c6ae32c1e9e0ba4dd55b92c6bfe952  inc/remote.h

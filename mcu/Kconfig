@@ -1,0 +1,18 @@
+# The microcontroller image's own options.
+#
+# SPDX-License-Identifier: MIT
+
+config COV_USB_DMA
+	bool "USB controller moves its packets with its own DMA engine"
+	default n
+	depends on UDC_STM32
+	help
+	  Sets ST's Init.dma_enable for the high-speed USB controller
+	  (src/usb_dma.c), so the controller moves each packet between its
+	  FIFOs and SRAM itself. Needs zephyr/patches 0004: with Zephyr
+	  v4.5.0's driver unchanged, an image with it on did not enumerate.
+	  With n, the processor copies every packet, as Zephyr's driver does.
+	  prj.conf sets it from image 0.6.9.
+	  See docs/notes/mcu/usb_dma.md.
+
+source "Kconfig.zephyr"

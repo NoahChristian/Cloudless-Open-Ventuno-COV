@@ -3,16 +3,20 @@
 
 SPDX-License-Identifier: MIT
 
-    python tools/dspcheck.py --wsl Ubuntu-22.04 --hexagon-wsl Ubuntu
-    python tools/dspcheck.py --out run.txt
+    python tools/dspcheck.py --wsl Ubuntu-22.04 --hexagon-wsl Ubuntu \\
+        --qaic /home/USER/cov-qaic/build/qaic --qaic-wsl Ubuntu-22.04
+    python tools/dspcheck.py --qaic QAIC --out run.txt
 
 The Phase 1 go or no-go in docs/PLAN.md for the Hexagon and neural
-processing unit (NPU) work. It builds bench/dsp/covdsp_skel.c for the
-compute digital signal processor (DSP) with upstream clang (`--hexagon-cc`,
-which must list the Hexagon target) and bench/dsp/covdsp_probe.c with an
-aarch64 Linux gcc (`--cc`). Neither is signed. On Windows, `--wsl` and
-`--hexagon-wsl` run the two compilers inside Windows Subsystem for Linux
-(WSL).
+processing unit (NPU) work. It generates the stub and skel of
+bench/dsp/covdsp.idl with QAIC (`--qaic`, built by tools/qaicbuild.sh),
+builds the module from the skel and bench/dsp/covdsp_imp.c for the compute
+digital signal processor (DSP) with upstream clang (`--hexagon-cc`, which
+must list the Hexagon target), and the probe from the stub and
+bench/dsp/covdsp_probe.c with an aarch64 Linux gcc (`--cc`). Neither is
+signed, and the module must import nothing. On Windows, `--wsl`,
+`--hexagon-wsl` and `--qaic-wsl` run the three compilers inside Windows
+Subsystem for Linux (WSL).
 
 Both are copied to a temporary folder on the board and run twice as the
 ordinary login user, with no root:
@@ -32,7 +36,11 @@ import sys
 import tempfile
 import time
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TOOLS = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(TOOLS)
+sys.path.insert(0, TOOLS)
+import qaicgen  # noqa: E402  (QAIC generation and the two-step build)
+
 REMOTE = "/tmp/cov-dspcheck"
 HEXAGON_ARCH = "-mv75"
 HEXAGON_FLAGS = [
@@ -50,25 +58,32 @@ HOST_FLAGS = ["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror"]
 SEARCH = "%s;/usr/lib/dsp/cdsp;/usr/lib/dsp" % REMOTE
 
 
-def wsl_path(p):
-    p = os.path.abspath(p)
-    return "/mnt/%s%s" % (p[0].lower(), p[2:].replace("\\", "/"))
-
-
-def run(argv, what):
-    p = subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL)
-    if p.returncode != 0:
-        sys.exit("dspcheck: %s failed:\n%s\n%s" % (what, " ".join(argv), p.stdout + p.stderr))
-    return p.stdout
-
-
-def compile_one(cc, distro, flags, source, out, libs=()):
-    path = wsl_path if distro else os.path.abspath
-    argv = [cc] + flags + [path(os.path.join(REPO, source)), "-o", path(out)] + list(libs)
-    prefix = ["wsl", "-d", distro, "-e"] if distro else []
-    run(prefix + argv, "build of " + source)
-    ver = run(prefix + [cc, "--version"], cc + " --version").splitlines()
-    return ver[0] if ver else "(unknown)"
+def build(a, tmp):
+    """Generate covdsp with QAIC and build both sides. Returns the paths of
+    the module and the probe, and one report line per compiler."""
+    qaic = qaicgen.Tool(a.qaic, a.qaic_wsl, "dspcheck")
+    hexcc = qaicgen.Tool(a.hexagon_cc, a.hexagon_wsl, "dspcheck")
+    cc = qaicgen.Tool(a.cc, a.wsl, "dspcheck")
+    gen = os.path.join(tmp, "gen")
+    qaic_ver, g = qaicgen.generate(qaic, os.path.join(REPO, "bench/dsp/covdsp.idl"), gen)
+    skel = os.path.join(tmp, "libcovdsp_skel.so")
+    probe = os.path.join(tmp, "covdsp_probe")
+    qaicgen.build(hexcc, HEXAGON_FLAGS, [os.path.join(REPO, "bench/dsp/covdsp_imp.c")],
+                  [g["skel"]], [gen, qaicgen.FASTRPC_INCLUDE, qaicgen.DSP_LIBC_INCLUDE],
+                  qaicgen.SKEL_DEFINES, skel)
+    imports = qaicgen.check_module(hexcc, skel, "covdsp", ())
+    qaicgen.build(cc, HOST_FLAGS, [os.path.join(REPO, "bench/dsp/covdsp_probe.c"),
+                                   qaicgen.REMOTE_DL],
+                  [g["stub"]], [gen, qaicgen.FASTRPC_INCLUDE, qaicgen.COMMON],
+                  qaicgen.HOST_DEFINES, probe, ["-ldl"])
+    report = [
+        "interface compiler: %s, commit %s" % (qaic_ver, qaicgen.pinned_commit()),
+        "module compiler: %s, %s" % (hexcc.version(), " ".join(HEXAGON_FLAGS)),
+        "module imports: %s" % (", ".join(sorted(imports)) or "none"),
+        "probe compiler: %s, %s" % (cc.version(), " ".join(HOST_FLAGS)),
+        "generated code: %s" % " ".join(qaicgen.GENERATED_FLAGS),
+    ]
+    return skel, probe, report
 
 
 def main():
@@ -79,6 +94,8 @@ def main():
     ap.add_argument("--wsl", help="run --cc inside this WSL distribution")
     ap.add_argument("--hexagon-cc", default="clang")
     ap.add_argument("--hexagon-wsl", help="run --hexagon-cc inside this WSL distribution")
+    ap.add_argument("--qaic", required=True, help="QAIC, built by tools/qaicbuild.sh")
+    ap.add_argument("--qaic-wsl", help="run --qaic inside this WSL distribution")
     ap.add_argument("--out", help="also write the report to this file")
     a = ap.parse_args()
     base = [a.adb] + (["-s", a.serial] if a.serial else [])
@@ -96,12 +113,7 @@ def main():
                      % (args[0], p.returncode, (p.stdout + p.stderr).strip()))
         return p.stdout
 
-    tmp = tempfile.mkdtemp(prefix="dspcheck-")
-    skel = os.path.join(tmp, "libcovdsp_skel.so")
-    probe = os.path.join(tmp, "covdsp_probe")
-    hex_ver = compile_one(a.hexagon_cc, a.hexagon_wsl, HEXAGON_FLAGS,
-                          "bench/dsp/covdsp_skel.c", skel)
-    host_ver = compile_one(a.cc, a.wsl, HOST_FLAGS, "bench/dsp/covdsp_probe.c", probe, ["-ldl"])
+    skel, probe, report = build(a, tempfile.mkdtemp(prefix="dspcheck-"))
 
     adb("shell", "rm -rf %s && mkdir -p %s" % (REMOTE, REMOTE))
     adb("push", skel, REMOTE + "/libcovdsp_skel.so")
@@ -114,8 +126,8 @@ def main():
     emit("user: " + adb("shell", "id").strip())
     emit("fastrpc package: " + adb("shell", "dpkg-query -W qcom-fastrpc1 2>&1").strip())
     emit("device: " + adb("shell", "ls -l /dev/fastrpc-cdsp").strip())
-    emit("module compiler: %s, %s" % (hex_ver, " ".join(HEXAGON_FLAGS)))
-    emit("probe compiler: %s, %s" % (host_ver, " ".join(HOST_FLAGS)))
+    for line in report:
+        emit(line)
     emit(adb("shell", "cd %s && sha256sum libcovdsp_skel.so covdsp_probe" % REMOTE).strip())
 
     results = {}

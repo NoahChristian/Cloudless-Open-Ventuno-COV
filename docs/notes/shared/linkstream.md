@@ -23,7 +23,7 @@ For a clean run over a transport that neither loses nor reorders:
   received, which no later number reveals;
 - `late` is 0.
 
-`tools/usblink.py stream` checks exactly that against the producer's own
+`cov usblink stream` checks exactly that against the producer's own
 counts, which the microcontroller unit (MCU) returns in its reply.
 
 ## The first chunk sets the origin
