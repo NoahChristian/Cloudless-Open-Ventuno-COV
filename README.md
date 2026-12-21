@@ -9,8 +9,9 @@ Open firmware and a faster, cloud-free link for the Arduino Ventuno Q
   Zephyr toolchain [`QUICKSTART.md`](QUICKSTART.md) names.
 - **You get:** Zephyr firmware for the board's microcontroller unit (MCU),
   under the MIT License, that replaces Arduino's bootloader; a link between
-  the MCU and Linux, driven from Linux user space, that is 11 to 14 times
-  faster per round trip than Arduino's stock Bridge; an analog input
+  the MCU and Linux, driven from Linux user space, whose round trips are
+  11 to 14 times faster than Arduino's stock Bridge with Linux's deep idle
+  held off, and 1.6 to 18 times as the board ships; an analog input
   streamed to Linux with every block numbered and checked; and signed
   flashing that reads each image back and reverts it by itself if it fails
   a health check. No Arduino Cloud, no App Lab, no containers.
@@ -64,24 +65,32 @@ it measured".
 
 | Measure | Stock Bridge | This project |
 |---|---|---|
-| Round trip, 1-byte payload, median | 1515 µs | 132 µs |
-| Round trip, 224-byte payload, median | 3376 µs | 249 µs |
+| Round trip, 1-byte payload, median, deep idle held off | 1515 µs | 132 µs |
+| Round trip, 224-byte payload, median, deep idle held off | 3376 µs | 249 µs |
+| Round trip, 1-byte payload, median, as the board ships | 2758 µs | 156 µs |
+| Round trip, 224-byte payload, median, as the board ships | 4480 µs | 2879 µs |
 | Largest payload in one message | 232 bytes | 1013 bytes |
 | Sustained, MCU to Linux | 0.94 megabytes (MB) a second | 35.65 MB/s |
-| Sustained, Linux to MCU | 0.062 MB/s | 21.24 MB/s |
-| Analog input streamed to Linux with no block lost | no stock path | 3.158 MHz on one channel or two; 7.869 MHz on one |
+| Sustained, Linux to MCU, deep idle held off | 0.062 MB/s | 21.24 MB/s; 16.25 MB/s as the board ships |
+| Analog input streamed to Linux, no block lost, every sample's value checked | no stock path | 3.158 MHz, on one channel or two |
+| Analog input streamed to Linux, no block lost, values not yet shown right | no stock path | 7.869 MHz, on one channel |
 
-The round trips were timed with Linux's deep idle held off. With it on, as
-the board ships, a core's wake-up sets both sides' medians; those figures
-are in the same section.
+Deep idle is the low-power state Linux's cores fall into between messages;
+waking from it takes 1.25 to 1.76 ms, and as the board ships that wake-up
+sets most of a round trip's time. The "as the board ships" round trips for
+this project were timed on image 0.3.3, early in Phase 4, and have not been
+repeated since. Above 3.158 MHz the converters take turns on one channel:
+every block arrives, but 940 of 2,060 checked failed the values check on
+image 0.6.11, because the test signal's steps land inside the samples. A
+test signal that no sample catches mid-step is still to come.
 
 **Status:** Phases 0 to 6 passed. Phase 7, a second link over the GPIO
 lines, closed as not possible on this board. Phase 8, the compute engines,
 closed with the DSP's matrix unit unmeasured; why is
 [`docs/HMX.md`](docs/HMX.md). The last section of the plan, Python and the
-neural processing unit (NPU), has begun. [`STATUS.md`](STATUS.md) lists every claim and
-where its proof is; [`docs/PLAN.md`](docs/PLAN.md) has the gate for each
-phase.
+neural processing unit (NPU), has begun. [`STATUS.md`](STATUS.md) lists
+every claim and where its proof is; [`docs/PLAN.md`](docs/PLAN.md) has the
+gate for each phase.
 
 ## What it costs
 
@@ -94,13 +103,13 @@ phase.
 - **Back up before the first flash; the flasher keeps one rollback.** Each
   flash replaces its rollback with what it found on the chip, so after two
   flashes of this project's images, a revert restores the first of them,
-  not Arduino's firmware. `tools/boardbackup.py` and `tools/mcuread.py`
-  take the backups Arduino's bootloader and factory sketch come back from
-  ([`docs/notes/mcu/flash.md`](docs/notes/mcu/flash.md)).
+  not Arduino's firmware. [`QUICKSTART.md`](QUICKSTART.md), "back up,
+  flash, go back", takes the backups, saves the first rollback, and has
+  the steps back to Arduino.
 - **The flasher accepts only images signed by the key in `keys/`.** To
   flash an image you built, make your own pair with
-  `python tools/mcuimg.py keygen` and replace the public key there. No
-  signed images are published yet.
+  `python tools/mcuimg.py keygen` and replace the public key there, as the
+  same section shows. No signed images are published yet.
 - **The analog stream reads the board's own test signal.** Every
   acquisition drives A0, and A1 with two channels, from the
   digital-to-analog converter (DAC) with a known triangle, so nothing may be

@@ -115,36 +115,154 @@ the same tool as `cov <tool>`. See
 Keep `--out` folders outside the repository: a backup is the board's whole
 storage, credentials and all.
 
-## The microcontroller's own image
+## The microcontroller's own image: back up, flash, go back
 
 `mcu/` is a Zephyr application for the board defined in
-`boards/cov/ventunoq_mcu/`. In a west workspace made from this repository's
-`west.yml`, with the SDK above, apply this repository's four patches to
-Zephyr's USB driver first ([`zephyr/patches.yml`](zephyr/patches.yml); see
-[`docs/notes/mcu/usb_link.md`](docs/notes/mcu/usb_link.md)). Without them
-the build stops on two Kconfig options it does not know:
+`boards/cov/ventunoq_mcu/`. It replaces Arduino's bootloader at
+0x08000000, so while it is on the chip, Arduino sketches, Bridge and App
+Lab do not run. The steps below take a board from stock to this image and
+back. How the flasher works is in
+[`docs/notes/mcu/flash.md`](docs/notes/mcu/flash.md).
+
+### 1. Build the image
+
+In an empty folder, with Python, `west` (`pip install west`) and the
+`arm-zephyr-eabi` toolchain of the Zephyr SDK at the version above,
+installed as Zephyr's Getting Started Guide describes:
 
 ```sh
+west init -m https://github.com/NoahChristian/Cloudless-Open-Ventuno-COV .
+west update
+west packages pip --install
 west patch apply
-west build -b ventunoq_mcu mcu
-python tools/mcuimg.py sign --key PRIVATE.pem --name NAME --target app \
-    --health whoami:ventunoq-mcu-whoami build/zephyr/zephyr.bin OUT.covimg
+west build -b ventunoq_mcu -d build/mcu cloudless-open-ventuno/mcu
 ```
 
-It replaces Arduino's bootloader at 0x08000000, so while it is on the chip
-the Arduino router and App Lab are stopped and disabled: the router opens
-the same serial port. On the board, before the first own-image flash:
+`west update` fetches Zephyr and its modules at the revisions `west.yml`
+pins, and puts this repository in `cloudless-open-ventuno/`. `west patch
+apply` applies this repository's four patches to Zephyr's USB driver
+([`zephyr/patches.yml`](zephyr/patches.yml); see
+[`docs/notes/mcu/usb_link.md`](docs/notes/mcu/usb_link.md)); without them
+the build stops on two Kconfig options it does not know. CI runs the same
+build on every push. The image is `build/mcu/zephyr/zephyr.bin`.
+
+### 2. Sign it with your own key
+
+The flasher on the board writes only images signed by the key whose public
+half it carries, `keys/mcu-sketch-p256.pub.pem`. That file holds this
+project's key, so make your own pair once. `keygen` refuses to put the
+private half inside the repository, and refuses to overwrite a key:
+
+```sh
+python cloudless-open-ventuno/tools/mcuimg.py keygen --key cov-key.pem \
+    --pub cloudless-open-ventuno/keys/mcu-sketch-p256.pub.pem
+python cloudless-open-ventuno/tools/mcuimg.py sign --key cov-key.pem \
+    --name cov-mcu --target app --health whoami:ventunoq-mcu-whoami \
+    build/mcu/zephyr/zephyr.bin cov-mcu.covimg
+```
+
+### 3. Back up the board
+
+From your computer, over adb, into a folder outside the repository. The
+first is the board's whole storage, credentials and all; the second, the
+microcontroller's whole flash, Arduino's bootloader and factory sketch
+included:
+
+```sh
+python cloudless-open-ventuno/tools/boardbackup.py --out BACKUP/storage
+python cloudless-open-ventuno/tools/mcuread.py --out BACKUP/mcu
+```
+
+### 4. Prepare the board, once
+
+Install the `cov` package on the board
+(["The `cov` package"](#the-cov-package)), and the udev rule and group for
+the bulk link (below). Then copy the flasher, its helpers and your public
+key to the board, with the image:
+
+```sh
+cd cloudless-open-ventuno
+adb shell mkdir -p /home/arduino/cov/images
+adb push tools/mcuflash.py tools/mcuimg.py tools/bridgebench.py \
+    keys/mcu-sketch-p256.pub.pem /home/arduino/cov/
+adb push ../cov-mcu.covimg /home/arduino/cov/images/
+adb shell chmod 666 /home/arduino/cov/images/cov-mcu.covimg
+```
+
+The router opens the serial port this image takes, so on the board stop
+and disable it, with App Lab and the two units that start it again:
 
 ```sh
 sudo systemctl disable --now arduino-router-serial.path arduino-app-cli \
     arduino-router-serial arduino-router
 ```
 
-and after reverting to Arduino's bootloader, `enable --now` the same four.
-See [`docs/notes/mcu/flash.md`](docs/notes/mcu/flash.md).
-
 A package upgrade of `arduino-router` enables and starts those four again,
 so check them after every update.
+
+### 5. Flash
+
+On the board, as `arduino`:
+
+```sh
+cd /home/arduino/cov && python3 mcuflash.py flash images/cov-mcu.covimg
+```
+
+Exit 0: written, read back and answering `whoami`; kept. Exit 1: it did not
+answer, and the flasher put back what was there and read it back. Exit 2:
+refused, nothing written; the line before says why. Exit 3: the revert's
+read-back failed too, and the chip holds neither image; run `python3
+mcuflash.py revert`.
+
+**Then, after the first flash only, keep the way back.** The flasher keeps
+one rollback, what it found on the chip, and each flash replaces it. After
+the first flash that is Arduino's bootloader; after a second, it is the
+first of this project's images. So copy it aside now, and off the board:
+
+```sh
+cp -a ~/.local/state/cov-mcu ~/cov-mcu-arduino-bootloader
+```
+
+```sh
+adb pull /home/arduino/cov-mcu-arduino-bootloader BACKUP/
+```
+
+### 6. Go back to Arduino
+
+Put the saved rollback back in place and revert to it; then start the
+router and App Lab again:
+
+```sh
+cp ~/cov-mcu-arduino-bootloader/rollback.bin \
+   ~/cov-mcu-arduino-bootloader/rollback.json ~/.local/state/cov-mcu/
+cd /home/arduino/cov && python3 mcuflash.py revert
+sudo systemctl enable --now arduino-router-serial.path arduino-app-cli \
+    arduino-router-serial arduino-router
+```
+
+`revert` checks the saved file against the hash recorded beside it, writes
+it at 0x08000000, and reads it back; it says `REVERTED` and exits 0. It
+cannot ask Arduino's bootloader whether it is healthy, because that goes
+through the router, which was stopped, so the read-back is the evidence.
+The factory sketch at 0x08100000 was never touched: this project's image
+must end below it. With the router running, the bootloader presents USB
+device `1209:ca01` about 11 s later (`lsusb`), and
+`tools/mcuread.py --out DIR` from your computer reads the flash again to
+compare with the backup's `SHA256SUMS`.
+
+`revert` writing Arduino's bootloader back and reading it back matching was
+run on the board: [`docs/MEASURED.md`](docs/MEASURED.md), the 2026-12-18
+entry on the microcontroller's own image answering `whoami` over USB.
+Copying a saved rollback back into place first has not been run there.
+
+**If the saved copy is lost,** the bootloader is still in step 3's backup:
+the first 303104 bytes of `bank0.bin`, the same bytes the first rollback
+held (the same entry). No tool writes it from there yet: `revert` would
+take it as `rollback.bin` with a `rollback.json` beside it giving its
+`sha256`, `"size": 303104`, `"address": 134217728` (0x08000000) and
+`"health": null`. That route has not been run on the board.
+
+### Once per board, for this image
 
 On kernel `6.8.0-1093-qcom` and later, the power button can suspend the
 board, with nothing on it to wake it; with microcontroller images before

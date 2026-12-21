@@ -186,7 +186,7 @@ flowchart TB
   that port; Bridge is not served. Putting the stock firmware back is one
   flash of the backup ([`notes/mcu/flash.md`](notes/mcu/flash.md)).
 
-## What it measured, as of 2026-12-20
+## What it measured, as of 2026-12-21
 
 The same board for both. The stock Bridge numbers are from 2026-12-17 and
 18, before the board's package updates; this project's link was measured
@@ -198,14 +198,23 @@ by the same method on the same dates, and again since.
 | Round trip, 224-byte payload, the same | 3376.2 µs | 248.7 µs | 13.6 times faster | the same two |
 | Largest payload in one message | 232 bytes | 1013 bytes | 4.4 times larger | the same two |
 | Sustained, MCU to Linux | 0.94 megabytes (MB) a second: notifications of 224 bytes | 35.65 MB/s: frames of 1011 bytes, image 0.6.13, the reader on a Cortex-A78C core | 38 times | "2026-12-18, stock Bridge calls to the MCU, both directions"; "2026-12-21, image 0.6.13: test frames built in place, filled and checked a word at a time" |
-| Sustained, Linux to MCU | 0.062 MB/s: 279 calls a second of 224 bytes, since bursts of notifications stop the MCU | 21.24 MB/s: 64 frames of 1011 bytes to a write, image 0.6.13, deep idle held off | about 340 times | "2026-12-18, stock Bridge calls to the MCU, both directions"; "2026-12-21, image 0.6.13: test frames built in place, filled and checked a word at a time" |
+| Sustained, Linux to MCU | 0.062 MB/s: 279 calls a second of 224 bytes, since bursts of notifications stop the MCU | 21.24 MB/s: 64 frames of 1011 bytes to a write, image 0.6.13, deep idle held off; 16.25 MB/s as the board ships | about 340 times | "2026-12-18, stock Bridge calls to the MCU, both directions"; "2026-12-21, image 0.6.13: test frames built in place, filled and checked a word at a time" |
 | Analog input streamed to Linux, lossless | no stock path | 3.158 MHz, on one channel or two, image 0.6.9 | | "2026-12-20, image 0.6.9: the USB controller's own direct memory access, and four sends in flight" |
+| The same, every sample's value checked | no stock path | 3.158 MHz, on one channel or two, image 0.6.11 | | "2026-12-21, image 0.6.11: the digital-to-analog converter stepped by its own timer, after the sample" |
+| Analog input streamed to Linux, lossless, values not yet shown right | no stock path | 7.869 MHz, on one channel, the converters taking turns, image 0.6.10 | | "2026-12-21, image 0.6.10: the converters clocked by the second phase-locked loop while they take turns" |
 
 The Linux-to-MCU figure for Bridge is derived: 279 calls a second, the
 measured rate at 224 bytes with deep idle held off, times 224 bytes. With
 deep idle as the board ships, both sides' medians are set by the cores
 waking: 2757.6 against 156.0 µs at 1 byte, and 4479.7 against 2879.4 µs at
-224 bytes.
+224 bytes. This project's two were timed on image 0.3.3 and have not been
+repeated since.
+
+Above 3.158 MHz the two converters take turns on one channel. Every block
+arrives, but on image 0.6.11, 940 of 2,060 blocks checked at 7.869 MHz
+failed the values check, because the digital-to-analog converter's test
+signal steps inside the samples. A test signal that no sample catches
+mid-step is still to come.
 
 **Where this project's own speed came from**, the stream of 1011-byte
 frames to Linux:
@@ -229,6 +238,8 @@ frames to Linux:
 | 2026-12-20 | 0.6.6 | 16-bit samples written into frames by the DMA callback, four blocks to a transfer, a second channel | 2 MHz, on one channel or two |
 | 2026-12-20 | 0.6.8 | shorter sampling above 2.4 MHz; the converter's DMA interrupt one priority below USB's | 3.158 MHz on one channel, 2.4 MHz on two |
 | 2026-12-20 | 0.6.9 | the USB controller's own DMA, four transfers in flight | 3.158 MHz, on one channel or two, the converters' limit at their 60 MHz clock |
+| 2026-12-21 | 0.6.10 | on one channel, the two converters taking turns, clocked by the second phase-locked loop | 7.869 MHz on one channel; values not yet shown right |
+| 2026-12-21 | 0.6.11 | the test signal stepped by its own timer, after the sample | unchanged; every sample's value checked to 3.158 MHz |
 
 ## Design points
 
