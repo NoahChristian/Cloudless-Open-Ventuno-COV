@@ -38,7 +38,7 @@ stock image, with a few settings changed that `QUICKSTART.md` lists:
 |---|---|---|
 | MCU firmware | Arduino's bootloader, then a sketch on the Arduino Zephyr core | this project's own Zephyr image, MIT |
 | The link | RPC messages on a USB serial port, through `arduino-router` | numbered, checked frames on a USB bulk interface, read straight from user space; no second process, no kernel module |
-| Linux programs | App Lab apps, in containers | the Python package `cov`, or C, installed with `pip` |
+| Linux programs | App Lab apps, in containers | the Python package `cov`, installed with `pip`, or your own C program using the `covlink` reader |
 | Signaling | none: Linux asks | three GPIO lines, so Linux sleeps until the MCU has data |
 | Updates to the MCU | written over Serial Wire Debug (SWD) | the same, but signed, read back, health-checked, and reverted by itself on failure |
 
