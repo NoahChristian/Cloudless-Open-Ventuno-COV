@@ -16,6 +16,72 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-21, the NPU in 8-bit integers, its power, and eight minutes at full clock
+
+**Asked:** what the neural processing unit (NPU) does with an 8-bit
+integer graph, what it costs in board power, and whether its full clock
+holds under a sustained load. Same board and runtime as the two entries
+below; `bench/npu/qnnbench.c` now also takes `--dtype int8`, and
+`--hold SECONDS --window SECONDS` ([how both work](notes/bench/npu.md)).
+
+**8-bit against 16-bit**, both with the `max` vote, each against QNN's
+CPU backend in 32-bit floating point. Operations are counted as before,
+two per multiply-add, whether floating-point or integer:
+
+| Network | 16-bit median ms | billion operations a second | 8-bit median ms | billion operations a second | 8-bit over 16-bit | 8-bit's largest difference, relative |
+|---|---|---|---|---|---|---|
+| 8 3x3 convolutions, 56x56, 64 channels | 0.664 | 2784.1 | 0.202 | 9160.2 | 3.3x | 3.2e-2 |
+| 8 fully connected 2048 to 2048, batch 256 | 5.015 | 3425.4 | 0.941 | 18251.2 | 5.3x | 2.5e-2 |
+| 8 3x3 convolutions, 28x28, 256 channels | 2.047 | 3615.2 | 0.411 | 18016.0 | 5.0x | 2.8e-2 |
+
+The 8-bit ranges are fixed, not calibrated: inputs in [-1, 1], every
+layer's outputs in [0, 6], the weights across their own largest value.
+After eight layers the outputs differ from the CPU's by at most 2.5 to
+3.2% of the largest output; a 2-layer network differed by 1.1 to 1.3%,
+one to two 8-bit steps. The 16-bit differences are unchanged from the
+entries below.
+
+**Board power**, from the board's INA232 input monitor as
+[`notes/bench/power.md`](notes/bench/power.md) describes: a 5 s idle
+reading taken by the program itself before each run, then the 28x28, 256
+channel network back to back on the NPU alone for 30 s:
+
+| Graph and vote | Idle W | Busy W | Added W | Inferences a second | Energy per inference, millijoules (mJ) | Billion operations a second per added W |
+|---|---|---|---|---|---|---|
+| 16-bit, no vote | 8.48 | 10.27 | 1.79 | 65.4 | 27.4 | 270.1 |
+| 16-bit, `max` | 8.55 | 16.87 | 8.33 | 462.3 | 18.0 | 410.8 |
+| 8-bit, `max` | 8.46 | 18.69 | 10.22 | 2313.0 | 4.4 | 1673.7 |
+
+The added power is the whole board's response, the CPU core that feeds
+the NPU, the memory and the fan included, as that note explains. The
+fan, driven by this project's image as Linux's `emc2305` driver asks,
+was off before the 8-bit run and ran at 102 of 255, about 2700
+revolutions per minute (RPM), from 11 s into it.
+
+**Eight minutes, 8-bit, `max`**, the same network, read every 30 s:
+
+| | Lowest window | Highest window |
+|---|---|---|
+| Inferences a second | 2313.7 | 2320.9 |
+| Board W | 18.60 | 18.75 |
+| Hottest thermal zone, C | 44.9 | 46.8 |
+
+1,112,158 inferences in 480 s, 2316.9 a second, 4.375 mJ each over a
+10.14 W rise; the hottest zone was one of the NPU's own sensors
+(`nsp-0-0-0-thermal`, `nsp-0-1-0-thermal`) throughout. No window fell
+below the first by more than 0.31%, so nothing throttled in eight minutes
+at the room's temperature, which was not measured.
+
+Every run exited 0 with no error from the runtime, and the remote
+processors read `running` after each.
+
+Commands:
+
+```
+ADSP_LIBRARY_PATH=/usr/lib/dsp/cdsp ./qnnbench --net mlp --batch 256 --width 2048 --layers 8 --iters 30 --samples 4 --perf max --dtype int8
+ADSP_LIBRARY_PATH=/usr/lib/dsp/cdsp ./qnnbench --net conv --hw 28 --channels 256 --layers 8 --iters 20 --samples 2 --backends htp --dtype int8 --perf max --hold 480 --window 30
+```
+
 ## 2026-12-21, the NPU with a performance vote
 
 **Asked:** how much of the neural processing unit (NPU) the runtime's

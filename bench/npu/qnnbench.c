@@ -11,7 +11,8 @@
  *
  *   qnnbench [--net mlp|conv] [--backends htp,cpu] [--iters N] [--samples S]
  *            [--batch B] [--width K] [--layers L] [--hw H] [--channels C]
- *            [--perf svs|nom|turbo|max]
+ *            [--perf svs|nom|turbo|max] [--dtype fp16|int8]
+ *            [--hold SECONDS [--window SECONDS]]
  *
  * See docs/notes/bench/npu.md for the networks, the precision and `match`.
  */
@@ -34,13 +35,35 @@
 #include "HTP/QnnHtpDevice.h"
 #include "HTP/QnnHtpPerfInfrastructure.h"
 
+#include "../power.h"
+
 #define MAXL 64
 
 struct opts {
 	const char *net, *perf;
 	char backends[64];
 	int iters, samples, batch, width, layers, hw, channels, verbose;
+	int int8;               /* --dtype int8: the NPU's graph in 8-bit integers */
+	double hold, window;    /* --hold S, --window W: back to back, with power */
 };
+
+/* 8-bit ranges, fixed rather than calibrated: the inputs are uniform in
+ * [-1, 1], and with the weights scaled as below every layer's outputs stay
+ * within ACT_RANGE, as the float runs show (largest output 4.24). */
+#define ACT_RANGE 6.0f
+
+/* float = (q + offset) * scale, as QnnTypes.h defines it. */
+struct qparam {
+	float scale;
+	int32_t offset;
+};
+
+static uint8_t quant_u8(float x, struct qparam p)
+{
+	float q = roundf(x / p.scale) - (float)p.offset;
+
+	return (uint8_t)(q < 0.0f ? 0.0f : q > 255.0f ? 255.0f : q);
+}
 
 static double now_ms(void)
 {
@@ -184,7 +207,14 @@ static struct {
 	uint32_t w_dims[4], b_dims[1], w_rank;
 	size_t w_n, b_n;
 	double flops;
+	/* --dtype int8 only: the weights and biases as the NPU's graph holds
+	 * them, and each tensor's scale and offset. */
+	uint8_t *wq[MAXL];
+	int32_t *bq[MAXL];
+	struct qparam in_q, w_q[MAXL], pre_q, act_q;
 } net;
+
+static void tensor_quant(struct tensor *t, Qnn_DataType_t type, struct qparam p);
 
 static void tensor_init(struct tensor *t, const char *name, Qnn_TensorType_t type,
 			uint32_t rank, const uint32_t *dims, void *data, size_t bytes)
@@ -205,11 +235,23 @@ static void tensor_init(struct tensor *t, const char *name, Qnn_TensorType_t typ
 	t->t.v1.clientBuf.dataSize = (uint32_t)bytes;
 }
 
+static void tensor_quant(struct tensor *t, Qnn_DataType_t type, struct qparam p)
+{
+	t->t.v1.dataType = type;
+	t->t.v1.quantizeParams.encodingDefinition = QNN_DEFINITION_DEFINED;
+	t->t.v1.quantizeParams.quantizationEncoding = QNN_QUANTIZATION_ENCODING_SCALE_OFFSET;
+	t->t.v1.quantizeParams.scaleOffsetEncoding.scale = p.scale;
+	t->t.v1.quantizeParams.scaleOffsetEncoding.offset = p.offset;
+}
+
 static int make_tensor(struct backend *be, struct tensor *t)
 {
 	CHECK(be->q.tensorCreateGraphTensor(be->graph, &t->t), t->name);
 	return 0;
 }
+
+/* Whether this backend runs the 8-bit graph: the NPU's, under --dtype int8. */
+static int q8;
 
 static int build(struct backend *be)
 {
@@ -219,10 +261,10 @@ static int build(struct backend *be)
 	QnnGraph_Config_t gc = QNN_GRAPH_CONFIG_INIT;
 	const QnnGraph_Config_t *gcs[2] = { NULL, NULL };
 	struct tensor cur, nxt, w, b, act;
-	char nm[32];
+	char nm[32], nm2[32];
 	double t0;
 
-	if (be->htp) {
+	if (be->htp && !q8) {
 		hc.option = QNN_HTP_GRAPH_CONFIG_OPTION_PRECISION;
 		hc.precision = QNN_PRECISION_FLOAT16;
 		gc.option = QNN_GRAPH_CONFIG_OPTION_CUSTOM;
@@ -232,6 +274,8 @@ static int build(struct backend *be)
 	CHECK(be->q.graphCreate(be->ctx, "bench", gcs[0] ? gcs : NULL, &be->graph), "graphCreate");
 
 	tensor_init(&be->in, "in", QNN_TENSOR_TYPE_APP_WRITE, net.rank, net.in_dims, NULL, 0);
+	if (q8)
+		tensor_quant(&be->in, QNN_DATATYPE_UFIXED_POINT_8, net.in_q);
 	if (make_tensor(be, &be->in))
 		return -1;
 	cur = be->in;
@@ -244,13 +288,27 @@ static int build(struct backend *be)
 		char opname[32];
 
 		snprintf(nm, sizeof(nm), "w%d", l);
-		tensor_init(&w, nm, QNN_TENSOR_TYPE_STATIC, net.w_rank, net.w_dims,
-			    net.w[l], net.w_n * sizeof(float));
-		snprintf(nm, sizeof(nm), "b%d", l);
-		tensor_init(&b, nm, QNN_TENSOR_TYPE_STATIC, 1, net.b_dims,
-			    net.b[l], net.b_n * sizeof(float));
+		snprintf(nm2, sizeof(nm2), "b%d", l);
+		if (q8) {
+			/* The bias in 32-bit, at the input's scale times the weights'. */
+			struct qparam bp = { (l == 0 ? net.in_q.scale : net.act_q.scale) * net.w_q[l].scale, 0 };
+
+			tensor_init(&w, nm, QNN_TENSOR_TYPE_STATIC, net.w_rank, net.w_dims,
+				    net.wq[l], net.w_n);
+			tensor_quant(&w, QNN_DATATYPE_UFIXED_POINT_8, net.w_q[l]);
+			tensor_init(&b, nm2, QNN_TENSOR_TYPE_STATIC, 1, net.b_dims,
+				    net.bq[l], net.b_n * sizeof(int32_t));
+			tensor_quant(&b, QNN_DATATYPE_SFIXED_POINT_32, bp);
+		} else {
+			tensor_init(&w, nm, QNN_TENSOR_TYPE_STATIC, net.w_rank, net.w_dims,
+				    net.w[l], net.w_n * sizeof(float));
+			tensor_init(&b, nm2, QNN_TENSOR_TYPE_STATIC, 1, net.b_dims,
+				    net.b[l], net.b_n * sizeof(float));
+		}
 		snprintf(nm, sizeof(nm), "mm%d", l);
 		tensor_init(&nxt, nm, QNN_TENSOR_TYPE_NATIVE, net.rank, net.out_dims, NULL, 0);
+		if (q8)
+			tensor_quant(&nxt, QNN_DATATYPE_UFIXED_POINT_8, net.pre_q);
 		if (make_tensor(be, &w) || make_tensor(be, &b) || make_tensor(be, &nxt))
 			return -1;
 		ins[0] = cur.t;
@@ -293,12 +351,16 @@ static int build(struct backend *be)
 		/* The ReLU; the last one writes the graph's output. */
 		if (last) {
 			tensor_init(&be->out, "out", QNN_TENSOR_TYPE_APP_READ, net.rank, net.out_dims, NULL, 0);
+			if (q8)
+				tensor_quant(&be->out, QNN_DATATYPE_UFIXED_POINT_8, net.act_q);
 			if (make_tensor(be, &be->out))
 				return -1;
 			act = be->out;
 		} else {
 			snprintf(nm, sizeof(nm), "act%d", l);
 			tensor_init(&act, nm, QNN_TENSOR_TYPE_NATIVE, net.rank, net.out_dims, NULL, 0);
+			if (q8)
+				tensor_quant(&act, QNN_DATATYPE_UFIXED_POINT_8, net.act_q);
 			if (make_tensor(be, &act))
 				return -1;
 		}
@@ -365,23 +427,59 @@ static int open_backend(struct backend *be, int verbose)
 	return 0;
 }
 
-static int run(struct backend *be, const struct opts *o, float **inputs, float **outputs)
+/* The hottest of the kernel's thermal zones, in degrees C, and its name. */
+static double hottest(char *type, size_t typelen)
+{
+	double best = -273.0;
+
+	snprintf(type, typelen, "-");
+	for (int z = 0; z < 256; z++) {
+		char p[96], ty[64] = "";
+		long mc;
+		FILE *f;
+
+		snprintf(p, sizeof(p), "/sys/class/thermal/thermal_zone%d/temp", z);
+		f = fopen(p, "r");
+		if (f == NULL)
+			break;
+		if (fscanf(f, "%ld", &mc) != 1)
+			mc = -273000;
+		fclose(f);
+		snprintf(p, sizeof(p), "/sys/class/thermal/thermal_zone%d/type", z);
+		f = fopen(p, "r");
+		if (f != NULL) {
+			if (fgets(ty, sizeof(ty), f) != NULL)
+				ty[strcspn(ty, "\n")] = '\0';
+			fclose(f);
+		}
+		if (mc / 1000.0 > best) {
+			best = mc / 1000.0;
+			snprintf(type, typelen, "%s", ty);
+		}
+	}
+	return best;
+}
+
+static double idle_w = -1.0;   /* --hold's baseline, taken once at the start */
+
+static int run(struct backend *be, const struct opts *o, void **inputs, size_t in_bytes,
+	       void **outputs, size_t out_bytes)
 {
 	double *t = calloc((size_t)o->iters, sizeof(double));
-	double first, sum = 0;
+	double first = 0, sum = 0;
 	int k = 0;
 
 	if (t == NULL)
 		return -1;
+	be->in.t.v1.clientBuf.dataSize = (uint32_t)in_bytes;
+	be->out.t.v1.clientBuf.dataSize = (uint32_t)out_bytes;
 	/* One pass over the dataset, kept for the comparison; the first call
 	 * is timed apart, since it carries one-time setup. */
 	for (int s = 0; s < o->samples; s++) {
 		double t0 = now_ms();
 
 		be->in.t.v1.clientBuf.data = inputs[s];
-		be->in.t.v1.clientBuf.dataSize = (uint32_t)(net.in_n * sizeof(float));
 		be->out.t.v1.clientBuf.data = outputs[s];
-		be->out.t.v1.clientBuf.dataSize = (uint32_t)(net.out_n * sizeof(float));
 		CHECK(be->q.graphExecute(be->graph, &be->in.t, 1, &be->out.t, 1, NULL, NULL), "graphExecute");
 		if (s == 0)
 			first = now_ms() - t0;
@@ -397,12 +495,60 @@ static int run(struct backend *be, const struct opts *o, float **inputs, float *
 		sum += t[k - 1];
 	}
 	qsort(t, (size_t)k, sizeof(double), cmp_d);
-	printf("%s %s finalize_ms=%.1f first_ms=%.3f iters=%d min_ms=%.3f median_ms=%.3f "
+	printf("%s %s dtype=%s finalize_ms=%.1f first_ms=%.3f iters=%d min_ms=%.3f median_ms=%.3f "
 	       "p90_ms=%.3f max_ms=%.3f mean_ms=%.3f gflop=%.3f gflops_median=%.1f "
 	       "inferences_per_s=%.1f\n",
-	       be->name, o->net, be->finalize_ms, first, k, t[0], t[k / 2], t[(k * 9) / 10],
-	       t[k - 1], sum / k, net.flops / 1e9, net.flops / 1e6 / t[k / 2], 1e3 / t[k / 2]);
+	       be->name, o->net, q8 ? "int8" : be->htp ? "fp16" : "fp32", be->finalize_ms, first, k,
+	       t[0], t[k / 2], t[(k * 9) / 10], t[k - 1], sum / k, net.flops / 1e9,
+	       net.flops / 1e6 / t[k / 2], 1e3 / t[k / 2]);
 	free(t);
+
+	/* --hold: back to back for that long, board power read throughout, and
+	 * each window's rate, power and hottest zone printed as it ends. */
+	if (o->hold > 0) {
+		struct power_mean all, win;
+		double start = now_ms(), wstart = start, end = start + o->hold * 1e3;
+		long n = 0, wn = 0;
+		char ty[64];
+
+		memset(&all, 0, sizeof(all));
+		memset(&win, 0, sizeof(win));
+		for (;;) {
+			double now;
+
+			be->in.t.v1.clientBuf.data = inputs[n % o->samples];
+			CHECK(be->q.graphExecute(be->graph, &be->in.t, 1, &be->out.t, 1, NULL, NULL), "graphExecute");
+			n++;
+			wn++;
+			power_sample(&all);
+			power_sample(&win);
+			now = now_ms();
+			if (now - wstart >= o->window * 1e3 || now >= end) {
+				double c = hottest(ty, sizeof(ty));
+
+				printf("window %s t_s=%.0f inferences_per_s=%.1f gflops=%.1f board_w=%.2f "
+				       "hottest_c=%.1f zone=%s\n", be->name, (now - start) / 1e3,
+				       wn * 1e3 / (now - wstart), net.flops * wn / 1e6 / (now - wstart),
+				       power_value(&win), c, ty);
+				fflush(stdout);
+				memset(&win, 0, sizeof(win));
+				wstart = now;
+				wn = 0;
+			}
+			if (now >= end)
+				break;
+		}
+		{
+			double secs = (now_ms() - start) / 1e3, rate = n / secs, busy = power_value(&all);
+			double delta = busy - idle_w;
+
+			printf("hold %s seconds=%.1f inferences=%ld inferences_per_s=%.1f gflops=%.1f "
+			       "idle_w=%.2f busy_w=%.2f delta_w=%.2f mj_per_inference=%.3f "
+			       "gflops_per_delta_w=%.1f power_readings=%u failed=%u\n",
+			       be->name, secs, n, rate, net.flops * rate / 1e9, idle_w, busy, delta,
+			       delta * 1e3 / rate, net.flops * rate / 1e9 / delta, all.n, all.failed);
+		}
+	}
 	return 0;
 }
 
@@ -432,15 +578,17 @@ static int usage(void)
 {
 	fprintf(stderr, "usage: qnnbench [--net mlp|conv] [--backends htp,cpu] [--iters N] "
 		"[--samples S] [--batch B] [--width K] [--layers L] [--hw H] [--channels C]\n"
-		"                [--perf svs|nom|turbo|max] [-v]\n");
+		"                [--perf svs|nom|turbo|max] [--dtype fp16|int8]\n"
+		"                [--hold SECONDS [--window SECONDS]] [-v]\n");
 	return 2;
 }
 
 int main(int argc, char **argv)
 {
-	struct opts o = { "mlp", NULL, "htp,cpu", 100, 8, 64, 1024, 8, 56, 64, 0 };
+	struct opts o = { "mlp", NULL, "htp,cpu", 100, 8, 64, 1024, 8, 56, 64, 0, 0, 0.0, 10.0 };
 	struct backend bes[2];
 	float **out[2], **inputs;
+	uint8_t **in8 = NULL, **out8 = NULL;
 	int nb = 0;
 
 	for (int i = 1; i < argc; i++) {
@@ -459,12 +607,26 @@ int main(int argc, char **argv)
 		else if (!strcmp(a, "--layers")) o.layers = atoi(v);
 		else if (!strcmp(a, "--hw")) o.hw = atoi(v);
 		else if (!strcmp(a, "--channels")) o.channels = atoi(v);
+		else if (!strcmp(a, "--dtype") && !strcmp(v, "int8")) o.int8 = 1;
+		else if (!strcmp(a, "--dtype") && !strcmp(v, "fp16")) o.int8 = 0;
+		else if (!strcmp(a, "--hold")) o.hold = atof(v);
+		else if (!strcmp(a, "--window")) o.window = atof(v);
 		else return usage();
 		i++;
 	}
-	if (o.iters < 1 || o.samples < 1 || o.layers < 1 || o.layers > MAXL ||
-	    (strcmp(o.net, "mlp") && strcmp(o.net, "conv")))
+	if (o.iters < 1 || o.samples < 1 || o.layers < 1 || o.layers > MAXL || o.hold < 0 ||
+	    o.window <= 0 || (strcmp(o.net, "mlp") && strcmp(o.net, "conv")))
 		return usage();
+	if (o.hold > 0) {
+		struct power_mean m;
+
+		if (power_open() != 0) {
+			fprintf(stderr, "qnnbench: --hold: no %s power monitor on this board\n", POWER_SENSOR);
+			return 1;
+		}
+		idle_w = power_idle(5.0, &m);
+		printf("idle board_w=%.2f readings=%u failed=%u seconds=5\n", idle_w, m.n, m.failed);
+	}
 
 	/* The network and its weights, He-scaled so activations keep their size
 	 * through the ReLUs. */
@@ -516,6 +678,45 @@ int main(int argc, char **argv)
 		for (size_t i = 0; i < net.in_n; i++)
 			inputs[s][i] = urand();
 	}
+	/* --dtype int8: each tensor's range fixed as ACT_RANGE describes, the
+	 * weights per tensor across their own largest value, unsigned with a
+	 * midpoint offset; the biases in 32-bit at the scale their inputs give. */
+	if (o.int8) {
+		net.in_q = (struct qparam){ 2.0f / 255.0f, -128 };
+		net.pre_q = (struct qparam){ 2.0f * ACT_RANGE / 255.0f, -128 };
+		net.act_q = (struct qparam){ ACT_RANGE / 255.0f, 0 };
+		for (int l = 0; l < net.layers; l++) {
+			float m = 0.0f, bs;
+
+			for (size_t i = 0; i < net.w_n; i++)
+				m = fabsf(net.w[l][i]) > m ? fabsf(net.w[l][i]) : m;
+			net.w_q[l] = (struct qparam){ 2.0f * m / 255.0f, -128 };
+			net.wq[l] = malloc(net.w_n);
+			net.bq[l] = malloc(net.b_n * sizeof(int32_t));
+			if (net.wq[l] == NULL || net.bq[l] == NULL)
+				return 1;
+			for (size_t i = 0; i < net.w_n; i++)
+				net.wq[l][i] = quant_u8(net.w[l][i], net.w_q[l]);
+			bs = (l == 0 ? net.in_q.scale : net.act_q.scale) * net.w_q[l].scale;
+			for (size_t i = 0; i < net.b_n; i++)
+				net.bq[l][i] = (int32_t)lroundf(net.b[l][i] / bs);
+		}
+		in8 = malloc((size_t)o.samples * sizeof(uint8_t *));
+		out8 = malloc((size_t)(o.samples + 1) * sizeof(uint8_t *));
+		if (in8 == NULL || out8 == NULL)
+			return 1;
+		for (int s = 0; s < o.samples; s++) {
+			in8[s] = malloc(net.in_n);
+			if (in8[s] == NULL)
+				return 1;
+			for (size_t i = 0; i < net.in_n; i++)
+				in8[s][i] = quant_u8(inputs[s][i], net.in_q);
+		}
+		for (int s = 0; s <= o.samples; s++)
+			if ((out8[s] = calloc(net.out_n, 1)) == NULL)
+				return 1;
+	}
+
 	printf("net %s layers=%d in=%ux%ux%ux%u gflop=%.3f samples=%d iters=%d\n", o.net,
 	       o.layers, net.in_dims[0], net.in_dims[1], net.rank > 2 ? net.in_dims[2] : 1,
 	       net.rank > 2 ? net.in_dims[3] : 1, net.flops / 1e9, o.samples, o.iters);
@@ -537,9 +738,18 @@ int main(int argc, char **argv)
 		out[nb] = malloc((size_t)(o.samples + 1) * sizeof(float *));
 		for (int s = 0; s <= o.samples; s++)
 			out[nb][s] = calloc(net.out_n, sizeof(float));
+		q8 = o.int8 && be->htp;
 		if (open_backend(be, o.verbose) || (be->htp && o.perf != NULL && vote(be, o.perf)) ||
-		    build(be) || run(be, &o, inputs, out[nb]))
+		    build(be))
 			return 1;
+		if (q8 ? run(be, &o, (void **)in8, net.in_n, (void **)out8, net.out_n)
+		       : run(be, &o, (void **)inputs, net.in_n * sizeof(float),
+			     (void **)out[nb], net.out_n * sizeof(float)))
+			return 1;
+		if (q8)   /* back to floats, for the comparison */
+			for (int s = 0; s < o.samples; s++)
+				for (size_t i = 0; i < net.out_n; i++)
+					out[nb][s][i] = ((float)out8[s][i] + (float)net.act_q.offset) * net.act_q.scale;
 		close_backend(be);
 		nb++;
 	}

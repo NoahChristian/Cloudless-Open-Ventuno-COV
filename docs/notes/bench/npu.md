@@ -101,8 +101,46 @@ The vote is made after the device is opened and before the graph is
 built, and destroyed before the device is freed. Whether a vote outlives
 a process that exits without destroying it has not been tried.
 
+## 8-bit integers
+
+`--dtype int8` builds the NPU's graph with every tensor in 8 bits: the
+input, the weights, each layer's output before and after its ReLU, and
+the graph's output, all unsigned with a scale and an offset
+(`float = (q + offset) * scale`, as `QnnTypes.h` defines it), and the
+biases in 32 bits at the input's scale times the weights'. The CPU still
+runs the same network in 32-bit floating point, so `match` measures what
+8 bits cost.
+
+The ranges are fixed, not calibrated from data:
+
+- the inputs, [-1, 1], which is what the generator makes;
+- each layer's output, [-6, 6] before the ReLU and [0, 6] after, set by
+  `ACT_RANGE` from the largest output the float runs gave, 4.24;
+- each weight tensor across its own largest value.
+
+A real model would calibrate each tensor's range from data, which usually
+lowers the error. The program quantizes the inputs before the timing and
+turns the outputs back into floats after it, so neither is timed.
+
+Operations are counted the same way in both types, two per multiply-add;
+for 8-bit the printed `gflops` is integer operations.
+
+## Power and a sustained load
+
+`--hold SECONDS` runs inferences back to back for that long after the
+timed ones, reading the board's input power through `bench/power.h`, as
+the other benchmarks do ([power.md](power.md)). Before opening any
+backend the program takes the idle reading: readings 50 ms apart for 5 s,
+asleep. It prints the rise over that, the energy per inference, and the
+operations a second per watt of rise. `--window SECONDS`, 10 unless set,
+prints each window's rate, board power and the hottest of the kernel's
+thermal zones as the hold goes, which is how a clock that does not hold
+under load would show. The fan's own power is part of the board's, and
+its state is not printed; read it from Linux's `emc2305` hardware
+monitor alongside.
+
 ## Not done
 
-- No quantized (8-bit integer) graph, the form the NPU is fastest at.
-- No measurement of power drawn, with or without the vote.
-- No sustained load: whether the clocks hold as the chip warms.
+- A real model, rather than synthetic layers.
+- Calibrated 8-bit ranges.
+- Holds longer than eight minutes, and at a known room temperature.

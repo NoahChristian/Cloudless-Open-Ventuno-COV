@@ -394,12 +394,17 @@ has been asked for the missing definitions, see
 | A consumer slower than the converter falls behind into `covlink`'s queue and catches up with nothing lost; past the queue it loses only its own blocks, counted, while the link stays lossless and the MCU drops none | Ventuno Q | [2026-12-20, the converter's blocks in Python, read in C](docs/MEASURED.md#2026-12-20-the-converters-blocks-in-python-read-in-c) |
 | The NPU runs a network built at run time through the C API of Qualcomm AI Engine Direct (QNN), as the ordinary user with no container: synthetic fully connected and 3x3 convolution networks in 16-bit floating point at 335 to 589 billion floating-point operations a second (GFLOP/s), 3.5x to 18x QNN's own CPU backend, with outputs agreeing to about 0.1%; a batch-1 network of 0.0005 GFLOP was slower on the NPU | Ventuno Q | [2026-12-21, the NPU on synthetic networks](docs/MEASURED.md#2026-12-21-the-npu-on-synthetic-networks) |
 | With a performance vote through the HTP backend's documented interface, the NPU runs the same networks 4.7 to 5.8 times faster than with none: up to 3580.6 GFLOP/s, 34x to 103x QNN's CPU backend, with outputs identical in their difference from the CPU | Ventuno Q | [2026-12-21, the NPU with a performance vote](docs/MEASURED.md#2026-12-21-the-npu-with-a-performance-vote) |
+| In 8-bit integers with the `max` vote, the NPU runs the same networks 3.3 to 5.3 times faster than in 16-bit, up to 18251 billion operations a second, within 2.5 to 3.2% of the CPU's 32-bit outputs with fixed, uncalibrated ranges | Ventuno Q | [2026-12-21, the NPU in 8-bit integers](docs/MEASURED.md#2026-12-21-the-npu-in-8-bit-integers-its-power-and-eight-minutes-at-full-clock) |
+| Held busy, the NPU adds 1.8 W to the board's input power with no vote, 8.3 W in 16-bit at `max` and 10.2 W in 8-bit at `max`: 27.4, 18.0 and 4.4 mJ an inference on one network | Ventuno Q | [2026-12-21, the NPU in 8-bit integers](docs/MEASURED.md#2026-12-21-the-npu-in-8-bit-integers-its-power-and-eight-minutes-at-full-clock) |
+| Eight minutes in 8-bit at `max`, with the fan at 40%, held its rate to within 0.31%, with the NPU's own sensors at 44.9 to 46.8 C | Ventuno Q | [2026-12-21, the NPU in 8-bit integers](docs/MEASURED.md#2026-12-21-the-npu-in-8-bit-integers-its-power-and-eight-minutes-at-full-clock) |
 
 **Python, and the NPU: in progress.** Done: the package, the block
 reader, and the NPU on synthetic networks through Qualcomm's closed
-runtime, which each user installs, with and without a performance vote.
-Not yet: an 8-bit graph on the NPU, its power drawn, and a sustained
-load; artificial intelligence (AI) on open runtimes; and the end-to-end
-measurement, which needs a camera on the board.
+runtime, which each user installs: 16-bit and 8-bit, with and without a
+performance vote, its power, and eight minutes at full clock. Not yet: a
+real model rather than synthetic layers, such as a language model, which
+needs no camera; and artificial intelligence (AI) on open runtimes. The
+camera-fed end-to-end measurement the plan names needs a camera this bench
+does not have.
 
 See [`docs/PLAN.md`](docs/PLAN.md) for the order and the gates.
