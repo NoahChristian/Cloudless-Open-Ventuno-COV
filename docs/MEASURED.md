@@ -16,6 +16,79 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-21, larger language models through llama.cpp: 4B and 9B, and what each answered
+
+**Asked:** whether the NPU pulls ahead of the CPU as the model grows, and
+how answers change with size. Same board, runtime image, wrapper and
+`llama-bench` settings as the entry below; only the model changes. Both
+models are Apache-2.0, ungated, from the same family as the 0.8B, and
+each file's SHA-256 matches the hash Hugging Face publishes for it:
+
+| Model | File | Size | Parameters | Revision | SHA-256 |
+|---|---|---|---|---|---|
+| Qwen3.5-4B, 4-bit | [unsloth/Qwen3.5-4B-GGUF](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF) `Qwen3.5-4B-Q4_0.gguf` | 2.40 GiB | 4.21 billion | `e87f1764` | `298fcb5fe7a77ccc79745ae24751560c5ac56874caff4bb39b1f2055bd72b8bb` |
+| Qwen3.5-9B, 4-bit | [unsloth/Qwen3.5-9B-GGUF](https://huggingface.co/unsloth/Qwen3.5-9B-GGUF) `Qwen3.5-9B-Q4_0.gguf` | 5.00 GiB | 8.95 billion | `3885219b` | `17670346b4260ddcb0173965145155885024f3c9a4a24389a3370751edbcde24` |
+
+**Speed**, tokens a second, mean of three; the 0.8B row is from the entry
+below:
+
+| Model | NPU, reading a 512-token prompt | NPU, writing 128 | CPU 4 threads, reading | CPU 4 threads, writing | CPU 8 threads, reading | CPU 8 threads, writing |
+|---|---|---|---|---|---|---|
+| 0.8B | 390.94 | 11.99 | 160.87 | 32.74 | 142.57 | 25.95 |
+| 4B | 115.76 ± 0.78 | 5.17 ± 0.12 | 29.47 ± 0.01 | 7.89 ± 0.01 | 28.95 ± 0.10 | 6.54 ± 0.33 |
+| 9B | did not load | did not load | 14.65 ± 2.85 | 4.46 ± 0.01 | 12.34 ± 0.80 | 3.67 ± 0.13 |
+
+As the model grows, the NPU's lead in reading grows, from 2.4 to 3.9
+times the faster CPU setting, and its deficit in writing shrinks, from
+2.7 to 1.5 times slower. On the 4B the CPU still writes faster. Board
+power while running, model loading included, was 16.33 W on the NPU and
+15.23 W on 4 CPU threads for the 4B, and 14.87 W on 4 CPU threads for the
+9B, from 8.4 to 9.1 W idle.
+
+**The 9B on the NPU.** One NPU session did not load it: llama.cpp gives
+each session 3,355,443,200 bytes (3.1 GiB), smaller than the model.
+Split across two sessions (`GGML_HEXAGON_NDEV=2`, `-dev HTP0/HTP1`), it
+loaded once and ran a short test, reading 64 tokens at 63.10 tokens a
+second and writing 16 at 3.07. It then failed to load on all six later
+attempts, including the same command, each time with
+`HTP0 buffer mapping failed : domain_id 3 size 259805184` and
+`unable to allocate HTP0-REPACK buffer`. The free memory on Linux was
+4716 MiB, with 12123 MiB available, at the time. Why the mapping failed after
+one success was not traced. The remote processors read `running`
+throughout.
+
+**What each answered.** `llama-completion` on 4 CPU threads, greedy
+(`--temp 0`), the model's own chat format with its thinking step left
+empty, at most 220 tokens. The 9B needs `-c 2048`: without it,
+`llama-completion` sizes the context to the model's full maximum, and the
+kernel killed it for running out of memory with 11.66 GiB resident.
+
+| Question | 0.8B | 4B | 9B |
+|---|---|---|---|
+| In two sentences, what does a USB bulk endpoint do? | wrong: called it "a device", and repeated itself | mostly right: high throughput over low latency, large transfers; one invented detail, "a single interrupt for each transfer block" | right: large transfers, integrity over speed, latency acceptable, file transfers and printing |
+| A Python function for the median of a list | right; imports `math` without using it | right, with a docstring and two examples | right, with a full docstring; cut off by the 220-token limit in its examples |
+| Bat and ball: total 1.10, the bat 1.00 more; the ball's cost? | right: 0.05 | correct working, cut off by the 220-token limit before the result | correct working, named it a trick question, cut off by the limit before the result |
+| One-sentence summary of three sentences about this board | accurate, dropped USB | accurate and complete | accurate and complete |
+
+On the NPU, the 0.8B gave the same answers as on the CPU, except in the
+summary, which changed wording after a few words and gained the word
+"high-resolution", which the text does not say; differing arithmetic
+explains a different word being chosen, though that was not traced
+token by token. Writing on the CPU ran at 32.5 to 33.1 tokens a second for
+the 0.8B, 7.6 to 7.8 for the 4B and 4.5 to 4.6 for the 9B, matching
+`llama-bench`.
+
+Commands, as in the entry below with the model changed, and:
+
+```
+GGML_HEXAGON_NDEV=2 llama-bench -m /models/Qwen3.5-9B-Q4_0.gguf -dev HTP0/HTP1 -ngl 99 -p 64 -n 16 -r 1
+llama-completion -m /models/Qwen3.5-9B-Q4_0.gguf -dev none -ngl 0 -t 4 -c 2048 -n 220 --temp 0 -no-cnv --no-display-prompt -p "<chat-formatted question>"
+```
+
+Not done: the 4B's and 9B's answers on the NPU; a longer limit, so the
+bat-and-ball working reaches its result; and why the 9B's second NPU
+session stopped mapping its buffer.
+
 ## 2026-12-21, a language model on the NPU and the CPU through llama.cpp
 
 **Asked:** whether a real model, rather than synthetic layers, runs on the
