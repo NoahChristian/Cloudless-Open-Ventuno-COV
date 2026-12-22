@@ -93,8 +93,9 @@ closed with the DSP's matrix unit unmeasured; why is
 neural processing unit (NPU), is in progress. The NPU runs synthetic 8-bit
 networks at up to 18.3 trillion operations a second, through Qualcomm's
 closed runtime, which you install yourself. Through llama.cpp, an open
-runtime, it reads a 4-billion-parameter language model's prompt 3.9 times
-faster than the CPU and writes its answer 1.5 times slower
+runtime, run from Arduino's container image, it reads a 4-billion-parameter
+language model's prompt 3.9 times faster than the CPU and writes its
+answer 1.5 times slower
 ([`docs/BENCHMARKS.md`](docs/BENCHMARKS.md#the-neural-processing-unit-npu)).
 [`STATUS.md`](STATUS.md) lists every claim and where its proof is;
 [`docs/PLAN.md`](docs/PLAN.md) has the gate for each phase.
