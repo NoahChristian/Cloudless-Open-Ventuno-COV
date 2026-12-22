@@ -16,6 +16,134 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-21, image 0.6.14: a 1 MHz sine on A3
+
+**Board:** as in "image 0.6.14: D7 and D8 through the gpio verb" below.
+**Signal:** a bench function generator's sine, set to 1 MHz, offset 1.55
+V and amplitude 1.55 V (peak), straight to A3 on the `JANALOG` header, its
+ground to the header's ground. The resistors on A0 and A1 and the jumper
+from D7 to D8 still on. Test signal off.
+
+**Asked:** whether a collect on A3, through ADC3, carries the voltage on
+that pin, by recovering the frequency of a signal from outside.
+
+**Level first.** The generator's first setting put 6.7% of 100 kHz
+samples at 4095 and 2.1% at 0, so it was turned down before anything else
+ran. At the setting above, 99990 samples at 100 kHz read 0 to 3981 codes,
+0 to 3.21 V at 3.3 V full scale, with 1752 at 0: the trough at ground.
+
+**Frequency.** `taskset -c 2 cov acqstream run --rate 3000000 --seconds 1
+--pins A3 --dump F` numbered 9099 blocks of 330 samples and kept 5092, the
+Python reader falling behind as at 100 kHz in "A0 and A1 undriven" below;
+the blocks it kept are each contiguous. The dump's runs of consecutive
+blocks, each Hann-windowed and transformed, the peak placed by a parabola
+through the three bins around it:
+
+| Runs | Samples | Strongest frequency |
+|---|---|---|
+| the longest, 296 blocks | 97680, 32.56 ms | 999997.8 Hz |
+| the 86 of 8 blocks or more | 2640 or more each | median 999997.8 Hz, 999997.6 to 999998.0 Hz |
+
+1 MHz to 2.2 parts per million, which is the generator's clock and the
+MCU's together; this does not say which. Codes over the run: 0 to 4000,
+mean 1941.8. The harmonics fold above 1.5 MHz at this rate and were not
+measured.
+
+**Lossless through `covlink`.** `cov blocks run --pins A3 --seconds 5`:
+
+| Rate | Blocks numbered | Dropped | Verdict |
+|---|---|---|---|
+| 3 MHz | 45460 | 0 | LOSSLESS |
+| 3.158 MHz, `actual_hz` 3157894.7 | 47854 | 0 | LOSSLESS |
+
+## 2026-12-21, image 0.6.14: D7 and D8 through the gpio verb
+
+**Board:** as in "image 0.6.14: A0 and A1 undriven" below. **Wiring:** a
+jumper from D7 (`PB3`, the first pin of the lower digital header) to D8
+(`PB4`, the last of the upper), and the resistors on A0 and A1 still on.
+
+**Asked:** whether the `gpio` verb drives one header pin and reads another
+through a wire, with the pins where Arduino's pinout puts them.
+
+Each `cov gpio` command and the line it printed:
+
+| Command | Printed |
+|---|---|
+| `mode D8 pull-down`, `mode D7 output --level 0`, `read D8` | `D8 pull-down 0` |
+| `write D7 1`, `read D8` | `D8 pull-down 1` |
+| `write D7 0`, `read D8` | `D8 pull-down 0` |
+| both released, then `mode D7 pull-down`, `mode D8 output --level 0`, `read D7` | `D7 pull-down 0` |
+| `write D8 1`, `read D7` | `D7 pull-down 1` |
+| `write D8 0`, `read D7` | `D7 pull-down 0` |
+| both released, then `mode D7 pull-up`, `read D7` | `D7 pull-up 1` |
+| `mode D7 pull-down`, `read D7` | `D7 pull-down 0` |
+| both released, `list` | all 57 pins released |
+
+The level a `mode` reply prints is the pin's as it was before the new pull
+took hold: `mode D7 pull-up` printed 0 and the `read` after it 1, and
+`mode D8 pull-down`, the first command, printed 1. Read the pin after
+changing its mode, not from the `mode` reply.
+
+## 2026-12-21, image 0.6.14: A0 and A1 undriven with the test signal stopped
+
+**Board:** Ventuno Q, the same boot, MCU image 0.6.14 (SHA-256
+`a5ffdadd…f781`), the `cov` package 0.2.5 with `covlink` rebuilt from the
+committed source (SHA-256 `a8f01d70…71c2f0`). **Wiring,** all on the
+`JANALOG` header: A0 to `+3V3` through 10 kilohms and to ground through
+10 kilohms, so about 1.65 V; A1 to ground through 10 kilohms. Nothing else
+on any pin.
+
+**Asked:** whether A0 and A1 are left undriven when the DAC's triangle is
+stopped, which "image 0.6.14: the test signal its own call" below could not
+show with nothing on the pins; and what voltage the converters' full scale
+is, since the header pins' level was not recorded.
+
+`cov dac stop`, then `cov acqstream run --rate 100000 --seconds 1 --pins
+<pin> --dump F` on each pin; then `cov dac start --pins A0,A1 --rate
+10000` and the same; then `cov dac stop` and the same again. The codes,
+over 99990 to 100320 samples a stopped run:
+
+| Triangle | A0, the divider | A1, to ground |
+|---|---|---|
+| stopped | 2016 to 2058, median 2038 | 2 to 11, median 7 |
+| on, both pins | 1534 to 2562: base 1536, amplitude 1023 | 1534 to 2049: base 1536, amplitude 511 |
+| stopped again | 2020 to 2055, median 2038 | 2 to 15, median 7 |
+
+Stopped, each pin sits where its resistors put it, far from the DAC's base
+of 1536, and returns there after the triangle runs; on, the DAC's output
+overrides the 10 kilohms on both. A0's 1.65 V reading 2038 of 4095 puts
+full scale at about 3.3 V; with a 1.8 V reference it would have read about
+3750. A first try with A1 wired to `+3V3` by mistake read 4034 stopped,
+which is that pin pulled up, and is not counted.
+
+**The Python reader dropped blocks on a checked pin.** The runs above with
+the triangle on were each missing about half their blocks, counted by the
+MCU as `dropped`: blocks made while every send buffer was still waiting.
+Repeated with `cov acqstream run`, no resistors changed:
+
+| Triangle | Collect | Blocks numbered | Dropped |
+|---|---|---|---|
+| A0 at 10 kHz | A0 at 100 kHz | 303 | 159 |
+| A0 at 10 kHz | A1 at 100 kHz, not checked | 303 | 0 |
+| A0 and A1 at 10 kHz | A0 at 100 kHz | 303 | 157 |
+| A0 and A1 at 100 kHz | A0 at 100 kHz | 303 | 0 |
+| A0 at 1 MHz | A0 at 1 MHz | 3035 | 1119 |
+| A0 and A1 at 1 MHz | A0 at 1 MHz | 3032 | 1050 |
+| A0 at 500 kHz | A0 at 1 MHz | 3037 | 1237 |
+
+The same four checked cases with `cov blocks run`, which reads through
+`covlink`, for 2 s: triangle at 10 kHz, 100 kHz, 1 MHz and 500 kHz against
+a collect at 100 kHz, 100 kHz, 1 MHz and 1 MHz, each LOSSLESS,
+`shape=checked`, `bad_shape=0`, `dropped=0`. So the firmware keeps up and
+the Python reader falls behind on a pin it checks, except with the triangle
+at the collect's own rate. Why that case keeps up was not traced.
+
+**Found on the way:** the `covlink` in the wheel installed for "image
+0.6.14: the test signal its own call" was built two minutes before
+`host/covlink.c` was changed to say `shape=deferred`, so on the board it
+still said `shape=unchecked`. Rebuilt and reinstalled: `shape=deferred`,
+then `handshake idle` passed and `mcuwhoami` 2 of 2.
+
 ## 2026-12-21, image 0.6.14: the test signal its own call, a collect on the pins asked for, and the gpio verb
 
 **Board:** Ventuno Q, the same boot (`boot_id` `cd859787…`), Linux as

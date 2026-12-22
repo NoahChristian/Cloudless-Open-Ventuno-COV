@@ -51,58 +51,6 @@ GAPS = [
                     "pages 1, 12 and 64, then exchange frames between can0 "
                     "with loopback off and a second CAN node on J8",
     },
-    {
-        "key": "vq-test-signal",
-        "board": "Ventuno Q",
-        "claim": "from image 0.6.14, with the DAC's triangle stopped by acq "
-                 "op 5 or op 3, A0 and A1 are undriven",
-        "why": "starting and stopping the triangle on its own was shown on "
-               "2026-12-21 (MEASURED, image 0.6.14); with it stopped A0 "
-               "read 524 codes against the DAC's base of 1536, which a "
-               "floating pin also gives. That a DAC channel switched off "
-               "leaves its pin undriven is read from the code's intent, "
-               "and that nothing else on the board drives A0 or A1 is not "
-               "shown",
-        "exercise": "`cov dac stop`, then tie A0 to 3.3 V and to GND "
-                    "through 10 kilohms in turn, `cov blocks run --rate "
-                    "100000 --seconds 1 --pins A0` each time, and see the "
-                    "samples follow the source; the same for A1",
-    },
-    {
-        "key": "vq-acq-pins",
-        "board": "Ventuno Q",
-        "claim": "from image 0.6.14, a collect samples the signal on the "
-                 "pin it names, not only a lossless stream of blocks from "
-                 "it: A2 to A5, D6, D36 and D38 on ADC3, and A0, A1, D2, "
-                 "D3, D41, D44, D46, D48 and D50 to D53 on ADC1 and ADC2",
-        "why": "on 2026-12-21 collects on A3, D41, D6 and A0 with D2 were "
-               "lossless at their highest rates with nothing on the pins "
-               "(MEASURED, image 0.6.14), so the blocks arrive; that each "
-               "carries the voltage on the pin named, and not another "
-               "channel's, needs a known signal on it. The channel map is "
-               "read from ST's pin tables in Zephyr and Arduino's board "
-               "overlay",
-        "exercise": "a 1 MHz sine, 0.3 to 3 V, on A3; `cov dac stop`; "
-                    "`cov acqstream run --rate 3000000 --pins A3 --dump F`: "
-                    "LOSSLESS, and the dump's strongest frequency 1 MHz. "
-                    "Then jumper A0 to A3, `cov dac start --pins A0 --rate "
-                    "1000000` and see the triangle on A3 at 1000000 samples "
-                    "a second, and a pin of each other kind the same way",
-    },
-    {
-        "key": "vq-gpio-verb",
-        "board": "Ventuno Q",
-        "claim": "from image 0.6.14, `cov gpio` reads and drives the 57 "
-                 "header pins of header-gpios, by Arduino number",
-        "why": "the verb lists its pins and refuses others on the board "
-               "(MEASURED, 2026-12-21, image 0.6.14), but the pin list is "
-               "Arduino's variant overlay read as text, and no pin has "
-               "been driven and read back through the verb",
-        "exercise": "jumper D25 to D26; make D25 an output and D26 an input "
-                    "with pull-down; write D25 1 and 0 and read D26 each "
-                    "time; then the same with D26 an output, and with "
-                    "pull-up on an open pin",
-    },
 ]
 
 BOARDS = ("Ventuno Q", "UNO Q", "both")

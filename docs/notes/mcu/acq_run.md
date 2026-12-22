@@ -495,9 +495,11 @@ Before 0.6.14 was finished it had a start flag that left the DAC off for
 one run. The separate call does the same, on any pin, and the flag was
 taken out before the image was ever flashed.
 
-Not yet shown on the board: that a channel switched off leaves its pin
-undriven, and that nothing else on the board drives A0 or A1. Both are the
-gap `vq-test-signal` in `tools/linkgaps.py`, with how to close it.
+A channel switched off leaves its pin undriven: with the triangle stopped,
+A0 on a divider and A1 pulled to ground each read the voltage their
+resistors set, and nothing else on the board drove them
+([`MEASURED.md`](../../MEASURED.md), "2026-12-21, image 0.6.14: A0 and A1
+undriven with the test signal stopped").
 
 ## Choosing the pins
 
@@ -565,7 +567,8 @@ neither takes it from the other silently.
 
 TIM6 triggers ADC3: collects on A3 at 3.158 MHz and on D6 at 1 MHz ran
 lossless at the rates asked ([`MEASURED.md`](../../MEASURED.md),
-"2026-12-21, image 0.6.14"). Read but not tried: that the switch for
-ADC3's input 0 connects D6's pin, and what the board puts between the
-header and these pins, both of which need a known signal on the pin. The
-gap `vq-acq-pins` in `tools/linkgaps.py` says how to close them.
+"2026-12-21, image 0.6.14"), and a 1 MHz sine on A3 came through at its
+own frequency ("2026-12-21, image 0.6.14: a 1 MHz sine on A3"). Read but
+not tried: that the switch for ADC3's input 0 connects D6's pin. The
+project takes A3, A0 and A1 as proof points for the pin map and does not
+check each pin.

@@ -341,11 +341,18 @@ verb").
 | The `gpio` verb lists 57 header pins and refuses pins off its list, and reads of a released pin, each with its reason | Ventuno Q | [2026-12-21, image 0.6.14](docs/MEASURED.md#2026-12-21-image-0614-the-test-signal-its-own-call-a-collect-on-the-pins-asked-for-and-the-gpio-verb) |
 | A request in 0.6.13's form, whoami and the attention line behave as on 0.6.13; listening idle, the MCU's main loop wakes only for the closing status request, twice since images after 0.6.1 | Ventuno Q | [2026-12-21, image 0.6.14](docs/MEASURED.md#2026-12-21-image-0614-the-test-signal-its-own-call-a-collect-on-the-pins-asked-for-and-the-gpio-verb) |
 
-Not yet shown, each a gap in `tools/linkgaps.py` with what would close it:
-that A0 and A1 are undriven while the triangle is stopped
-(`vq-test-signal`); a signal from outside, such as a 1 megahertz (MHz) sine
-on A3, and the triangle carried to A3 by a jumper (`vq-acq-pins`); one
-header pin driven and another read through a jumper (`vq-gpio-verb`).
+| With the triangle stopped, A0 and A1 are undriven: each reads the voltage its resistors set, and returns to it after the triangle runs; the converters' full scale is about 3.3 V | Ventuno Q | [2026-12-21, A0 and A1 undriven](docs/MEASURED.md#2026-12-21-image-0614-a0-and-a1-undriven-with-the-test-signal-stopped) |
+| `cov acqstream run`, the Python reader, drops blocks on a pin whose triangle it checks, at 100 kHz and above; `cov blocks run` reads the same runs lossless | Ventuno Q | [2026-12-21, A0 and A1 undriven](docs/MEASURED.md#2026-12-21-image-0614-a0-and-a1-undriven-with-the-test-signal-stopped) |
+| The `gpio` verb drives D7 and reads it on D8 through a jumper, and the other way round, and each pull moves an undriven pin | Ventuno Q | [2026-12-21, D7 and D8](docs/MEASURED.md#2026-12-21-image-0614-d7-and-d8-through-the-gpio-verb) |
+| A collect on A3 carries a signal from outside: a 1 megahertz (MHz) sine recovered at 999997.8 Hz, and streamed lossless at 3 and 3.158 MHz through `covlink` | Ventuno Q | [2026-12-21, a 1 MHz sine on A3](docs/MEASURED.md#2026-12-21-image-0614-a-1-mhz-sine-on-a3) |
+
+These are proof points, not a per-pin survey. The other pins rest on the
+pin map, whose ports agree with Arduino's full pinout
+([`docs/PROVENANCE.md`](docs/PROVENANCE.md), "Acquisition facts"): the
+other 55 `gpio` pins have not been driven, and the other collect pins have
+streamed lossless blocks only with nothing on them. D6 also goes through
+ADC3's input-0 switch, which no known signal has crossed, and neither
+channel of a collected pair has carried one.
 
 ## Phase 7: optional second transport over PG9 to PG14
 

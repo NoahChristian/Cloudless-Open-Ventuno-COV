@@ -292,7 +292,12 @@ which checks every block in Python as `covlink` hands it over. Both are
 lossless to 2 MHz on one channel or two with microcontroller image 0.6.6,
 and to 550 kHz with images before it. `cov acqstream run` loses blocks at
 those rates on images before 0.6.6 unless pinned to a fast core with
-`taskset -c 2`. See `docs/MEASURED.md`, "2026-12-19, the link read in C",
+`taskset -c 2`. With image 0.6.14 it also loses blocks from 100 kHz on a
+pin carrying the test signal it checks, and at 3 MHz on any pin even
+pinned, so use `cov blocks run` there, and `--dump` only for a look at the
+samples. See `docs/MEASURED.md`, "2026-12-21, image 0.6.14: a 1 MHz sine on
+A3", "2026-12-21, image 0.6.14: A0 and A1 undriven with the test signal
+stopped", "2026-12-19, the link read in C",
 "2026-12-20, the converter's blocks in Python, read in C" and "2026-12-20,
 image 0.6.6: 16-bit samples written straight into frames, and a second
 channel".

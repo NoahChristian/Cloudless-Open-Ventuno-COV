@@ -373,10 +373,14 @@ transfers through Zephyr's driver.
 | The same overlay's `io-channels` for A0 to A5: ADC1 inputs 18 and 19, then ADC3 inputs 6 to 9, with pin control `adc3_inp6_pe12` to `adc3_inp9_pe15` (image 0.6.14's collect) | `arduino/ArduinoCore-zephyr`, commit `a4381d2`, the same variant's `.overlay`, read 2026-12-21 |
 | Which converter inputs each header pin reaches, for image 0.6.14's collect: the `adc1_inp*`, `adc2_inp*` and `adc3_inp*` pin-control entries for `PA0` to `PA6`, `PB0` to `PB2`, `PC0` to `PC3`, `PE7`, `PE8`, `PE12` to `PE15` and `PF14`; GPDMA1 request 142 is ADC3; `LL_ADC_EnableChannel0_GPIO` and the one regular-trigger table, TIM6's update included, for this part's converters | `zephyrproject-rtos/hal_stm32`, `dts/st/h5/stm32h5f5ljhxq-pinctrl.dtsi`; `stm32cube/stm32h5xx/drivers/include/stm32h5xx_ll_adc.h` and `_ll_dma.h`, as in the Zephyr workspace this repo's `west.yml` pins |
 | The analog switch on `PI8` is an SGM3157 with one input and two outputs | schematic V1.0, PDF page 20 |
+| A0 to A5 are on the `JANALOG` header beside `IOREF`, `+3V3` and `+5V`; A0 is `PA4` with DAC0 and A1 is `PA5` with DAC1; "A0 and A1 are not 5V tolerant"; `PB4`, D8, is the last pin of the upper digital header and `PB3`, D7, the first of the lower one, across the gap between them; the ports of all 57 pins in this image's `header-gpios` agree with the pinout's, D0 to D13 and D20 and D21 on the digital header, A2 to A5 on `JANALOG`, D22 to D24 on the SPI3 header, D25 to D49 on `JMISC` pins 1 to 25, and D50 to D58 on `JOMEGA`; `PA9` and `PE2`, D25 and D26 in this image's pin list, are pins 1 and 2 of `JMISC`, the 60-pin connector on the underside; the `JCTL` header is "1.8V logic only", and the camera connectors' `CSI*_A0_*` names are lanes, not analog inputs | Arduino, "Ventuno Q full pinout", ABX00181, last update 9 Oct 2026, pages 1, 3 and 5, [docs.arduino.cc](https://docs.arduino.cc/resources/pinouts/ABX00181-full-pinout.pdf), Creative Commons Attribution-ShareAlike 4.0 |
 
 What the switch connects was not traced, and `acq_run.c` does not touch
 `PI8`. That A0 reads back the DAC's code was measured
-([`MEASURED.md`](MEASURED.md), Phase 6).
+([`MEASURED.md`](MEASURED.md), Phase 6), and that the converters' full
+scale is about 3.3 V, not 1.8 V, was measured with a divider on A0
+([`MEASURED.md`](MEASURED.md), "2026-12-21, image 0.6.14: A0 and A1
+undriven with the test signal stopped").
 
 ### Compute engine facts for Phase 8, read 2026-12-18
 

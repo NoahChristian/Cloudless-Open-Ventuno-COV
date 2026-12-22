@@ -221,7 +221,7 @@ A pin is named by its Arduino number, one byte.
 | Verb | Request after verb and sequence | Reply, status 0 |
 |---|---|---|
 | 0x0A `gpio`, op 0 list | 0 | count(1), then number(1) mode(1) level(1) for each pin the image drives |
-| 0x0A `gpio`, op 1 mode | 1, number(1), mode(1), then for an output level(1), 0 or 1, 0 if absent | number(1) mode(1) level(1), after the change |
+| 0x0A `gpio`, op 1 mode | 1, number(1), mode(1), then for an output level(1), 0 or 1, 0 if absent | number(1) mode(1) level(1): the mode after the change; the level read at once, so for an input with a pull it can be the level before the pull took hold, and an op 2 read gives the settled one |
 | 0x0A `gpio`, op 2 read | 2, number(1) | number(1) mode(1) level(1); status 5 while the pin is released |
 | 0x0A `gpio`, op 3 write | 3, number(1), level(1), 0 or 1 | number(1) mode(1) level(1), after the write; status 5 unless the pin is an output |
 
