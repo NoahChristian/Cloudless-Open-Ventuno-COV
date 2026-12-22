@@ -16,6 +16,70 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-21, the NPU on synthetic networks
+
+The neural processing unit (NPU), driven through Qualcomm AI Engine Direct
+(QNN). Board: Ventuno Q, kernel `6.8.0-1093-qcom`, image 0.6.14 on the
+microcontroller (not involved). Qualcomm's `qairt-libs` and
+`qairt-dsp-binaries` 2.49.0 installed from `ppa:ubuntu-qcom-iot/qcom-ppa`
+by the owner, which accepts Qualcomm's AI Stack License. Run as the user
+`arduino`, no root, no container.
+
+First, Qualcomm's own check, from `qairt-tools` unpacked with `dpkg -x`
+into the user's home:
+
+```
+qnn-platform-validator --backend dsp --coreVersion --libVersion --testBackend
+Core Version: Hexagon Architecture V75
+Unit Test: Passed
+```
+
+Then `bench/npu/qnnbench.c` ([how it works](notes/bench/npu.md)), built
+on the bench computer with `aarch64-linux-gnu-gcc` against the
+`qairt-headers` 2.49.0 headers and run with
+`ADSP_LIBRARY_PATH=/usr/lib/dsp/cdsp`. Each line builds one synthetic
+network from fixed-seed weights, runs it on the Hexagon Tensor Processor
+(HTP) backend in 16-bit floating point and on QNN's CPU backend in 32-bit,
+and compares the outputs over every sample. The CPU backend is QNN's own,
+not a tuned library, so its column says what QNN gets from the CPU, not
+what the CPU can do. Floating-point operations count two per multiply-add.
+
+| Network | Billion floating-point operations (GFLOP) per inference | NPU median ms | NPU GFLOP/s | CPU median ms | CPU GFLOP/s | NPU over CPU | Largest difference, relative |
+|---|---|---|---|---|---|---|---|
+| 4 fully connected 256 to 256, batch 1 | 0.0005 | 0.377 | 1.4 | 0.065 | 8.1 | 0.17x | 6.5e-4 |
+| 8 fully connected 1024 to 1024, batch 64 | 1.07 | 3.208 | 334.7 | 11.095 | 96.8 | 3.5x | 9.3e-4 |
+| 8 fully connected 2048 to 2048, batch 256 | 17.2 | 29.189 | 588.6 | 170.318 | 100.9 | 5.8x | 8.4e-4 |
+| 8 3x3 convolutions, 56x56, 64 channels | 1.85 | 3.945 | 468.9 | 71.669 | 25.8 | 18x | 1.0e-3 |
+| 4 3x3 convolutions, 112x112, 64 channels | 3.70 | 7.975 | 463.9 | 131.266 | 28.2 | 16x | 7.4e-4 |
+| 8 3x3 convolutions, 28x28, 256 channels | 7.40 | 14.083 | 525.4 | 181.546 | 40.8 | 13x | 8.1e-4 |
+
+- **Every run exited 0 with no error from the runtime**, and every
+  comparison agreed to within about 0.1% of the largest output, which is
+  what 16-bit floating point allows. About half of each output was
+  non-zero, so the comparison covers real values, not ReLU zeros.
+- **Preparing the graph runs on the board** through `libQnnHtpPrepare.so`:
+  36 to 555 ms, growing with the weights. The first inference after it
+  took 1.6 to 31.6 ms, against medians of 0.4 to 29.2 ms.
+- **A tiny network is slower on the NPU**: 0.38 ms against the CPU's
+  0.07 ms. Each NPU call crosses to the DSP and back; how much of the
+  0.38 ms that crossing takes was not measured.
+- **No power vote was made**, so the NPU ran at whatever clock the
+  runtime's default chose; QNN's HTP performance settings may raise these
+  figures. No 8-bit integer graph was tried, which is the form the NPU is
+  fastest at.
+
+Before the program freed its context, device and backend itself, the HTP
+backend printed errors at exit naming an undefined mutex handle and
+"Failed to clean up hexNNGraph"; the results were the same. Freeing them
+in reverse order before exit leaves the runtime's error log empty, and
+every run above was made that way.
+
+Command, for the third row:
+
+```
+ADSP_LIBRARY_PATH=/usr/lib/dsp/cdsp ./qnnbench --net mlp --batch 256 --width 2048 --layers 8 --iters 20 --samples 4
+```
+
 ## 2026-12-21, release v0.6.14: rebuilt the same, flashed as released
 
 **Asked:** whether the image and wheel published as release v0.6.14 come

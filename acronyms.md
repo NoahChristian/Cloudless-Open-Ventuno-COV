@@ -37,6 +37,7 @@ python tools/acrocheck.py --staged || exit 1
 | `ADC` | analog-to-digital converter |
 | `AHB` | Advanced High-performance Bus, the STM32's main on-chip bus; `APB1` to `APB3` are its slower peripheral buses |
 | `AI` | artificial intelligence |
+| `API` | application programming interface |
 | `CAN` | Controller Area Network, a vehicle and industrial bus; `gs_usb` carries it over USB |
 | `CANH` | CAN high, one wire of the CAN bus pair |
 | `CANL` | CAN low, the other wire of the CAN bus pair |
@@ -62,6 +63,7 @@ python tools/acrocheck.py --staged || exit 1
 | `FIFO` | first in, first out: a buffer read in the order it was written, such as a USB controller's packet buffers |
 | `FIR` | finite impulse response, a filter type |
 | `GCC` | the GNU Compiler Collection |
+| `GFLOP` | a billion floating-point operations; `GFLOP/s`, a billion a second |
 | `GHC` | Glasgow Haskell Compiler, which builds QAIC |
 | `GPDMA` | general-purpose direct memory access, the STM32H5's DMA controller |
 | `GPIO` | general-purpose input/output |
@@ -73,6 +75,7 @@ python tools/acrocheck.py --staged || exit 1
 | `HMX` | Hexagon matrix extensions, the matrix unit in Qualcomm's Hexagon processor |
 | `HSE` | high-speed external oscillator, an STM32 clock source |
 | `HTML` | Hypertext Markup Language |
+| `HTP` | Hexagon Tensor Processor, QNN's name for the backend that runs on the NPU |
 | `HTTP` | Hypertext Transfer Protocol |
 | `HVX` | Hexagon vector extensions |
 | `I2C` | Inter-Integrated Circuit, a two-wire bus |
