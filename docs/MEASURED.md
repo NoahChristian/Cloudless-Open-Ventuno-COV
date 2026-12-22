@@ -16,6 +16,71 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-21, a language model on the NPU and the CPU through llama.cpp
+
+**Asked:** whether a real model, rather than synthetic layers, runs on the
+neural processing unit (NPU) through an open runtime, and how it compares
+with the board's central processing unit (CPU). No camera is involved.
+
+**Runtime:** llama.cpp at upstream commit `f113e02d5` (build 9868, MIT),
+as Arduino ships it in its App Lab image
+`ghcr.io/arduino/app-bricks/llamacpp-npu-runner:0.11.2`, whose label
+gives MPL-2.0 and [arduino/app-bricks-py](https://github.com/arduino/app-bricks-py)
+as its source. It reaches the NPU through llama.cpp's own Hexagon backend:
+`libggml-hexagon.so` on Linux loads the open FastRPC library
+(`libcdsprpc.so`), and `libggml-htp-v75.so`, built from llama.cpp's own
+source, runs on the digital signal processor (DSP). Qualcomm AI Engine
+Direct (QNN) is not used. Building that DSP half needs Qualcomm's Hexagon
+software development kit (SDK), which this entry did not do: it ran the
+image's own copy. The image ran with `docker run` directly, not through
+App Lab's service, with only `/dev/fastrpc-cdsp`, `/dev/dma_heap/system`
+and a read-only models folder passed in.
+
+**Model:** Qwen3.5-0.8B with 4-bit weights (`Qwen3.5-0.8B-Q4_0.gguf`,
+473.21 MiB, 752.39 million parameters), Apache-2.0, from
+[unsloth/Qwen3.5-0.8B-GGUF](https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF)
+at the revision App Lab's model list pins, `f4db1b3e`. Its SHA-256,
+`444406ddd926550c724ec18d5120a9d40ded44908a063b0e66e9a7e5464c652c`,
+matches the hash Hugging Face publishes for that file. No account or
+terms were needed to download it.
+
+**Results:** `llama-bench`, three repetitions each, reading a 512-token
+prompt and then writing 128 tokens. Board power is the INA232's input
+reading every 0.1 s across the whole run, model loading included, so it
+is not turned into energy per token:
+
+| Where it runs | Reading the prompt, tokens a second | Writing, tokens a second | Board W while running | Board W idle before |
+|---|---|---|---|---|
+| NPU | 390.94 ± 10.02 | 11.99 ± 0.74 | 15.12 | 8.52 |
+| CPU, 4 threads | 160.87 ± 0.09 | 32.74 ± 0.11 | 14.81 | 9.00 |
+| CPU, 8 threads | 142.57 ± 0.56 | 25.95 ± 2.68 | 14.92 | 8.51 |
+
+The NPU reads the prompt 2.4 times faster than the faster CPU setting and
+writes 2.7 times slower. Why writing is slower was not traced: writing
+takes one token at a time, and each step is handed to the DSP, but the
+cost of a hand-over was not measured here. Why 4 CPU threads beat 8 was
+not traced either. llama.cpp's DSP code already asks for the highest
+clock itself (its `htp/main.c` turns dynamic clock scaling off and pins
+the bus corner), so there was no vote to add.
+
+The fan was off before the NPU and 8-thread runs and already on, at 2684
+RPM, before the 4-thread run; all three ended with it at about 2680 RPM.
+Every run exited 0 with no error from the Hexagon backend, and the remote
+processors read `running` before and after.
+
+Commands, through a wrapper that runs the image's tool with the devices
+above and `-v $HOME/llm/models:/models:ro`:
+
+```
+llama-bench -m /models/Qwen3.5-0.8B-Q4_0.gguf -dev HTP0 -ngl 99 -p 512 -n 128 -r 3
+llama-bench -m /models/Qwen3.5-0.8B-Q4_0.gguf -dev none -ngl 0 -t 4 -p 512 -n 128 -r 3
+llama-bench -m /models/Qwen3.5-0.8B-Q4_0.gguf -dev none -ngl 0 -t 8 -p 512 -n 128 -r 3
+```
+
+Not done: a larger model; the time a single hand-over to the DSP takes
+inside a writing step; energy per token with model loading left out; and
+llama.cpp's NPU backend built from source here.
+
 ## 2026-12-21, the NPU in 8-bit integers, its power, and eight minutes at full clock
 
 **Asked:** what the neural processing unit (NPU) does with an 8-bit

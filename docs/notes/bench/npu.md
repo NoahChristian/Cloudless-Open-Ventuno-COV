@@ -141,6 +141,7 @@ monitor alongside.
 
 ## Not done
 
-- A real model, rather than synthetic layers.
+- A real model through QNN. A small language model runs on the NPU through
+  llama.cpp instead ([MEASURED](../../MEASURED.md#2026-12-21-a-language-model-on-the-npu-and-the-cpu-through-llamacpp)).
 - Calibrated 8-bit ranges.
 - Holds longer than eight minutes, and at a known room temperature.

@@ -397,14 +397,16 @@ has been asked for the missing definitions, see
 | In 8-bit integers with the `max` vote, the NPU runs the same networks 3.3 to 5.3 times faster than in 16-bit, up to 18251 billion operations a second, within 2.5 to 3.2% of the CPU's 32-bit outputs with fixed, uncalibrated ranges | Ventuno Q | [2026-12-21, the NPU in 8-bit integers](docs/MEASURED.md#2026-12-21-the-npu-in-8-bit-integers-its-power-and-eight-minutes-at-full-clock) |
 | Held busy, the NPU adds 1.8 W to the board's input power with no vote, 8.3 W in 16-bit at `max` and 10.2 W in 8-bit at `max`: 27.4, 18.0 and 4.4 mJ an inference on one network | Ventuno Q | [2026-12-21, the NPU in 8-bit integers](docs/MEASURED.md#2026-12-21-the-npu-in-8-bit-integers-its-power-and-eight-minutes-at-full-clock) |
 | Eight minutes in 8-bit at `max`, with the fan at 40%, held its rate to within 0.31%, with the NPU's own sensors at 44.9 to 46.8 C | Ventuno Q | [2026-12-21, the NPU in 8-bit integers](docs/MEASURED.md#2026-12-21-the-npu-in-8-bit-integers-its-power-and-eight-minutes-at-full-clock) |
+| A language model, Qwen3.5-0.8B with 4-bit weights, runs on the NPU through llama.cpp's own Hexagon backend in Arduino's runner image, with no QNN: it reads a 512-token prompt at 391 tokens a second against 161 on 4 CPU threads, and writes at 12.0 tokens a second against 32.7 | Ventuno Q | [2026-12-21, a language model through llama.cpp](docs/MEASURED.md#2026-12-21-a-language-model-on-the-npu-and-the-cpu-through-llamacpp) |
 
 **Python, and the NPU: in progress.** Done: the package, the block
 reader, and the NPU on synthetic networks through Qualcomm's closed
 runtime, which each user installs: 16-bit and 8-bit, with and without a
-performance vote, its power, and eight minutes at full clock. Not yet: a
-real model rather than synthetic layers, such as a language model, which
-needs no camera; and artificial intelligence (AI) on open runtimes. The
-camera-fed end-to-end measurement the plan names needs a camera this bench
-does not have.
+performance vote, its power, and eight minutes at full clock. A small
+language model runs on the NPU through llama.cpp, an open runtime, from
+Arduino's image. Not yet: a larger model, llama.cpp's NPU backend built
+here, and a model through Qualcomm's closed runtime. The camera-fed
+end-to-end measurement the plan names needs a camera this bench does not
+have.
 
 See [`docs/PLAN.md`](docs/PLAN.md) for the order and the gates.
