@@ -403,11 +403,11 @@ has been asked for the missing definitions, see
 **Python, and the NPU: in progress.** Done: the package, the block
 reader, and the NPU on synthetic networks through Qualcomm's closed
 runtime, which each user installs: 16-bit and 8-bit, with and without a
-performance vote, its power, and eight minutes at full clock. A small
-language model runs on the NPU through llama.cpp, an open runtime, from
-Arduino's image. Not yet: a larger model, llama.cpp's NPU backend built
-here, and a model through Qualcomm's closed runtime. The camera-fed
-end-to-end measurement the plan names needs a camera this bench does not
-have.
+performance vote, its power, and eight minutes at full clock. Language
+models of 0.8 and 4 billion parameters run on the NPU through llama.cpp,
+an open runtime, from Arduino's image; one of 9 billion loaded there once
+in seven attempts. Not yet: llama.cpp's NPU backend built here, and a
+model through Qualcomm's closed runtime. The camera-fed end-to-end
+measurement the plan names needs a camera this bench does not have.
 
 See [`docs/PLAN.md`](docs/PLAN.md) for the order and the gates.

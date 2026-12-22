@@ -232,6 +232,8 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 sudo usermod -aG plugdev arduino
 ```
 
+Then log out and back in, or reboot, before using the bulk link.
+
 See [`docs/notes/mcu/usb_link.md`](docs/notes/mcu/usb_link.md).
 
 **Suspend.** On kernel `6.8.0-1093-qcom` and later, the power button can

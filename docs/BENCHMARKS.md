@@ -1,10 +1,11 @@
 # Compute benchmarks on the Ventuno Q
 
 A summary of the Phase 8 measurements: the same four signal-processing
-kernels on each compute engine of the board. The evidence, with the exact
+kernels on each compute engine of the board, and, last, the neural
+processing unit (NPU). The evidence, with the exact
 programs, compilers and package versions, is
 [`MEASURED.md`, "2026-12-18, Phase 8"](MEASURED.md#2026-12-18-phase-8-the-reference-kernels-on-each-compute-engine).
-This file adds nothing to it.
+This file adds nothing to the evidence.
 
 ## What was run
 
@@ -119,3 +120,40 @@ Why the outputs can be equal bit for bit, and what each timing includes, is
 in [`notes/bench/hvx.md`](notes/bench/hvx.md),
 [`notes/bench/gpu.md`](notes/bench/gpu.md) and
 [`notes/bench/engines.md`](notes/bench/engines.md).
+
+## The neural processing unit (NPU)
+
+Measured separately from the four kernels above, and not comparable with
+them: these are neural networks. Evidence:
+[`MEASURED.md`, the 2026-12-21 NPU entries](MEASURED.md#2026-12-21-the-npu-in-8-bit-integers-its-power-and-eight-minutes-at-full-clock)
+and the two language-model entries above them; how the synthetic networks
+are built is in [`notes/bench/npu.md`](notes/bench/npu.md).
+
+**Synthetic networks, through Qualcomm's artificial intelligence (AI)
+runtime, Qualcomm AI Engine Direct (QNN),** which each user installs
+(`qairt-libs`), with the highest performance vote. Billion operations a
+second, two per multiply-add:
+
+| Network | 16-bit floating point | 8-bit integer | 16-bit over QNN's CPU backend in 32-bit |
+|---|---|---|---|
+| 8 fully connected 2048 to 2048, batch 256 | 3425.4 | 18251.2 | 34x |
+| 8 3x3 convolutions, 28x28, 256 channels | 3615.2 | 18016.0 | 87x |
+
+In 8-bit at the highest vote, the board drew 10.2 W above idle, 4.4 mJ an
+inference on the convolution network, and held its rate within 0.31% for
+eight minutes.
+
+**Language models, through llama.cpp,** an open runtime, from Arduino's
+`llamacpp-npu-runner` image; Qwen3.5 with 4-bit weights. Tokens a second,
+against the CPU's faster setting, 4 threads:
+
+| Model | NPU, reading a prompt | CPU, reading | NPU, writing | CPU, writing |
+|---|---|---|---|---|
+| 0.8 billion parameters | 390.9 | 160.9 | 12.0 | 32.7 |
+| 4 billion | 115.8 | 29.5 | 5.2 | 7.9 |
+| 9 billion | loaded once in seven attempts | 14.7 | not measured | 4.5 |
+
+| Engine | Closed parts |
+|---|---|
+| NPU through QNN | QNN's libraries, under Qualcomm's AI Stack License, and the DSP firmware |
+| NPU through llama.cpp | the DSP firmware; building llama.cpp's DSP half needs Qualcomm's Hexagon SDK, not done here |
