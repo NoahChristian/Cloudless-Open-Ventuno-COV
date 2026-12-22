@@ -345,6 +345,7 @@ verb").
 | `cov acqstream run`, the Python reader, drops blocks on a pin whose triangle it checks, at 100 kHz and above; `cov blocks run` reads the same runs lossless | Ventuno Q | [2026-12-21, A0 and A1 undriven](docs/MEASURED.md#2026-12-21-image-0614-a0-and-a1-undriven-with-the-test-signal-stopped) |
 | The `gpio` verb drives D7 and reads it on D8 through a jumper, and the other way round, and each pull moves an undriven pin | Ventuno Q | [2026-12-21, D7 and D8](docs/MEASURED.md#2026-12-21-image-0614-d7-and-d8-through-the-gpio-verb) |
 | A collect on A3 carries a signal from outside: a 1 megahertz (MHz) sine recovered at 999997.8 Hz, and streamed lossless at 3 and 3.158 MHz through `covlink` | Ventuno Q | [2026-12-21, a 1 MHz sine on A3](docs/MEASURED.md#2026-12-21-image-0614-a-1-mhz-sine-on-a3) |
+| At 3.158 MHz every block arrives and every sample passes the values check in the same run: one channel through `cov blocks run`, 47857 blocks; two channels through a `covlink` recording checked afterwards, 79758 blocks. `cov blocks run` on two channels lost 27862 blocks in its Python checker, past `covlink`'s queue, with the link itself lossless | Ventuno Q | [2026-12-21, every sample checked at 3.158 MHz](docs/MEASURED.md#2026-12-21-image-0614-every-sample-checked-at-3158-mhz-one-channel-and-two) |
 
 These are proof points, not a per-pin survey. The other pins rest on the
 pin map, whose ports agree with Arduino's full pinout

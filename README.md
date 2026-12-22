@@ -113,12 +113,14 @@ gate for each phase.
   own pair with `python tools/mcuimg.py keygen` and replace the public key
   there, as the same section shows; release images then stop being
   accepted until the project's key is put back.
-- **Inputs are 0 to 3.3 V, and A0 and A1 carry the test signal when it
-  runs.** From image 0.6.14 a collection names its pins and leaves the
-  digital-to-analog converter (DAC) alone, so an outside signal can be
-  measured: a 1 MHz sine on A3 came through at its own frequency. Only an
-  acquisition in the form before 0.6.14 still drives A0, and A1 with two
-  channels, with the triangle, so nothing else may drive those pins then.
+- **Inputs are 0 to 3.3 V, and the default converter run drives A0.**
+  Given no `--pins`, `cov acqstream run`, `cov blocks run` and `covlink
+  acq` draw the digital-to-analog converter's (DAC) test triangle on A0,
+  and on A1 with two channels, and leave the DAC driving its last value
+  there after the run until `cov acqstream release`. Connect nothing to
+  those pins for such a run, and release before you do. Given `--pins`,
+  from image 0.6.14, a run leaves the DAC alone, so an outside signal can
+  be measured: a 1 MHz sine on A3 came through at its own frequency.
 - **Closed parts remain.** The DSP's runtime, the NPU libraries and the
   GPU's microcode are Qualcomm's; [`LEDGER.md`](LEDGER.md) names each one
   and what it costs.

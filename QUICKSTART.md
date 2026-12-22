@@ -55,10 +55,11 @@ works in a temporary folder on the board, removes it
 when done, and records what it ran. `mcuimg.py sign` needs no board. The
 tools that talk to the microcontroller from Linux are one Python package,
 `cov`, installed on the board as below. The rest run on the board from a
-folder you copy there, as the table says. The flasher keeps its rollback
-image in `~/.local/state/cov-mcu`, and its boot-time check is a systemd
-unit, `board/systemd/cov-mcu-resync.service`. Measured results are in
-[`docs/MEASURED.md`](docs/MEASURED.md).
+folder you copy there, as ["Tool reference"](#tool-reference) at the end
+says. The flasher keeps its rollback image in `~/.local/state/cov-mcu`,
+and its boot-time check is a systemd unit,
+`board/systemd/cov-mcu-resync.service`, installed in step 4 below.
+Measured results are in [`docs/MEASURED.md`](docs/MEASURED.md).
 
 ### The `cov` package
 
@@ -90,33 +91,6 @@ cloudless-open-ventuno` removes it. In a checkout, `tools/<tool>.py` runs
 the same tool as `cov <tool>`. See
 [`docs/notes/python/cov.md`](docs/notes/python/cov.md).
 
-| Tool | Does | Needs |
-|---|---|---|
-| `tools/boardbackup.py --out DIR` | Images the whole storage, verified by hash | root on the board: `BOARD_SUDO_PASSWORD`, or passwordless sudo |
-| `tools/mcuread.py --out DIR` | Reads the microcontroller's whole flash with the board's own OpenOCD; writes nothing | nothing beyond adb |
-| `tools/kernelbench.py` | Times the reference kernels on each core | an aarch64 Linux gcc (`--cc`; `--wsl DISTRO` on Windows) |
-| `tools/bridgebench.py` | Times Bridge calls and notifications through the router | Python 3 on the board; copy it there and run it |
-| `tools/qaicbuild.sh DIR` | Builds QAIC, Qualcomm's open interface compiler for DSP calls, from source at the commit `vendor/qaic/VENDORED` pins, into `DIR/build/qaic` | git, and the Glasgow Haskell Compiler (GHC) with the `syb` library: `apt install ghc libghc-syb-dev` on Ubuntu 22.04 |
-| `tools/dspcheck.py` | Answers whether unsigned code runs on the compute digital signal processor | the aarch64 gcc, a clang listing the Hexagon target (`--hexagon-cc`, `--hexagon-wsl`), and QAIC (`--qaic`, `--qaic-wsl`) |
-| `tools/enginebench.py` | Runs the four reference kernels on central processing unit (CPU) cores, the compute DSP (scalar and Hexagon vector extensions (HVX)) and the graphics processing unit (GPU) through OpenCL, checks every output bit-exact, times them and, with `--hold`, reads board power | as `dspcheck.py`, plus Khronos's OpenCL headers (`--cl-include`); on the board, `mesa-opencl-icd` |
-| `tools/mcuimg.py sign` | Signs a sketch (default) or this project's own image (`--target app`) with this project's key | the private key, kept outside the repository; `cryptography` |
-| `tools/mcuflash.py flash` | Writes a signed image to the microcontroller, reads it back, health-gates it, keeps or reverts | copy it, `mcuimg.py`, `bridgebench.py` and `keys/mcu-sketch-p256.pub.pem` to the board, with the `cov` package installed there; the board's own `cryptography` and OpenOCD |
-| `cov mcuwhoami --count 20` | Asks the own image `whoami` over its USB port and parses each reply with the specification's reference parser | the `cov` package on the board |
-| `cov pageproxy` | Serves the own image's pages over HTTP on 127.0.0.1:8080 (`--bind` to widen); `--count 20` checks the index page | the `cov` package on the board |
-| `cov usblink` | Talks to the own image's bulk link from user space: `whoami`, `lengths`, `latency`, `stream`, `sink` | the `cov` package on the board; the udev rule below, and group `plugdev` |
-| `tools/canloop.py` | Sends classic and FD frames through each CAN channel in the controller's internal loopback | copied to the board; root, to set the links' mode |
-| `cov handshake` | Waits on the handshake lines and checks them: `idle`, `blocks`, `burst`, `wakegate`, `ready` | the `cov` package on the board; groups `gpiod` and `plugdev`, and `input` where the kernel holds general-purpose input/output (GPIO) 69, the power button, as a key |
-| `cov acqstream` | Streams the converter on A0, or with `--channels 2` on A0 and A1 from microcontroller image 0.6.6, and checks every block: `run --rate HZ --seconds S`, `sweep --rates A,B,...`; `--idle-off` holds deep idle off; `check FILE` judges a `covlink` recording, on any machine; from image 0.6.14 `--pins A3` (or two, such as `--pins A0,D2`) collects from other pins and leaves the test signal to `cov dac` | the `cov` package on the board; group `plugdev`, or root for `--idle-off`; nothing connected to A0, or to A1 with two channels |
-| `cov blocks` | The converter's blocks in Python as `covlink` reads them in C: `run --rate HZ --seconds S`, or `--rates A,B,...`, and `--channels 2` or, from image 0.6.14, `--pins A3`; checks every sample unless `--no-shape`, and prints the delay from C to Python. As a library, `cov.blocks.Reader` | the `cov` package on the board, from the wheel that carries `covlink`; group `plugdev`; nothing connected to A0, or to A1 with two channels |
-| `cov dac` | From image 0.6.14, the test signal on its own: `start --pins A0 --rate HZ` draws the digital-to-analog converter's (DAC) triangle on A0, A1 or both, `stop`, `status`; a collect never changes it | the `cov` package on the board; group `plugdev`; nothing else driving A0 or A1 |
-| `cov gpio` | From image 0.6.14, the header pins: `list`, `mode D25 output --level 1`, `read A2`, `write D25 0`; refuses a pin a live collect samples | the `cov` package on the board; group `plugdev`; check what a pin is connected to before making it an output |
-| `tools/covlinkbuild.py --push` | Builds `host/covlink`, the link's reader in C, as one static aarch64 binary, copies it to `/tmp/cov-host/covlink` on the board and checks its SHA-256 there; `--dynamic` builds the one the `cov` wheel carries instead, linked against the board's C library | the aarch64 gcc (`--cc`; `--wsl DISTRO` on Windows) and adb |
-| `python/covwheel.py wheel` | Builds the `cov` package's wheel; with `--covlink FILE`, for the board, carrying that reader. `pip wheel .` does the same through pip, with `-C covlink=FILE` | Python alone |
-| `cov covlink`, or `covlink` | `whoami`, `stream`, `sink`, and `acq --rate HZ` or `--rates A,B,...`, with `--channels 2` for A0 and A1, or from image 0.6.14 `--pins A3` for a collect; `--record FILE` keeps every transfer for `cov acqstream check` and `cov linkcap summary`, written through a buffer `--record-kib` long (1024 unless set); `--blocks FILE` or `-` hands each block to another process as it arrives | the `cov` package on the board, or `covlinkbuild.py --push`; group `plugdev`, or root for `--idle-off`; [`docs/notes/host/covlink.md`](docs/notes/host/covlink.md) |
-
-Keep `--out` folders outside the repository: a backup is the board's whole
-storage, credentials and all.
-
 ## The microcontroller's own image: back up, flash, go back
 
 `mcu/` is a Zephyr application for the board defined in
@@ -129,17 +103,21 @@ back. How the flasher works is in
 ### From a release: no toolchain and no key
 
 Each release on GitHub carries the image signed with this project's key,
-the `cov` wheel, `THIRD-PARTY-NOTICES.txt` and `SHA256SUMS`. With one, skip
-steps 1 and 2, and use the public key `keys/mcu-sketch-p256.pub.pem` as the
-repository ships it:
+the `cov` wheel, `THIRD-PARTY-NOTICES.txt` and `SHA256SUMS`. The flasher,
+its helpers, the public key and the board's unit files are not among them:
+they come from the repository at the release's tag. So in an empty folder,
+instead of steps 1 and 2:
 
 ```sh
+git clone --branch v0.6.14 https://github.com/NoahChristian/Cloudless-Open-Ventuno-COV cloudless-open-ventuno
 gh release download v0.6.14 -R NoahChristian/Cloudless-Open-Ventuno-COV
 sha256sum -c SHA256SUMS
+cp cov-mcu-0.6.14.covimg cov-mcu.covimg
 ```
 
-Then step 3, and steps 4 and 5 with `cov-mcu-0.6.14.covimg` in place of
-`cov-mcu.covimg` and the wheel from the release in place of one built here.
+Then steps 3 to 5 as written, with the wheel from the release in place of
+one built here. Keep `keys/mcu-sketch-p256.pub.pem` as the tag ships it:
+it is the half of the key the release image was signed with.
 
 **To check a release image against its source,** build it as step 1 does,
 from the tag, with `SOURCE_DATE_EPOCH` set to the time the release notes
@@ -216,21 +194,63 @@ python cloudless-open-ventuno/tools/mcuread.py --out BACKUP/mcu
 ### 4. Prepare the board, once
 
 Install the `cov` package on the board
-(["The `cov` package"](#the-cov-package)), and the udev rule and group for
-the bulk link (below). Then copy the flasher, its helpers and your public
-key to the board, with the image:
+(["The `cov` package"](#the-cov-package)). Then copy the flasher, its
+helpers, your public key and the board's three unit files to the board,
+with the image:
 
 ```sh
 cd cloudless-open-ventuno
 adb shell mkdir -p /home/arduino/cov/images
 adb push tools/mcuflash.py tools/mcuimg.py tools/bridgebench.py \
-    keys/mcu-sketch-p256.pub.pem /home/arduino/cov/
+    keys/mcu-sketch-p256.pub.pem board/systemd/cov-mcu-resync.service \
+    board/udev/60-cov-mcu.rules board/logind/60-cov-ignore-sleep-key.conf \
+    /home/arduino/cov/
 adb push ../cov-mcu.covimg /home/arduino/cov/images/
 adb shell chmod 666 /home/arduino/cov/images/cov-mcu.covimg
 ```
 
-The router opens the serial port this image takes, so on the board stop
-and disable it, with App Lab and the two units that start it again:
+The rest of this step is on the board, in `/home/arduino/cov`.
+
+**The boot-time check.** With the router disabled, as below, nothing else
+drives the microcontroller's BOOT0 line, and a later reset of the
+microcontroller can start ST's bootloader instead of this image: that
+happened on 2026-12-18 ([`docs/notes/mcu/flash.md`](docs/notes/mcu/flash.md),
+"BOOT0"). This unit drives BOOT0 low at every boot, asks the image on the
+chip `whoami`, and resets it, at most three times, only if it is silent:
+
+```sh
+sudo install -m 644 cov-mcu-resync.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable cov-mcu-resync.service
+```
+
+**The bulk link and CAN** need a udev rule, and the user in `plugdev`:
+
+```sh
+sudo install -m 0644 60-cov-mcu.rules /etc/udev/rules.d/
+sudo udevadm control --reload-rules && sudo udevadm trigger
+sudo usermod -aG plugdev arduino
+```
+
+See [`docs/notes/mcu/usb_link.md`](docs/notes/mcu/usb_link.md).
+
+**Suspend.** On kernel `6.8.0-1093-qcom` and later, the power button can
+suspend the board, with nothing on it to wake it; with microcontroller
+images before 0.6.1, so can a reset of the microcontroller:
+
+```sh
+sudo install -D -m 0644 60-cov-ignore-sleep-key.conf \
+    /etc/systemd/logind.conf.d/60-cov-ignore-sleep-key.conf
+sudo systemctl kill -s HUP systemd-logind
+sudo systemctl mask sleep.target suspend.target hibernate.target \
+    hybrid-sleep.target suspend-then-hibernate.target
+```
+
+See [`docs/MEASURED.md`](docs/MEASURED.md), "2026-12-18, board changes
+before Phase 8".
+
+**The router.** It opens the serial port this image takes, so stop and
+disable it, with App Lab and the two units that start it again:
 
 ```sh
 sudo systemctl disable --now arduino-router-serial.path arduino-app-cli \
@@ -302,22 +322,12 @@ take it as `rollback.bin` with a `rollback.json` beside it giving its
 `sha256`, `"size": 303104`, `"address": 134217728` (0x08000000) and
 `"health": null`. That route has not been run on the board.
 
-### Once per board, for this image
+The boot-time unit from step 4 can stay: with Arduino's bootloader back,
+no health check is recorded for the image on the chip, so at boot it
+drives BOOT0 low, as the router also does, and stops. `sudo systemctl
+disable cov-mcu-resync.service` removes it from boot.
 
-On kernel `6.8.0-1093-qcom` and later, the power button can suspend the
-board, with nothing on it to wake it; with microcontroller images before
-0.6.1, so can a reset of the microcontroller. Once per board:
-
-```sh
-sudo install -D -m 0644 board/logind/60-cov-ignore-sleep-key.conf \
-    /etc/systemd/logind.conf.d/60-cov-ignore-sleep-key.conf
-sudo systemctl kill -s HUP systemd-logind
-sudo systemctl mask sleep.target suspend.target hibernate.target \
-    hybrid-sleep.target suspend-then-hibernate.target
-```
-
-See [`docs/MEASURED.md`](docs/MEASURED.md), "2026-12-18, board changes
-before Phase 8".
+### Running this image
 
 Kernel `6.8.0-1078-qcom` stays installed after the 2026-12-19 updates but
 no longer loads its modules, so it comes up with no USB device port and no
@@ -340,12 +350,48 @@ stopped", "2026-12-19, the link read in C",
 image 0.6.6: 16-bit samples written straight into frames, and a second
 channel".
 
-For the bulk link and CAN, once per board:
+**Without `--pins`, the converter commands drive A0.** `cov acqstream
+run`, `cov blocks run` and `covlink acq` given no `--pins` use the form
+older than image 0.6.14: the image draws its test triangle on A0, and on
+A1 with `--channels 2`, and when the run ends the digital-to-analog
+converter (DAC) keeps driving its last value on those pins until
 
 ```sh
-sudo install -m 0644 board/udev/60-cov-mcu.rules /etc/udev/rules.d/
-sudo udevadm control --reload-rules && sudo udevadm trigger
-sudo usermod -aG plugdev arduino
+cov acqstream release
 ```
 
-See [`docs/notes/mcu/usb_link.md`](docs/notes/mcu/usb_link.md).
+turns it off. So connect nothing to A0 or A1 for those runs, and release
+before connecting anything. A run with `--pins` never starts, stops or
+changes the DAC; the test signal is then `cov dac start`, and `cov dac
+status` says whether it is on.
+
+## Tool reference
+
+Every tool in one table; the steps above use some of them.
+
+| Tool | Does | Needs |
+|---|---|---|
+| `tools/boardbackup.py --out DIR` | Images the whole storage, verified by hash | root on the board: `BOARD_SUDO_PASSWORD`, or passwordless sudo |
+| `tools/mcuread.py --out DIR` | Reads the microcontroller's whole flash with the board's own OpenOCD; writes nothing | nothing beyond adb |
+| `tools/kernelbench.py` | Times the reference kernels on each core | an aarch64 Linux gcc (`--cc`; `--wsl DISTRO` on Windows) |
+| `tools/bridgebench.py` | Times Bridge calls and notifications through the router | Python 3 on the board; copy it there and run it |
+| `tools/qaicbuild.sh DIR` | Builds QAIC, Qualcomm's open interface compiler for DSP calls, from source at the commit `vendor/qaic/VENDORED` pins, into `DIR/build/qaic` | git, and the Glasgow Haskell Compiler (GHC) with the `syb` library: `apt install ghc libghc-syb-dev` on Ubuntu 22.04 |
+| `tools/dspcheck.py` | Answers whether unsigned code runs on the compute digital signal processor | the aarch64 gcc, a clang listing the Hexagon target (`--hexagon-cc`, `--hexagon-wsl`), and QAIC (`--qaic`, `--qaic-wsl`) |
+| `tools/enginebench.py` | Runs the four reference kernels on central processing unit (CPU) cores, the compute DSP (scalar and Hexagon vector extensions (HVX)) and the graphics processing unit (GPU) through OpenCL, checks every output bit-exact, times them and, with `--hold`, reads board power | as `dspcheck.py`, plus Khronos's OpenCL headers (`--cl-include`); on the board, `mesa-opencl-icd` |
+| `tools/mcuimg.py sign` | Signs a sketch (default) or this project's own image (`--target app`) with this project's key | the private key, kept outside the repository; `cryptography` |
+| `tools/mcuflash.py flash` | Writes a signed image to the microcontroller, reads it back, health-gates it, keeps or reverts | copy it, `mcuimg.py`, `bridgebench.py` and `keys/mcu-sketch-p256.pub.pem` to the board, with the `cov` package installed there; the board's own `cryptography` and OpenOCD |
+| `cov mcuwhoami --count 20` | Asks the own image `whoami` over its USB port and parses each reply with the specification's reference parser | the `cov` package on the board |
+| `cov pageproxy` | Serves the own image's pages over HTTP on 127.0.0.1:8080 (`--bind` to widen); `--count 20` checks the index page | the `cov` package on the board |
+| `cov usblink` | Talks to the own image's bulk link from user space: `whoami`, `lengths`, `latency`, `stream`, `sink` | the `cov` package on the board; the udev rule below, and group `plugdev` |
+| `tools/canloop.py` | Sends classic and FD frames through each CAN channel in the controller's internal loopback | copied to the board; root, to set the links' mode |
+| `cov handshake` | Waits on the handshake lines and checks them: `idle`, `blocks`, `burst`, `wakegate`, `ready` | the `cov` package on the board; groups `gpiod` and `plugdev`, and `input` where the kernel holds general-purpose input/output (GPIO) 69, the power button, as a key |
+| `cov acqstream` | Streams the converter on A0, or with `--channels 2` on A0 and A1 from microcontroller image 0.6.6, and checks every block: `run --rate HZ --seconds S`, `sweep --rates A,B,...`; `--idle-off` holds deep idle off; `check FILE` judges a `covlink` recording, on any machine; from image 0.6.14 `--pins A3` (or two, such as `--pins A0,D2`) collects from other pins and leaves the test signal to `cov dac` | the `cov` package on the board; group `plugdev`, or root for `--idle-off`; nothing connected to A0, or to A1 with two channels |
+| `cov blocks` | The converter's blocks in Python as `covlink` reads them in C: `run --rate HZ --seconds S`, or `--rates A,B,...`, and `--channels 2` or, from image 0.6.14, `--pins A3`; checks every sample unless `--no-shape`, and prints the delay from C to Python. As a library, `cov.blocks.Reader` | the `cov` package on the board, from the wheel that carries `covlink`; group `plugdev`; nothing connected to A0, or to A1 with two channels |
+| `cov dac` | From image 0.6.14, the test signal on its own: `start --pins A0 --rate HZ` draws the digital-to-analog converter's (DAC) triangle on A0, A1 or both, `stop`, `status`; a collect never changes it | the `cov` package on the board; group `plugdev`; nothing else driving A0 or A1 |
+| `cov gpio` | From image 0.6.14, the header pins: `list`, `mode D25 output --level 1`, `read A2`, `write D25 0`; refuses a pin a live collect samples | the `cov` package on the board; group `plugdev`; check what a pin is connected to before making it an output |
+| `tools/covlinkbuild.py --push` | Builds `host/covlink`, the link's reader in C, as one static aarch64 binary, copies it to `/tmp/cov-host/covlink` on the board and checks its SHA-256 there; `--dynamic` builds the one the `cov` wheel carries instead, linked against the board's C library | the aarch64 gcc (`--cc`; `--wsl DISTRO` on Windows) and adb |
+| `python/covwheel.py wheel` | Builds the `cov` package's wheel; with `--covlink FILE`, for the board, carrying that reader. `pip wheel .` does the same through pip, with `-C covlink=FILE` | Python alone |
+| `cov covlink`, or `covlink` | `whoami`, `stream`, `sink`, and `acq --rate HZ` or `--rates A,B,...`, with `--channels 2` for A0 and A1, or from image 0.6.14 `--pins A3` for a collect; `--record FILE` keeps every transfer for `cov acqstream check` and `cov linkcap summary`, written through a buffer `--record-kib` long (1024 unless set); `--blocks FILE` or `-` hands each block to another process as it arrives | the `cov` package on the board, or `covlinkbuild.py --push`; group `plugdev`, or root for `--idle-off`; [`docs/notes/host/covlink.md`](docs/notes/host/covlink.md) |
+
+Keep `--out` folders outside the repository: a backup is the board's whole
+storage, credentials and all.

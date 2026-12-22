@@ -428,9 +428,9 @@ static void dac_hold(uint8_t mask)
  * Both DAC channels off, their triangle and trigger with them, so neither
  * drives its pin. The pins stay in analog mode, where the chip leaves them
  * at reset and nothing in this image changes them, so the converters still
- * read them. That a channel switched off leaves its pin undriven, and that
- * nothing else on the board drives A0 or A1, has not been checked on the
- * board yet (tools/linkgaps.py, vq-test-signal).
+ * read them. That a channel switched off leaves its pin undriven was
+ * checked on the board with image 0.6.14: docs/MEASURED.md, "A0 and A1
+ * undriven with the test signal stopped".
  */
 static void dac_release(void)
 {

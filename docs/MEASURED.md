@@ -16,6 +16,45 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-21, image 0.6.14: every sample checked at 3.158 MHz, one channel and two
+
+**Asked:** whether the claim "no block lost, every sample's value checked"
+at 3.158 MHz rests on one run that did both. In the image 0.6.11 entry it
+does not: there the values were checked by `cov acqstream run`, the reader
+in Python, which lost blocks at those rates and checked the ones it got,
+while the lossless runs were separate ones read by `covlink`.
+
+Board: Ventuno Q, image 0.6.14 as released, `cov` 0.2.5. The older form
+of the run, without `--pins`, so the image drives its own triangle on A0,
+and on A1 with two channels. What was wired to A0 and A1 is not known:
+with the DAC off, a collect read A0 at a median of 514 and A1 at 636,
+matching neither the resistors of the earlier entries (2038 and 7). The
+DAC drives both pins during the run either way; `probe_a0` and `probe_a1`
+read 1530 to 1540 against a `dac_base` of 1536.
+
+| Run | Blocks numbered | Received | Values checked | Failed the values check |
+|---|---|---|---|---|
+| `cov blocks run --rate 3158000 --seconds 5`, one channel | 47857 | 47857 | 47857 | 0 |
+| `cov blocks run --rate 3158000 --seconds 5 --channels 2` | 79751 | 79751 by `covlink`; 51889 by the Python checker | 51889 | 0 |
+| `cov covlink acq --rate 3158000 --seconds 5 --channels 2 --record FILE`, then `cov acqstream check FILE` | 79758 | 79758 | 79758 | 0 |
+
+- **One channel: settled in one run.** `cov blocks run` received every
+  block and checked every sample, with no failures. The checker in Python
+  took 11.4 s of wall time for the 5 s run, catching up from `covlink`'s
+  queue, whose high water was 25.7 MB.
+- **Two channels through `cov blocks run`: not settled.** The link was
+  lossless in C, but the Python checker fell behind past `covlink`'s 32 MiB
+  queue and lost 27862 blocks of its own (`dropped=27862`, line
+  `INCOMPLETE`); the 51889 it got all passed.
+- **Two channels, recorded and checked afterwards: settled.** The
+  recording, 81.6 MB, held every block, and `cov acqstream check` passed
+  every sample with no failure, no gap and no bad interval.
+
+So the claim holds at 3.158 MHz on one channel and two, read by `covlink`;
+on two channels the check that covers every sample is the recording,
+checked afterwards, as `QUICKSTART.md` says for rates above 110 kHz.
+`cov acqstream release` afterwards: `ok: stopped, DAC off`.
+
 ## 2026-12-21, the NPU on synthetic networks
 
 The neural processing unit (NPU), driven through Qualcomm AI Engine Direct
