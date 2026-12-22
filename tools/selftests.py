@@ -44,7 +44,7 @@ EXTRA = [
     ["ledgercheck.py"],
 ]
 
-MIN_RUNS = 25
+MIN_RUNS = 29
 TIMEOUT_S = 300
 
 

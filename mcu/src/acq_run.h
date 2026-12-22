@@ -8,6 +8,7 @@
 #ifndef ACQ_RUN_H
 #define ACQ_RUN_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -27,5 +28,9 @@ void acq_run_service(void);
 /* The `acq` verb, in shared/linkverb.h's shape. */
 uint8_t acq_run_verb(void *ctx, const uint8_t *args, uint16_t args_len,
 		     uint8_t *out, size_t out_cap, size_t *out_len);
+
+/* Whether a live run samples the pin with this Arduino number. The gpio
+ * verb refuses to change such a pin (gpio_verb.c). Main thread only. */
+bool acq_run_uses_pin(uint8_t number);
 
 #endif /* ACQ_RUN_H */

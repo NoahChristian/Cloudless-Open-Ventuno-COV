@@ -131,6 +131,7 @@ reading.
 | [`LEDGER.md`](LEDGER.md) | every software component on the board, its license, and what is closed |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | every wire between the processors, stock against this project, where the speed came from, and where each part of the tree lives |
 | [`docs/PROTOCOL.md`](docs/PROTOCOL.md) | the link's frames and verbs |
+| [`docs/VERBS.md`](docs/VERBS.md) | adding a verb of your own: a function, a table row and a call from Linux |
 | [`docs/TENANT.md`](docs/TENANT.md) | adding your own code at the acquisition seam |
 | [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) | the compute engines compared |
 | [`docs/MEASURED.md`](docs/MEASURED.md) | every measurement, dated, with the command that produced it |

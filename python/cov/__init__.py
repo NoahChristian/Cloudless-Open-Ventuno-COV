@@ -12,6 +12,8 @@ handshake lines and the reader for link recordings.
     cov.acq         acquisition blocks (shared/acq.h)
     cov.acqstream   the converter's blocks over the bulk link
     cov.blocks      the same blocks as they arrive, read off the link in C
+    cov.gpio        the header pins, read and driven (image 0.6.14)
+    cov.dac         the test signal on A0 and A1 (image 0.6.14)
     cov.pageproxy   the microcontroller's pages, served over HTTP
     cov.handshake   the handshake lines between the two processors
     cov.linkcap     recordings written by covlink, the link reader in C
@@ -21,4 +23,4 @@ Each tool runs as `cov NAME ARGS`, or `python3 -m cov NAME ARGS`; `cov`
 alone lists them. See docs/notes/python/cov.md.
 """
 
-__version__ = "0.2.4"
+__version__ = "0.2.5"

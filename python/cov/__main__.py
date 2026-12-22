@@ -20,6 +20,8 @@ TOOLS = (
     ("blocks", "the converter's blocks in Python, read off the link by covlink"),
     ("pageproxy", "the microcontroller's pages, served over HTTP"),
     ("handshake", "the handshake lines between the microcontroller and Linux"),
+    ("gpio", "the header pins, read and driven over the bulk link"),
+    ("dac", "the test signal on A0 and A1, started and stopped"),
     ("linksweep", "transfer sizes swept, and each transfer's cost split"),
     ("linkcap", "summarize a recording written by covlink"),
     ("covlink", "the link reader in C, carried by the aarch64 wheel"),

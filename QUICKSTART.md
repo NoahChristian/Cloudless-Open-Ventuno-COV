@@ -70,13 +70,13 @@ C, linked against the board's own C library:
 ```
 python tools/covlinkbuild.py --dynamic          add --wsl DISTRO on Windows
 python python/covwheel.py wheel --covlink build/covlink-dynamic
-adb push build/dist/cloudless_open_ventuno-0.2.4-py3-none-linux_aarch64.whl /tmp/
+adb push build/dist/cloudless_open_ventuno-0.2.5-py3-none-linux_aarch64.whl /tmp/
 ```
 
 On the board, once, `sudo apt install python3-pip`; then
 
 ```
-python3 -m pip install --user --break-system-packages /tmp/cloudless_open_ventuno-0.2.4-py3-none-linux_aarch64.whl
+python3 -m pip install --user --break-system-packages /tmp/cloudless_open_ventuno-0.2.5-py3-none-linux_aarch64.whl
 cov                  the tools, one line each
 cov mcuwhoami        one whoami, parsed
 ```
@@ -106,11 +106,13 @@ the same tool as `cov <tool>`. See
 | `cov usblink` | Talks to the own image's bulk link from user space: `whoami`, `lengths`, `latency`, `stream`, `sink` | the `cov` package on the board; the udev rule below, and group `plugdev` |
 | `tools/canloop.py` | Sends classic and FD frames through each CAN channel in the controller's internal loopback | copied to the board; root, to set the links' mode |
 | `cov handshake` | Waits on the handshake lines and checks them: `idle`, `blocks`, `burst`, `wakegate`, `ready` | the `cov` package on the board; groups `gpiod` and `plugdev`, and `input` where the kernel holds general-purpose input/output (GPIO) 69, the power button, as a key |
-| `cov acqstream` | Streams the converter on A0, or with `--channels 2` on A0 and A1 from microcontroller image 0.6.6, and checks every block: `run --rate HZ --seconds S`, `sweep --rates A,B,...`; `--idle-off` holds deep idle off; `check FILE` judges a `covlink` recording, on any machine | the `cov` package on the board; group `plugdev`, or root for `--idle-off`; nothing connected to A0, or to A1 with two channels |
-| `cov blocks` | The converter's blocks in Python as `covlink` reads them in C: `run --rate HZ --seconds S`, or `--rates A,B,...`, and `--channels 2`; checks every sample unless `--no-shape`, and prints the delay from C to Python. As a library, `cov.blocks.Reader` | the `cov` package on the board, from the wheel that carries `covlink`; group `plugdev`; nothing connected to A0, or to A1 with two channels |
+| `cov acqstream` | Streams the converter on A0, or with `--channels 2` on A0 and A1 from microcontroller image 0.6.6, and checks every block: `run --rate HZ --seconds S`, `sweep --rates A,B,...`; `--idle-off` holds deep idle off; `check FILE` judges a `covlink` recording, on any machine; from image 0.6.14 `--pins A3` (or two, such as `--pins A0,D2`) collects from other pins and leaves the test signal to `cov dac` | the `cov` package on the board; group `plugdev`, or root for `--idle-off`; nothing connected to A0, or to A1 with two channels |
+| `cov blocks` | The converter's blocks in Python as `covlink` reads them in C: `run --rate HZ --seconds S`, or `--rates A,B,...`, and `--channels 2` or, from image 0.6.14, `--pins A3`; checks every sample unless `--no-shape`, and prints the delay from C to Python. As a library, `cov.blocks.Reader` | the `cov` package on the board, from the wheel that carries `covlink`; group `plugdev`; nothing connected to A0, or to A1 with two channels |
+| `cov dac` | From image 0.6.14, the test signal on its own: `start --pins A0 --rate HZ` draws the digital-to-analog converter's (DAC) triangle on A0, A1 or both, `stop`, `status`; a collect never changes it | the `cov` package on the board; group `plugdev`; nothing else driving A0 or A1 |
+| `cov gpio` | From image 0.6.14, the header pins: `list`, `mode D25 output --level 1`, `read A2`, `write D25 0`; refuses a pin a live collect samples | the `cov` package on the board; group `plugdev`; check what a pin is connected to before making it an output |
 | `tools/covlinkbuild.py --push` | Builds `host/covlink`, the link's reader in C, as one static aarch64 binary, copies it to `/tmp/cov-host/covlink` on the board and checks its SHA-256 there; `--dynamic` builds the one the `cov` wheel carries instead, linked against the board's C library | the aarch64 gcc (`--cc`; `--wsl DISTRO` on Windows) and adb |
 | `python/covwheel.py wheel` | Builds the `cov` package's wheel; with `--covlink FILE`, for the board, carrying that reader. `pip wheel .` does the same through pip, with `-C covlink=FILE` | Python alone |
-| `cov covlink`, or `covlink` | `whoami`, `stream`, `sink`, and `acq --rate HZ` or `--rates A,B,...`, with `--channels 2` for A0 and A1; `--record FILE` keeps every transfer for `cov acqstream check` and `cov linkcap summary`, written through a buffer `--record-kib` long (1024 unless set); `--blocks FILE` or `-` hands each block to another process as it arrives | the `cov` package on the board, or `covlinkbuild.py --push`; group `plugdev`, or root for `--idle-off`; [`docs/notes/host/covlink.md`](docs/notes/host/covlink.md) |
+| `cov covlink`, or `covlink` | `whoami`, `stream`, `sink`, and `acq --rate HZ` or `--rates A,B,...`, with `--channels 2` for A0 and A1, or from image 0.6.14 `--pins A3` for a collect; `--record FILE` keeps every transfer for `cov acqstream check` and `cov linkcap summary`, written through a buffer `--record-kib` long (1024 unless set); `--blocks FILE` or `-` hands each block to another process as it arrives | the `cov` package on the board, or `covlinkbuild.py --push`; group `plugdev`, or root for `--idle-off`; [`docs/notes/host/covlink.md`](docs/notes/host/covlink.md) |
 
 Keep `--out` folders outside the repository: a backup is the board's whole
 storage, credentials and all.

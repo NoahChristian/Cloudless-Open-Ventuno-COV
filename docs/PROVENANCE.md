@@ -213,6 +213,7 @@ copied.
 | `PG9` is listed among the power-button lines, commented "Should follow vertical button" | `.overlay` |
 | `spi3` is enabled with deferred init and GPIO-controlled chip select; the overlay assigns it no pins | `.overlay` |
 | `PK10` reads 0 in USB flashing mode | `.overlay` |
+| Arduino's pin numbers for this board, `digital-pin-gpios` under `zephyr,user`, in order: D0 to D13 `PB11 PB10 PB0 PB1 PB6 PB5 PB2 PB3 PB4 PB7 PB12 PB15 PB14 PB13`; A0 to A5 (14 to 19) `PA4 PA5 PE12 PE13 PE14 PE15`; D20, D21 `PH11 PH12`; D22 to D24, commented `JSPI`, `PC10 PF14 PC12`; D25 to D49, commented `JMISC`, `PA9 PE2 PC7 PE3 PC8 PE4 PE1 PE5 PC11 PE6 PD3 PE7 PF4 PE8 PI7 PF1 PA6 PF0 PI5 PA0 PH8 PA1 PA11 PA2 PA12`; D50 to D58, commented `JOMEGA`, `PC0 PC1 PC2 PC3 PD12 PD13 PD14 PD15 PI2`; then the light lines, the light matrix, `PG13` and `PI8`. The `gpio` verb's `header-gpios` and `header-pins` in `boards/cov/ventunoq_mcu/ventunoq_mcu.dts` are D0 to D58 from this list, A0 and A1 left out (image 0.6.14) | `.overlay`, read again 2026-12-21 |
 | The MCU is flashed with OpenOCD, `connect_assert_srst`, writing two images (the second at `0x8100000`) | `flash_sketch.cfg` |
 
 The `PG9` power-button entry bore on Phase 7, where `PG9` to `PG14` might
@@ -369,6 +370,8 @@ transfers through Zephyr's driver.
 | Register addresses and bits read over SWD while diagnosing: ADC1 at 0x42028000, its common block at 0x42028300, DAC1 at 0x42028400, TIM6 at 0x40001000, GPDMA1 channel 7 at 0x400203D0 with its registers' offsets; the bits `ADRDY`, `OVR`, `ADEN`, `ADSTART`, `ADVREGEN`, `IDLEF`, `TCF`, `HTF` | the same module, `stm32cube/stm32h5xx/soc/stm32h5f5xx.h` |
 | The GPDMA driver counts burst length in bytes and refuses one that is not a whole number of data items; it builds its circular linked list, and enables the half-transfer interrupt, only when the block's `source_reload_en` is set; a half transfer is reported as `DMA_STATUS_BLOCK` and a full one as `DMA_STATUS_COMPLETE`; `dma_get_status` gives the bytes left in the block | Zephyr v4.5.0, Apache-2.0, `drivers/dma/dma_stm32u5.c` |
 | ADC1 channel 18 and DAC1 channel 1 are both on `PA4`, the header's A0; `PI8` drives an analog switch named "for VREF" | the board's own Arduino core, the variant overlay for `arduino_ventuno_q_stm32h5f5xx` |
+| The same overlay's `io-channels` for A0 to A5: ADC1 inputs 18 and 19, then ADC3 inputs 6 to 9, with pin control `adc3_inp6_pe12` to `adc3_inp9_pe15` (image 0.6.14's collect) | `arduino/ArduinoCore-zephyr`, commit `a4381d2`, the same variant's `.overlay`, read 2026-12-21 |
+| Which converter inputs each header pin reaches, for image 0.6.14's collect: the `adc1_inp*`, `adc2_inp*` and `adc3_inp*` pin-control entries for `PA0` to `PA6`, `PB0` to `PB2`, `PC0` to `PC3`, `PE7`, `PE8`, `PE12` to `PE15` and `PF14`; GPDMA1 request 142 is ADC3; `LL_ADC_EnableChannel0_GPIO` and the one regular-trigger table, TIM6's update included, for this part's converters | `zephyrproject-rtos/hal_stm32`, `dts/st/h5/stm32h5f5ljhxq-pinctrl.dtsi`; `stm32cube/stm32h5xx/drivers/include/stm32h5xx_ll_adc.h` and `_ll_dma.h`, as in the Zephyr workspace this repo's `west.yml` pins |
 | The analog switch on `PI8` is an SGM3157 with one input and two outputs | schematic V1.0, PDF page 20 |
 
 What the switch connects was not traced, and `acq_run.c` does not touch
@@ -404,6 +407,22 @@ What the switch connects was not traced, and `acq_run.c` does not touch
 | Qualcomm's open code powers HMX up with an HMX request to `HAP_power_set` after a core clock vote, because an HMX-only vote drops the core clock on v75; it takes the request's layout from the SDK's `HAP_power.h` rather than defining it | `qualcomm/hexagon-mlir`, BSD-3-Clause, `qcom_hexagon_backend/bin/runtime/include/HMXPower.h` |
 | Qualcomm's open stand-in `HAP_power.h` for unit tests defines no HMX request | `qualcomm/QcNode`, BSD-3-Clause-Clear, `tests/unit_test/Library/FadasIfaceCore/Mock/HAP_power.h` |
 | A port of `afsozer/hexagon-qwen4` to this board reports HMX results, opens its DSP session with `DSPRPC_CONTROL_UNSIGNED_MODULE`, and builds its HMX code with Qualcomm's `hexagon-clang` 19.0.07 and the Hexagon SDK 6.6 headers from the Docker image `ghcr.io/snapdragon-toolchain/arm64-linux:v0.7`; the original project builds its HVX code with upstream clang | `zenodante/hexagon-qwen4-v75`, MIT, `README.md`, `src/qwen4_engine.c` and `scripts/build_ventuno_v75.sh` at `d3d965e4f`; `afsozer/hexagon-qwen4`, MIT, `README.md` at `36a88451d` |
+
+### Neural processing unit runtime license, read 2026-12-21
+
+Read to fill the openness ledger's row for Qualcomm's neural processing unit
+(NPU) libraries. The package was downloaded to a computer, unpacked without
+installing it, its license read, and every other file of it deleted.
+
+| Fact | Source |
+|---|---|
+| Qualcomm's Ubuntu package archive for these boards ships the Qualcomm AI Runtime (QAIRT) 2.49.0 for Ubuntu 24.04 on arm64 as `qairt-libs`, `qairt-dsp-binaries`, `qairt-headers` and `qairt-tools`, from source package `qairt-sdk`; `libqnn1` and `libsnpe1` are transitional packages | `ppa:ubuntu-qcom-iot/qcom-ppa`, `dists/noble/main/binary-arm64/Packages`, read 2026-12-21 |
+| The package's Debian copyright file licenses only the packaging (`debian/*`, GPL-2.0-or-later); the libraries' license is `/usr/share/doc/qairt-libs/LICENSE.pdf.gz`, Qualcomm Technologies, Inc.'s "Terms and Conditions of Use, AI Stack License" | `qairt-libs_2.49.0-0ubuntu1~bpo24.04.2_arm64.deb`, its `copyright` and `LICENSE.pdf.gz` |
+| Section 1 grants a non-exclusive, non-transferable, revocable license to use and copy the software to develop one's own applications, to demonstrate its object code, to modify its source-code portions for one's applications, to distribute it in object code only as incorporated in one's application, and to benchmark it; it grants no license to distribute it on a standalone basis | the same `LICENSE.pdf`, section 1 |
+| Section 2a forbids taking apart, reverse engineering, reverse assembling, decompiling or disassembling its object code; 2d forbids a list of applications, among them social scoring, predictive policing and emotion recognition in workplaces and education; 2e advises against a list of high-risk ones | the same, section 2 |
+| Section 8: Qualcomm may terminate the license at any time without cause, on notice, and it ends on any breach; on termination every copy must be deleted. Section 9 makes the licensee indemnify Qualcomm; section 7 caps Qualcomm's liability at 100 United States dollars; California law governs | the same, sections 7 to 10 |
+| The license takes effect by downloading or using the software | the same, its preamble and closing paragraph |
+| On the stock image, the QNN libraries (`libQnn*.so`) are inside Arduino's `ghcr.io/arduino/app-bricks/ei-qnn-models-runner:0.11.2` container, in its `/usr/lib`; no QAIRT or QNN package is installed on the board's own Linux | the container's file list, read with `docker create` and `docker export` without starting it; the board's `dpkg -l` |
 
 ### Interface compiler facts, read 2026-12-19
 

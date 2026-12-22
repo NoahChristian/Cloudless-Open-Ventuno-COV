@@ -433,3 +433,139 @@ From 0.6.7 the reply ends in one more byte: the samples each timer trigger,
 and each step of the triangle, yields, which is 2 while the converters take
 turns and 1 otherwise. `covlink` and `cov.acqstream` read every form of
 the reply.
+
+From 0.6.14 the verb has three more operations: op 3 stops a run and turns
+the DAC off, op 4 collects from the pins it names and leaves the DAC alone,
+and op 5 starts, stops or reports the test signal. A collect's reply is
+the start's, then its pins, then the DAC's state, so a host knows which
+pins it got and whether the test signal is on them. Each length the reply
+can take is distinct from every other, so a reader tells them apart by
+length alone. See "The test signal on its own" and "Choosing the pins".
+
+## The test signal on its own
+
+Until 0.6.14 every run drove the DAC's test triangle onto the pins it read,
+so no signal from outside could be measured. From 0.6.14 the test signal
+is its own operation, op 5, and a collect, op 4, only collects: it never
+starts, stops or changes the DAC. The start of every image before, op 1,
+stays as the legacy form, byte for byte, so hosts written for it keep
+working; it still takes the DAC over, and stops op 5's signal to do so.
+
+The DAC's two channels reach PA4 (A0) and PA5 (A1) and no other pin, so op
+5 drives those two only. Someone streaming A3 applies either the test
+signal, through a wire from A0 or A1, or a signal of their own.
+
+Op 5 sets TIM7 alone to the rate asked, with the prescaler and reload a
+run at that rate would take, and steps each channel's triangle on its
+edges, at the amplitude asked: 2^n - 1, which is what the DAC's triangle
+generator draws, from 1 to 2047, so the base, 1536, plus the amplitude
+stays inside 12 bits. A triangle of amplitude A repeats every 2 x A steps.
+Stopping it, or op 3, stops TIM7 and switches both channels off with their
+triggers and their triangle generation; the pins stay in analog mode, so
+the converters still read them. A request while a legacy run holds the DAC
+is refused, status 5, rather than taking the DAC from under it.
+
+TIM6 paces a collect and TIM7 the test signal, so their phases are not
+tied as a legacy run ties them ("The outliers"): the test signal may step
+while a sample is taken. Both count the same 240 MHz clock, so when one of
+the test signal's steps lasts exactly k of the run's timer periods the two
+keep a fixed phase, and a reader can predict the triangle from block
+numbers: k x per_trigger samples a step, the phase fitted once from the
+first block. The collect's reply carries both timers' prescaler and reload,
+so the reader works out k itself. `cov acqstream` and `cov blocks` judge a
+channel then and say `shape=checked`; when no whole k fits, or the test
+signal is not on the pin, `shape=unchecked`, and `shape=partial` for a pair
+of which one is judged. A collect's probe reads the pin as it is, and is
+not judged.
+
+On the board, 2026-12-21, with `cov dac start --pins A0` at 1 MHz and at
+500 kHz, a collect on A0 at 1 MHz was judged, 30 blocks each, with no block
+off the triangle. Whether an unaligned step costs a sample its check at
+higher rates, as it did a legacy run's before 0.6.11, has not been
+measured.
+
+The first 0.6.14 flashed had a fault here. A legacy run kept its claim on
+the DAC after it ended, and neither op 3 nor op 5 cleared it, so the next
+collect's stop turned off TIM7 under op 5's test signal: the DAC held its
+level, and the reply said so, `test=held:A0`, while `cov dac status`,
+asked before the collect, had said on. The run now gives the claim up when
+it ends or is stopped.
+
+Before 0.6.14 was finished it had a start flag that left the DAC off for
+one run. The separate call does the same, on any pin, and the flag was
+taken out before the image was ever flashed.
+
+Not yet shown on the board: that a channel switched off leaves its pin
+undriven, and that nothing else on the board drives A0 or A1. Both are the
+gap `vq-test-signal` in `tools/linkgaps.py`, with how to close it.
+
+## Choosing the pins
+
+A collect names one pin or two, by Arduino number. Which converter reads
+which pin is fixed in the chip: a pin is an input of ADC1 and ADC2 alike,
+at the same input number on each, or of ADC3 alone, or of none. The map
+the image uses, from STMicroelectronics' (ST's) pin tables in Zephyr
+(`modules/hal/stm32/dts/st/h5/stm32h5f5ljhxq-pinctrl.dtsi`, the `adc*_inp*`
+entries) and Arduino's names for the pins
+([`docs/PROVENANCE.md`](../../PROVENANCE.md)):
+
+| Pin | Port | ADC1 and ADC2 input | ADC3 input | Fast input |
+|---|---|---|---|---|
+| A0 | PA4 | 18 | | no |
+| A1 | PA5 | 19 | | no |
+| A2 | PE12 | | 6 | no |
+| A3 | PE13 | | 7 | no |
+| A4 | PE14 | | 8 | no |
+| A5 | PE15 | | 9 | no |
+| D2 | PB0 | 9 | | no |
+| D3 | PB1 | 5 | | yes |
+| D6 | PB2 | | 0 | yes |
+| D36 | PE7 | | 1 | yes |
+| D38 | PE8 | | 2 | yes |
+| D41 | PA6 | 3 | | yes |
+| D44 | PA0 | 0 | | yes |
+| D46 | PA1 | 1 | | yes |
+| D48 | PA2 | 14 | | no |
+| D50 to D53 | PC0 to PC3 | 10 to 13 | | no |
+
+Arduino's own overlay for this board agrees for A0 to A5: its
+`io-channels` are ADC1 inputs 18 and 19 and ADC3 inputs 6 to 9, with
+`adc3_inp6_pe12` to `adc3_inp9_pe15` in its pin control. D23, PF14, is
+ADC2's input 6 alone; no mode here samples ADC2 by itself, so it is left
+out. Inputs 0 to 5 of each converter are its fast ones (the datasheet,
+and "The converters' clock" above). Input 0 reaches its pin only through
+a switch in each converter's option register, which ST's low-layer helper
+says must be set to use it; the image sets it for ADC1 and ADC3 at start.
+ADC2's input 0 is switched by ADC1's register, so that one covers both.
+
+What each choice allows:
+
+- **One pin on ADC1 and ADC2**: ADC1 alone to 3.158 MHz, and above that
+  both in turn on the same pin, as for A0, to 7.869 MHz.
+- **Two pins**: two different pins both converters reach, ADC1 on the first
+  and ADC2 on the second at the same instants, to 3.158 MHz. A pin only
+  ADC3 reaches cannot be one of a pair, since no second converter can read
+  it at the same instant.
+- **One pin on ADC3**: ADC3 alone, its own DMA request and data register,
+  triggered by TIM6, to 3.158 MHz. ADC3 has no partner to take turns with.
+
+Every input is sampled for at least 6.5 cycles, which fast and slow inputs
+both take ("The channels' own limits" above), so a pin's fastest rate
+depends only on the converters that reach it. A fast input could take 2.5
+cycles and go faster alone; that is not used. A rate a chosen pin cannot
+reach is refused with the reason, never scaled to one it can.
+
+Each pin is set to analog mode before the run, which is how the chip
+leaves it at reset and how the `gpio` verb leaves a released pin. The
+`gpio` verb and a collect each refuse a pin the other holds: a collect a
+pin `gpio` has in any other mode, and `gpio` a mode change on a pin a live
+run samples. A pin wired to something that drives it has two drivers when
+`gpio` makes it an output, and a run reading it would read that, so
+neither takes it from the other silently.
+
+TIM6 triggers ADC3: collects on A3 at 3.158 MHz and on D6 at 1 MHz ran
+lossless at the rates asked ([`MEASURED.md`](../../MEASURED.md),
+"2026-12-21, image 0.6.14"). Read but not tried: that the switch for
+ADC3's input 0 connects D6's pin, and what the board puts between the
+header and these pins, both of which need a known signal on the pin. The
+gap `vq-acq-pins` in `tools/linkgaps.py` says how to close them.

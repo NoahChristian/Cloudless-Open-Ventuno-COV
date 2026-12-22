@@ -20,6 +20,8 @@ Python, read in C".
 | `cov.mcuwhoami` | `whoami` over the MCU's serial port, parsed by the specification's reference parser |
 | `cov.acqstream` | the converter's blocks over the bulk link, and the check of a recording |
 | `cov.blocks` | the same blocks as they arrive, read off the link by `covlink` and handed over a pipe |
+| `cov.gpio` | the header pins, read and driven with the `gpio` verb, from image 0.6.14 |
+| `cov.dac` | the test signal on A0 and A1, started and stopped with `acq` op 5, from image 0.6.14 |
 | `cov.pageproxy` | the MCU's pages, served over Hypertext Transfer Protocol (HTTP) |
 | `cov.handshake` | the handshake lines between the two processors |
 | `cov.linkcap` | the recordings `covlink` writes |
@@ -113,7 +115,8 @@ lossless in all three rounds. The static build stays the default for
 one, `python -m cov.NAME --selftest` with `python/` on the path. The
 launchers do not mention the flag, so no test runs twice. The count rose
 from 23 to 24: the six tools' selftests now run from the package, and the
-wheel builder's is new. `cov.blocks` made it 25.
+wheel builder's is new. `cov.blocks` made it 25. `cov.gpio` and
+`tools/gpiocheck.py`, for image 0.6.14, add two more, and `cov.dac` one.
 
 ## Blocks from C
 

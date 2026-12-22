@@ -29,9 +29,11 @@ cov linkcap summary run.cap      # transfer sizes and gaps
 
 `cov acqstream check` judges each recorded run with the same function that
 judges a live one (`verdict()`), so the two cannot drift into different
-rules. `covlink acq` lines say `shape=unchecked` for that reason: its
-`LOSSLESS` means every numbered block arrived with a plausible header and the
-MCU counted no overrun, which is the part the reader's speed decides.
+rules. `covlink acq` lines say `shape=deferred` for that reason, and the
+line of whoever judged the samples, `cov blocks` or `cov acqstream check`,
+says `shape=checked` or `shape=unchecked`. `covlink`'s `LOSSLESS` means
+every numbered block arrived with a plausible header and the MCU counted no
+overrun, which is the part the reader's speed decides.
 
 The recording format is in `host/linkhost.h` ("THE RECORDING"): an 8-byte
 magic, then per transfer a length with the direction in bit 31, the time

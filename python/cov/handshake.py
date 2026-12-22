@@ -364,14 +364,17 @@ def m_idle(hs, link, a):
     cpu_ms = ((ru1.user - ru0.user) + (ru1.system - ru0.system)) * 1e3
     irq_d = None if irq0 is None else irq1 - irq0
     # Between the two hsstat calls the link carried only the second one:
-    # one request out, one reply in, so the MCU's main loop woke once.
+    # one request out, one reply in. The MCU's main loop wakes for the
+    # request arriving and again when the reply's transfer completes
+    # (usb_link.c wakes it then, for a sender waiting on a free slot), so
+    # two wakes, however long the window: anything more woke it while idle.
     print("idle sec=%.1f attn_events=%d attn_irqs=%s mcu_loop_wakes=%d mcu_attn_raises=%d "
           "our_cpu_ms=%.1f our_ctx_switches=%d our_calls=%d"
           % (waited, len(ev), irq_d, after["loop_wakes"], after["attn_raises"], cpu_ms,
              ctx1 - ctx0, io1 - io0))
     if row is not None:
         print("irq row: %s" % row)
-    good = (len(ev) == 0 and irq_d == 0 and after["loop_wakes"] == 1
+    good = (len(ev) == 0 and irq_d == 0 and after["loop_wakes"] == 2
             and after["attn_raises"] == 0)
     print("idle %s" % ("PASS" if good else "FAIL"))
     return 0 if good else 1

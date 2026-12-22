@@ -47,7 +47,21 @@ host.
 
 A request names a verb and carries arguments; a reply carries a status byte
 and a body. Verbs are a table, so adding one is a row. See
-[`notes/shared/linkverb.md`](notes/shared/linkverb.md).
+[`notes/shared/linkverb.md`](notes/shared/linkverb.md), and for adding a
+verb of your own, [`VERBS.md`](VERBS.md).
+
+| Status | Name | Meaning |
+|---|---|---|
+| 0 | `LINKV_S_OK` | the body is the answer |
+| 1 | `LINKV_S_UNKNOWN` | no row has that verb number |
+| 2 | `LINKV_S_DENIED` | the verb needs authorization this image does not give |
+| 3 | `LINKV_S_BAD_ARGS` | the arguments have the wrong length or a value out of range |
+| 4 | `LINKV_S_TOO_BIG` | the answer does not fit a frame |
+| 5 | `LINKV_S_FAILED` | the arguments were understood and the work failed |
+
+A reply with status 3 or 5 may carry a reason as plain text in its body;
+`gpio`, the general-purpose input/output (GPIO) verb, always gives one when
+it refuses a pin.
 
 ## Identity: `whoami`
 
@@ -142,13 +156,105 @@ little-endian.
 
 | Verb | Request after verb and sequence | Reply, status 0 |
 |---|---|---|
-| 0x09 `acq`, op 1 start | 1, rate_hz(4), blocks(4, 0 for no limit), then from image 0.6.6 channels(1), 1 or 2, 1 if absent | tim_hz(4) prescaler(4) reload(4) sets(2) a0_at_base(2) dac_base(2); from 0.6.6 then channels(1) layout(1), and per channel at_base(2) triangle_amplitude(2); from 0.6.7 then per_trigger(1), the samples each timer trigger yields, 2 while the converters take turns on one channel, else 1. Stops any run, reads each channel's pin once with the digital-to-analog converter (DAC) held at `dac_base`, then starts. Status 3 below 10 Hz, for another channel count, or above about 6.4 MHz on one channel to 0.6.9 and 3.158 MHz on two (2 MHz on 0.6.6, 800 kHz before it). On 0.6.8 and 0.6.9, one channel above 3.158 MHz delivers 6.32 MHz whatever was asked (notes/mcu/acq_run.md, "Two converters on one pin"). From 0.6.10 that pair is clocked for the rate asked, 2 x 240 MHz divided by a whole number, to 7.869 MHz; 7.9 MHz rounds to it, and status 3 comes from 7.934 MHz (the same note, "The converters' clock"). |
-| 0x09 `acq`, op 0 stop | 0 | as op 2, after stopping |
+| 0x09 `acq`, op 1 start, the legacy form | 1, rate_hz(4), blocks(4, 0 for no limit), then from image 0.6.6 channels(1), 1 or 2, 1 if absent | tim_hz(4) prescaler(4) reload(4) sets(2) a0_at_base(2) dac_base(2); from 0.6.6 then channels(1) layout(1), and per channel at_base(2) triangle_amplitude(2); from 0.6.7 then per_trigger(1), the samples each timer trigger yields, 2 while the converters take turns on one channel, else 1. Samples A0 (and A1), and takes the digital-to-analog converter (DAC) over: stops op 5's test signal, reads each channel's pin once with the DAC held at `dac_base`, then starts, stepping the DAC's triangle on the pins it reads. Status 3 below 10 Hz, for another channel count, or above about 6.4 MHz on one channel to 0.6.9 and 3.158 MHz on two (2 MHz on 0.6.6, 800 kHz before it). On 0.6.8 and 0.6.9, one channel above 3.158 MHz delivers 6.32 MHz whatever was asked (notes/mcu/acq_run.md, "Two converters on one pin"). From 0.6.10 that pair is clocked for the rate asked, 2 x 240 MHz divided by a whole number, to 7.869 MHz; 7.9 MHz rounds to it, and status 3 comes from 7.934 MHz (the same note, "The converters' clock"). |
+| 0x09 `acq`, op 4 collect, from 0.6.14 | 4, rate_hz(4), blocks(4), channels(1), then pins(1 a channel), Arduino numbers | op 1's reply to a request with a channel count; then pins(channels), the pins sampled; then the DAC's state as op 5 gives it. A channel's `triangle_amplitude` is nonzero only while op 5's triangle steps on that pin, and `dac_base` is 0 while it is stopped. Stops any run, then starts one that never starts, stops or changes the DAC. Status 3 with a reason for a pin it cannot sample or pair, or a rate its converters cannot reach (see below); status 5 with a reason for a pin the `gpio` verb holds, or while a legacy run holds the DAC. |
+| 0x09 `acq`, op 5 test signal, from 0.6.14 | 5 for its state; 5, 0 to stop it; or 5, mask(1), bit 0 A0 and bit 1 A1, rate_hz(4), steps a second, then A0's and A1's amplitude(2), each 2^n - 1 from 1 to 2047 | the DAC's state: mask(1) stepping(1) tim_hz(4) prescaler(4) reload(4) base(2), then A0's and A1's amplitude(2), 20 bytes. A start replaces whatever was running. Status 3 for a mask past 3, an amplitude not 2^n - 1, or a rate below 10 Hz or above 3.158 MHz; status 5 while a legacy run holds the DAC |
+| 0x09 `acq`, op 0 stop | 0 | as op 2, after stopping; a legacy run's DAC keeps driving its last value, and op 5's test signal keeps running |
+| 0x09 `acq`, op 3 release, from 0.6.14 | 3 | as op 2, after stopping, stopping the test signal and turning both DAC channels off |
 | 0x09 `acq`, op 2 status | 2 | running(1), then twelve u32: made, sent, dropped with every buffer waiting, rejected on interval, direct memory access (DMA) overruns, converter overruns, send failures, DMA errors, clipped sets, gap_us (low 32 bits), blocks numbered, the most blocks ever waiting |
 
 The actual rate is `tim_hz / ((prescaler + 1) * (reload + 1))`. Each block
 is one chunk numbered by production, so a missing number is a block the
 reader did not get. Blocks waiting when a stop arrives are still sent after
-its reply. Channel 0 is A0, channel 1 is A1; `layout` is the byte every
-block of the run carries in its header (`shared/acq.h`). How it works:
+its reply. In the legacy form channel 0 is A0 and channel 1 is A1; in a
+collect, the pins in the order named. `layout` is the byte every block of
+the run carries in its header (`shared/acq.h`). How it works:
 [`notes/mcu/acq_run.md`](notes/mcu/acq_run.md).
+
+The legacy form is every image's start before 0.6.14, kept byte for byte:
+it drives the DAC's test triangle onto A0 (and A1) itself, and a reader
+checks every sample against it. It leaves the DAC driving after it stops,
+until op 3; connect nothing to A0 or A1 before then.
+
+From 0.6.14 the test signal is its own call, op 5, and a collect, op 4,
+only collects. The DAC's two channels reach A0 and A1 and no other pin, so
+those are the only pins op 5 drives. To check another pin, wire it to A0 or
+A1 and start the test signal there; to read your own signal on A0 or A1,
+stop the test signal first. A reader judges a channel's samples against
+the triangle when the test signal steps on that channel's pin and each of
+its steps lasts a whole number of the run's timer periods, both read from
+the collect's reply: `(prescaler + 1) x (reload + 1)` of the DAC's state is
+k times the run's, so each step lasts k timer periods and the reader
+predicts the triangle from block numbers. That holds for
+`cov dac start --pins A0 --rate R` and a collect at `--rate N x R`, for any
+whole N, up to 3.158 MHz; while the converters take turns, above 3.158 MHz,
+the run's timer triggers once every two samples, so R is the collect's
+rate over an even number. `cov acqstream` and `cov blocks` then say
+`shape=checked` and count `bad_shape`; otherwise `shape=unchecked`, or
+`shape=partial` when only some channels are judged, and the rest are
+judged on their counts alone. `covlink` alone does not look at samples and
+always says `shape=unchecked`. A collect's probe reads the pin as it is,
+and is reported, not judged. A DAC still at a legacy run's last value is
+`test=held:A0`, until op 3.
+
+A collect may name these pins, by Arduino number; the reasons are in
+[`notes/mcu/acq_run.md`](notes/mcu/acq_run.md), "Choosing the pins".
+
+| Pins | Converters | One pin, fastest | Two pins, fastest |
+|---|---|---|---|
+| A0, A1, D2, D3, D41, D44, D46, D48, D50, D51, D52, D53 | ADC1 and ADC2 | 7.869 MHz, the two taking turns above 3.158 MHz | 3.158 MHz, any two different pins of this row |
+| A2, A3, A4, A5, D6, D36, D38 | ADC3 alone | 3.158 MHz | none: ADC3 has no partner |
+
+Any other pin is status 3. A pin the `gpio` verb holds in any mode but
+released is status 5, "held by the gpio verb; release it first"; the `gpio`
+verb refuses to change a pin a live run samples, with status 5, "is sampled
+by a live acq run; stop it first". A run leaves its pins in analog mode,
+which is what the `gpio` verb's released means, so either may take a pin
+once the other has let it go.
+
+## GPIO verb: `mcu/src/gpio_verb.h`
+
+From image 0.6.14. The board's header pins, read and driven. Answered on
+the bulk link and on the serial port alike.
+A pin is named by its Arduino number, one byte.
+
+| Verb | Request after verb and sequence | Reply, status 0 |
+|---|---|---|
+| 0x0A `gpio`, op 0 list | 0 | count(1), then number(1) mode(1) level(1) for each pin the image drives |
+| 0x0A `gpio`, op 1 mode | 1, number(1), mode(1), then for an output level(1), 0 or 1, 0 if absent | number(1) mode(1) level(1), after the change |
+| 0x0A `gpio`, op 2 read | 2, number(1) | number(1) mode(1) level(1); status 5 while the pin is released |
+| 0x0A `gpio`, op 3 write | 3, number(1), level(1), 0 or 1 | number(1) mode(1) level(1), after the write; status 5 unless the pin is an output |
+
+Modes: 0 released, 1 input, 2 input with pull-up, 3 input with pull-down,
+4 output, push-pull, 5 output, open-drain. Released is analog mode with the
+input off, as the chip leaves every pin at reset; a released pin reports
+level 0xFF. An output takes its first level as it becomes one, so it never
+shows the other level on the way. A pin keeps its mode until another mode
+request or a restart of the microcontroller unit (MCU). A mode request for
+a pin a live `acq` collect samples is status 5, "is sampled by a live acq
+run; stop it first"; see the acquisition verb above for the other side.
+A running reader holds the bulk link, so `cov gpio` asks over the serial
+port when the bulk link is busy, or with `--serial`.
+
+The pins are the 57 in `header-gpios` under `zephyr,user` in
+`boards/cov/ventunoq_mcu/ventunoq_mcu.dts`, each with its number in
+`header-pins`: D0 to D13, A2 to A5 (16 to 19) and D20 to D58, in Arduino's
+numbering for this board ([`PROVENANCE.md`](PROVENANCE.md)). Any other
+number is status 3 with the reason in the body, and so is every pin this
+image uses for something else: A0 and A1 (14 and 15) for the converters and
+the DAC, the link's and the handshake's lines, USB, Serial Wire Debug
+(SWD), CAN, Inter-Integrated Circuit (I2C), the fan, the lights and the
+power button. None of those is on the list, and `tools/gpiocheck.py`, run
+in CI, fails if one ever is. `cov gpio` is the command-line client:
+
+```
+cov gpio list
+cov gpio mode D25 output --level 1
+cov gpio write D25 0
+cov gpio mode A2 pull-up
+cov gpio read A2
+```
+
+This project has not measured what the header pins drive or what the board
+puts between them and the MCU. Check what a pin is connected to before
+making it an output.

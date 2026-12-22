@@ -326,6 +326,27 @@ Not yet shown: a test signal for the converters taking turns that no
 sample catches mid-step; the source resistance the DAC presents; a fast
 channel, on D41, D44 or D46.
 
+**Image 0.6.14, 2026-12-21: the test signal its own call, a collect on the
+pins asked for, and the `gpio` verb.** The triangle on A0 and A1 starts and
+stops by its own request, a collect names the pins it samples and leaves
+the triangle alone, and the header pins are read and driven
+([`docs/PROTOCOL.md`](docs/PROTOCOL.md), "Acquisition verb" and "GPIO
+verb").
+
+| Claim | Board | Evidence |
+|---|---|---|
+| A triangle started on its own request is checked on a collect of its pin at the same rate, three times it, or twice it after a run in 0.6.13's form: lossless, every sample on the triangle | Ventuno Q | [2026-12-21, image 0.6.14](docs/MEASURED.md#2026-12-21-image-0614-the-test-signal-its-own-call-a-collect-on-the-pins-asked-for-and-the-gpio-verb) |
+| A collect is lossless on A3 at 3.158 MHz, D41 at 7.869 MHz, D6 at 1 MHz, and A0 with D2 at 3.158 MHz, with nothing on the pins; A3 at 3.2 MHz and A2 with A3 are refused, each with its reason | Ventuno Q | [2026-12-21, image 0.6.14](docs/MEASURED.md#2026-12-21-image-0614-the-test-signal-its-own-call-a-collect-on-the-pins-asked-for-and-the-gpio-verb) |
+| A collect refuses a pin the `gpio` verb holds, and the `gpio` verb, asked over the serial port during a live collect, refuses its pin and leaves it as it was; the collect stays lossless | Ventuno Q | [2026-12-21, image 0.6.14](docs/MEASURED.md#2026-12-21-image-0614-the-test-signal-its-own-call-a-collect-on-the-pins-asked-for-and-the-gpio-verb) |
+| The `gpio` verb lists 57 header pins and refuses pins off its list, and reads of a released pin, each with its reason | Ventuno Q | [2026-12-21, image 0.6.14](docs/MEASURED.md#2026-12-21-image-0614-the-test-signal-its-own-call-a-collect-on-the-pins-asked-for-and-the-gpio-verb) |
+| A request in 0.6.13's form, whoami and the attention line behave as on 0.6.13; listening idle, the MCU's main loop wakes only for the closing status request, twice since images after 0.6.1 | Ventuno Q | [2026-12-21, image 0.6.14](docs/MEASURED.md#2026-12-21-image-0614-the-test-signal-its-own-call-a-collect-on-the-pins-asked-for-and-the-gpio-verb) |
+
+Not yet shown, each a gap in `tools/linkgaps.py` with what would close it:
+that A0 and A1 are undriven while the triangle is stopped
+(`vq-test-signal`); a signal from outside, such as a 1 megahertz (MHz) sine
+on A3, and the triangle carried to A3 by a jumper (`vq-acq-pins`); one
+header pin driven and another read through a jumper (`vq-gpio-verb`).
+
 ## Phase 7: optional second transport over PG9 to PG14
 
 | Claim | Board | Evidence |

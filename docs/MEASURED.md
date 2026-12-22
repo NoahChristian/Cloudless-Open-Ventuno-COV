@@ -16,6 +16,77 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-21, image 0.6.14: the test signal its own call, a collect on the pins asked for, and the gpio verb
+
+**Board:** Ventuno Q, the same boot (`boot_id` `cd859787…`), Linux as
+shipped, a desktop session logged in, nothing wired to any header pin.
+**Images:** MCU 0.6.14 twice. The first build, 118748 bytes, SHA-256
+`0ce7cec2919842f4b477af166947aa55c41c8db56358f0bcbc30dc902835e7be`, was
+written over 0.6.13, read back matching and kept when it answered after
+1.1 s; the checks below found three faults in it. The rebuild, 118756
+bytes, SHA-256
+`a5ffdaddb2388b5b0150335a41d36bf1a1c0e66a12bd698f3e3b9110fb03f781`, was
+written over it the same way, read back matching and kept after 1.1 s, with
+Linux's session unbroken both times. **Host:** the `cov` package 0.2.5,
+with `covlink` built from the same tree. **Changed from 0.6.13:** the DAC's
+triangle starts and stops by its own request (`acq` op 5), a collect names
+its pins and leaves the DAC alone (op 4), op 3 stops a run and turns the
+DAC off, and verb 0x0A reads and drives the header pins
+([`PROTOCOL.md`](PROTOCOL.md), "Acquisition verb" and "GPIO verb"). A
+request in 0.6.13's form gets 0.6.13's reply, triangle included.
+
+**Asked:** whether each new request does what `PROTOCOL.md` says on the
+board, whether every refusal names its reason, and whether 0.6.13's
+behavior is unchanged.
+
+**The first build's faults, all fixed in the rebuild:**
+
+| Seen | Cause | Fix |
+|---|---|---|
+| After a run in 0.6.13's form and `cov acqstream release`, a triangle started with `cov dac start` was reported `test=held:A0` to the next collect, while `cov dac status` said it was on | the legacy run kept its claim on the DAC after it ended, so the next collect, stopping the run before it, stopped the triangle's timer | a run gives up the DAC when it ends or is stopped (`mcu/src/acq_run.c`) |
+| A collect on A0 with the triangle on A0 never said its values were checked | a fully checked run printed no `shape=` word; a triangle at half the collect's rate was refused | any whole multiple is checked; the line says `shape=checked` (`python/cov/acqstream.py`) |
+| A refused start printed `status=5 len=48` and no reason | `covlink` did not print the reply's text | it prints `reason:` with the firmware's text (`host/covlink.c`) |
+
+**The rebuild,** each a `cov` command on the board:
+
+| Command | Result |
+|---|---|
+| `blocks run --rate 1000000 --seconds 1`, `acqstream release`, `dac start --pins A0 --rate 500000`, then `blocks run --rate 1000000 --seconds 5 --pins A0` | LOSSLESS, `test=A0 shape=checked bad_shape=0`; `dac status` still on afterwards |
+| `dac start --pins A0 --rate 1000000`, collect A0 at 1 MHz for 3 s | LOSSLESS, `shape=checked bad_shape=0` |
+| the same triangle, collect A0 at 3 MHz for 3 s | LOSSLESS, `shape=checked bad_shape=0` |
+| the same triangle, collect A3 at 1 MHz | LOSSLESS, `test=A0 shape=unchecked`: the triangle is not on A3 |
+| `gpio mode D2 input`, then collect D2 | refused, `reason: pin 2 is held by the gpio verb; release it first` |
+| collect A3 at 3.2 MHz | refused, `reason: pin 17 cannot be sampled at that rate by the converters that reach it` |
+| collect A2 and A3 as a pair | refused, `reason: pin 16 cannot pair with the other: two pins must differ and both reach ADC1 and ADC2` |
+| collect D2 at 100 kHz for 8 s, and during it `gpio mode D2 input` | `bulk link busy; asking over the serial port`, then `failed: pin 2 is sampled by a live acq run; stop it first`; the collect LOSSLESS, and `gpio list` shows D2 released after |
+| `gpio mode 14 input`, `gpio mode 59 output` | `bad arguments: pin 14 is not a header pin this image drives`, and the same for 59 |
+| `gpio read D25` on a released pin | `failed: pin 25 is released; set a mode first` |
+| `gpio list` | 57 pins, every one released |
+| collect D41 at 7.869 MHz, A3 at 3.158 MHz, each 2 s | LOSSLESS, both |
+| `blocks run --rate 1000000 --seconds 1`, 0.6.13's form | LOSSLESS; `dac status` then says `held`, and `acqstream release` turns it off |
+| `mcuwhoami --count 5` | 5 of 5 parsed with the token |
+| `handshake blocks` | 1000 of 1000 blocks, 1000 rising edges and 1000 interrupts on the attention line, none lost |
+| `handshake idle --sec 5` and `--sec 60` | no attention event or interrupt, no processor time used; the MCU's main loop woke twice in each |
+
+On the first build, with nothing on any pin: D6 at 1 MHz and A0 with D2 as
+a pair at 3.158 MHz were LOSSLESS, and with the triangle stopped A0's probe
+read 524 codes against the DAC's base of 1536.
+
+**Two wakes, not one.** `handshake idle` had passed on image 0.6.1 with one
+main-loop wake, for the closing `hsstat` request ("2026-12-19, MCU image
+0.6.1: the fan, the lights and the power button"). Since an image between
+0.6.2 and 0.6.13, `usb_link.c` also wakes the main loop when an IN transfer
+completes, for a sender waiting on a free slot, so that request's reply
+wakes it a second time. The count was 2 at 5, 20 and 60 s, so it does not
+grow with the time spent idle, and nothing else woke the MCU. `cov
+handshake idle` now expects 2. It had not been run on any image since
+0.6.1.
+
+**Not shown here:** that A0 and A1 are undriven while the triangle is
+stopped, which needs a known source on the pin; a signal from outside on
+any pin, such as a 1 MHz sine on A3; a jumper from A0 to A3 carrying the
+triangle; the `gpio` verb driving one pin and reading another.
+
 ## 2026-12-21, image 0.6.13: test frames built in place, filled and checked a word at a time
 
 **Board:** Ventuno Q, the same boot (`boot_id` `cd859787…`), Linux as

@@ -3,11 +3,12 @@
  *
  * SPDX-License-Identifier: MIT
  *
- * TIM6 triggers the analog-to-digital converter (ADC) ADC1 on PA4 and, for a
- * second channel, ADC2 on PA5 at the same instants. TIM7, counting with TIM6
- * a little behind it, steps a triangle from each channel of the
- * digital-to-analog converter (DAC) DAC1 on the same pins.
- * Above what one converter can take, ADC1 and ADC2 read PA4 in turn.
+ * TIM6 triggers the analog-to-digital converter (ADC) ADC1 on A0 and, for a
+ * second channel, ADC2 on A1 at the same instants; from image 0.6.14 on
+ * other pins asked for, or ADC3 alone on a pin only it reaches. TIM7 steps
+ * a triangle from the digital-to-analog converter (DAC) DAC1 on A0 and A1:
+ * driven by a legacy start, or by its own op from image 0.6.14. Above what
+ * one converter can take, ADC1 and ADC2 read one pin in turn.
  * The general-purpose direct memory access (GPDMA) controller copies each
  * result into a two-half circular buffer, already in the wire's layout. At
  * each half the callback writes that block's whole frame into a 4096-byte
@@ -22,6 +23,7 @@
 
 #include <errno.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include <string.h>
 
 #include <zephyr/device.h>
@@ -32,11 +34,13 @@
 #include <stm32_ll_bus.h>
 #include <stm32_ll_dac.h>
 #include <stm32_ll_dma.h>
+#include <stm32_ll_gpio.h>
 #include <stm32_ll_rcc.h>
 #include <stm32_ll_tim.h>
 
 #include "acq.h"
 #include "acqframe.h"
+#include "gpio_verb.h"
 #include "linkverb.h"
 #include "usb_link.h"
 
@@ -122,6 +126,53 @@ BUILD_ASSERT(HSE_HZ % PLL2_REF_HZ == 0u && PLL2_M >= 1u && PLL2_M <= 63u,
 
 #define DMA_CHANNEL 7u
 #define DAC_BASE 1536u
+
+/* The analog inputs a run may sample, by Arduino number: each pin's input
+ * on ADC1 and ADC2 alike, or on ADC3 alone, and the DAC channel on it, if
+ * any. Every input is sampled for at least 6.5 cycles, which fast and slow
+ * inputs both take, so a pin's fastest rate depends only on the converters
+ * that reach it. From image 0.6.14; see docs/notes/mcu/acq_run.md,
+ * "Choosing the pins". */
+#define NO_INPUT 0xFFu
+#define PIN_A0   14u
+#define PIN_A1   15u
+struct ain {
+	uint8_t number;
+	uint8_t adc12;          /* input on ADC1 and ADC2, or NO_INPUT */
+	uint8_t adc3;           /* input on ADC3, or NO_INPUT */
+	uint8_t dac;            /* 1 or 2, DAC1's channel on the pin; 0 for none */
+	GPIO_TypeDef *port;
+	uint32_t pin;           /* LL_GPIO_PIN_* */
+};
+static const struct ain ains[] = {
+	{ PIN_A0, 18u, NO_INPUT, 1u, GPIOA, LL_GPIO_PIN_4 },
+	{ PIN_A1, 19u, NO_INPUT, 2u, GPIOA, LL_GPIO_PIN_5 },
+	{ 16u, NO_INPUT, 6u, 0u, GPIOE, LL_GPIO_PIN_12 },   /* A2 */
+	{ 17u, NO_INPUT, 7u, 0u, GPIOE, LL_GPIO_PIN_13 },   /* A3 */
+	{ 18u, NO_INPUT, 8u, 0u, GPIOE, LL_GPIO_PIN_14 },   /* A4 */
+	{ 19u, NO_INPUT, 9u, 0u, GPIOE, LL_GPIO_PIN_15 },   /* A5 */
+	{ 2u, 9u, NO_INPUT, 0u, GPIOB, LL_GPIO_PIN_0 },
+	{ 3u, 5u, NO_INPUT, 0u, GPIOB, LL_GPIO_PIN_1 },
+	{ 6u, NO_INPUT, 0u, 0u, GPIOB, LL_GPIO_PIN_2 },
+	{ 36u, NO_INPUT, 1u, 0u, GPIOE, LL_GPIO_PIN_7 },
+	{ 38u, NO_INPUT, 2u, 0u, GPIOE, LL_GPIO_PIN_8 },
+	{ 41u, 3u, NO_INPUT, 0u, GPIOA, LL_GPIO_PIN_6 },
+	{ 44u, 0u, NO_INPUT, 0u, GPIOA, LL_GPIO_PIN_0 },
+	{ 46u, 1u, NO_INPUT, 0u, GPIOA, LL_GPIO_PIN_1 },
+	{ 48u, 14u, NO_INPUT, 0u, GPIOA, LL_GPIO_PIN_2 },
+	{ 50u, 10u, NO_INPUT, 0u, GPIOC, LL_GPIO_PIN_0 },
+	{ 51u, 11u, NO_INPUT, 0u, GPIOC, LL_GPIO_PIN_1 },
+	{ 52u, 12u, NO_INPUT, 0u, GPIOC, LL_GPIO_PIN_2 },
+	{ 53u, 13u, NO_INPUT, 0u, GPIOC, LL_GPIO_PIN_3 },
+};
+
+/* The pins of a run: one on any converter, or two different pins that ADC1
+ * and ADC2 both reach. */
+struct sel {
+	uint8_t channels;
+	bool adc3;              /* one pin, on ADC3 */
+	const struct ain *ain[CH_MAX];
+};
 /* Codes at the converters' rails, which flag a set ACQ_F_CLIPPED. */
 #define CODE_LO 0u
 #define CODE_HI 4095u
@@ -135,9 +186,32 @@ static const uint32_t tri_ll[CH_MAX] = { LL_DAC_TRIANGLE_AMPLITUDE_1023,
 					 LL_DAC_TRIANGLE_AMPLITUDE_511 };
 static const uint16_t tri_amp[CH_MAX] = { 1023u, 511u };
 
+/* The amplitudes DAC1's triangle takes, 2^n - 1, and their codes; to 2047,
+ * so DAC_BASE plus the amplitude stays inside the DAC's 12 bits. */
+static const uint16_t amp_n[] = { 1u, 3u, 7u, 15u, 31u, 63u, 127u, 255u, 511u, 1023u, 2047u };
+static const uint32_t amp_ll[] = {
+	LL_DAC_TRIANGLE_AMPLITUDE_1,    LL_DAC_TRIANGLE_AMPLITUDE_3,
+	LL_DAC_TRIANGLE_AMPLITUDE_7,    LL_DAC_TRIANGLE_AMPLITUDE_15,
+	LL_DAC_TRIANGLE_AMPLITUDE_31,   LL_DAC_TRIANGLE_AMPLITUDE_63,
+	LL_DAC_TRIANGLE_AMPLITUDE_127,  LL_DAC_TRIANGLE_AMPLITUDE_255,
+	LL_DAC_TRIANGLE_AMPLITUDE_511,  LL_DAC_TRIANGLE_AMPLITUDE_1023,
+	LL_DAC_TRIANGLE_AMPLITUDE_2047,
+};
+BUILD_ASSERT(ARRAY_SIZE(amp_n) == ARRAY_SIZE(amp_ll), "one code per amplitude");
+
+/* The test signal as the DAC was last set: by op 5, or by a legacy start,
+ * which takes the DAC over as every image before 0.6.14 did. */
+static struct {
+	uint8_t mask;           /* channels driving: bit 0 A0's, bit 1 A1's */
+	bool stepping;          /* TIM7 counting, so the triangle moves */
+	uint32_t psc;           /* TIM7's, while stepping */
+	uint32_t arr;
+	uint16_t amp[CH_MAX];
+} dac;
+
 /* How a run uses the converters: ADC1 alone, ADC1 and ADC2 at the same
- * instants on PA4 and PA5, or both on PA4 in turn. */
-enum { CONV_NONE, CONV_ONE, CONV_PAIR, CONV_TURNS };
+ * instants on two pins, both on one pin in turn, or ADC3 alone. */
+enum { CONV_NONE, CONV_ONE, CONV_PAIR, CONV_TURNS, CONV_THREE };
 
 /* How a run is paced. */
 struct pace {
@@ -168,11 +242,14 @@ static bool hw_ready;
 static uint8_t conv_set;   /* CONV_*, as the converters are now set up */
 static uint8_t gap_set;    /* and their gap, for CONV_TURNS */
 static uint16_t pair_set;  /* and their clock, as struct pace's pair */
+static struct sel run_sel; /* the pins of the last run started */
 
 /* Written by the DMA callback while running; read under `lock`. */
 static struct {
 	bool running;
 	bool both;              /* ADC2 converts too */
+	ADC_TypeDef *lead;      /* ADC1, or ADC3 */
+	bool owns_dac;          /* a legacy start: TIM7 and the DAC are the run's */
 	uint8_t channels;
 	uint8_t per_transfer;   /* blocks gathered into one transfer */
 	uint16_t half_bytes;
@@ -273,9 +350,9 @@ static void dma_cb(const struct device *dev, void *user, uint32_t ch, int status
 
 		late = (pos / run.half_bytes) % 2u == half;
 	}
-	if (LL_ADC_IsActiveFlag_OVR(ADC1) != 0u ||
+	if (LL_ADC_IsActiveFlag_OVR(run.lead) != 0u ||
 	    (run.both && LL_ADC_IsActiveFlag_OVR(ADC2) != 0u)) {
-		LL_ADC_ClearFlag_OVR(ADC1);
+		LL_ADC_ClearFlag_OVR(run.lead);
 		if (run.both) {
 			LL_ADC_ClearFlag_OVR(ADC2);
 		}
@@ -303,7 +380,11 @@ static void dma_cb(const struct device *dev, void *user, uint32_t ch, int status
 	if (++run.unserviced >= UNSERVICED_MAX ||
 	    (run.target != 0u && run.seq >= run.target)) {
 		LL_TIM_DisableCounter(TIM6);
-		LL_TIM_DisableCounter(TIM7);
+		if (run.owns_dac) {
+			LL_TIM_DisableCounter(TIM7);
+			dac.stepping = false;
+			run.owns_dac = false;
+		}
 		run.running = false;
 		wake = true;   /* so the main thread sends what is left */
 	}
@@ -326,16 +407,16 @@ static void dma_cb(const struct device *dev, void *user, uint32_t ch, int status
  * With its triangle on, a DAC channel outputs DAC_BASE plus a counter that
  * moves only on a TIM7 trigger, so a value written while the timer is stopped
  * is not what the pin shows. Holding turns the triangle and the trigger off,
- * which makes the written value reach the pin at once. A channel past the
- * run's count is left off, so PA5 is driven only by a run that reads it.
+ * which makes the written value reach the pin at once. A channel not in
+ * `mask` (bit 0 A0's, bit 1 A1's) is left off: see dac_mask().
  */
-static void dac_hold(uint8_t channels)
+static void dac_hold(uint8_t mask)
 {
 	for (uint8_t c = 0; c < CH_MAX; c++) {
 		LL_DAC_Disable(DAC1, dac_ch[c]);
 		LL_DAC_DisableTrigger(DAC1, dac_ch[c]);
 		LL_DAC_SetWaveAutoGeneration(DAC1, dac_ch[c], LL_DAC_WAVE_AUTO_GENERATION_NONE);
-		if (c < channels) {
+		if ((mask & (1u << c)) != 0u) {
 			LL_DAC_ConvertData12RightAligned(DAC1, dac_ch[c], DAC_BASE);
 			LL_DAC_Enable(DAC1, dac_ch[c]);
 		}
@@ -343,10 +424,44 @@ static void dac_hold(uint8_t channels)
 	k_busy_wait(LL_DAC_DELAY_STARTUP_VOLTAGE_SETTLING_US + 12u);
 }
 
-/* Each channel's triangle above DAC_BASE, one step per TIM7 update. */
-static void dac_triangle(uint8_t channels)
+/*
+ * Both DAC channels off, their triangle and trigger with them, so neither
+ * drives its pin. The pins stay in analog mode, where the chip leaves them
+ * at reset and nothing in this image changes them, so the converters still
+ * read them. That a channel switched off leaves its pin undriven, and that
+ * nothing else on the board drives A0 or A1, has not been checked on the
+ * board yet (tools/linkgaps.py, vq-test-signal).
+ */
+static void dac_release(void)
 {
-	for (uint8_t c = 0; c < channels; c++) {
+	for (uint8_t c = 0; c < CH_MAX; c++) {
+		LL_DAC_Disable(DAC1, dac_ch[c]);
+		LL_DAC_DisableTrigger(DAC1, dac_ch[c]);
+		LL_DAC_SetWaveAutoGeneration(DAC1, dac_ch[c], LL_DAC_WAVE_AUTO_GENERATION_NONE);
+	}
+}
+
+/* The DAC channels a run with the DAC on drives: A0's always, so a pin
+ * wired to A0 can be checked against it, and A1's only when A1 is read. */
+static uint8_t dac_mask(const struct sel *s)
+{
+	uint8_t mask = 1u;
+
+	for (uint8_t c = 0; c < s->channels; c++) {
+		if (s->ain[c]->dac == 2u) {
+			mask |= 2u;
+		}
+	}
+	return mask;
+}
+
+/* Each channel's triangle above DAC_BASE, one step per TIM7 update. */
+static void dac_triangle(uint8_t mask)
+{
+	for (uint8_t c = 0; c < CH_MAX; c++) {
+		if ((mask & (1u << c)) == 0u) {
+			continue;
+		}
 		LL_DAC_Disable(DAC1, dac_ch[c]);
 		LL_DAC_SetWaveAutoGeneration(DAC1, dac_ch[c],
 					     LL_DAC_WAVE_AUTO_GENERATION_TRIANGLE);
@@ -467,6 +582,7 @@ static int hw_init(void)
 		return -ENODEV;
 	}
 	LL_AHB2_GRP1_EnableClock(LL_AHB2_GRP1_PERIPH_ADC);
+	LL_AHB2_GRP1_EnableClock(LL_AHB2_GRP1_PERIPH_ADC3);
 	LL_AHB2_GRP1_EnableClock(LL_AHB2_GRP1_PERIPH_DAC1);
 	LL_APB1_GRP1_EnableClock(LL_APB1_GRP1_PERIPH_TIM6);
 	LL_APB1_GRP1_EnableClock(LL_APB1_GRP1_PERIPH_TIM7);
@@ -481,10 +597,17 @@ static int hw_init(void)
 		LL_DAC_SetWaveTriangleAmplitude(DAC1, dac_ch[c], tri_ll[c]);
 	}
 
-	/* ADC1 on PA4 (channel 18) and ADC2 on PA5 (channel 19), from HCLK/4.
-	 * The clock is common to both and is set with both off. */
+	/* ADC1 on PA4 (channel 18) and ADC2 on PA5 (channel 19), from HCLK/4,
+	 * until a run asks for other pins; ADC3, with a clock of its own, from
+	 * HCLK/4 too. Each clock is set with its converters off. Input 0 reaches
+	 * its pin only through a switch in the option register, which ST's LL
+	 * says must be on when input 0 is used; it is set once, here. */
 	LL_ADC_SetCommonClock(ADC12_COMMON, LL_ADC_CLOCK_SYNC_PCLK_DIV4);
-	if (adc_init(ADC1, LL_ADC_CHANNEL_18) != 0 || adc_init(ADC2, LL_ADC_CHANNEL_19) != 0) {
+	LL_ADC_SetCommonClock(ADC3_COMMON, LL_ADC_CLOCK_SYNC_PCLK_DIV4);
+	LL_ADC_EnableChannel0_GPIO(ADC1);
+	LL_ADC_EnableChannel0_GPIO(ADC3);
+	if (adc_init(ADC1, LL_ADC_CHANNEL_18) != 0 || adc_init(ADC2, LL_ADC_CHANNEL_19) != 0 ||
+	    adc_init(ADC3, LL_ADC_CHANNEL_6) != 0) {
 		return -ETIMEDOUT;
 	}
 	conv_set = CONV_NONE;
@@ -492,14 +615,17 @@ static int hw_init(void)
 	return 0;
 }
 
-/* A run's pace at `rate`, or -EINVAL for one the converters cannot take. */
-static int pace_for(uint8_t channels, uint32_t rate, struct pace *p)
+/* A run's pace at `rate`, or -EINVAL for one the converters cannot take.
+ * ADC3 has no partner, so a pin only it reaches stops at one converter's
+ * rate. */
+static int pace_for(const struct sel *s, uint32_t rate, struct pace *p)
 {
+	uint8_t channels = s->channels;
 	uint32_t div = (TIM_HZ + rate / 2u) / rate;   /* timer clocks a sample */
 	uint32_t smp_tck = 26u;                       /* 6.5 cycles at HCLK/4 */
 	uint32_t lag;
 
-	p->conv = channels == 2u ? CONV_PAIR : CONV_ONE;
+	p->conv = s->adc3 ? CONV_THREE : channels == 2u ? CONV_PAIR : CONV_ONE;
 	p->gap = 0u;
 	p->per_trigger = 1u;
 	p->pair = 0u;
@@ -508,7 +634,7 @@ static int pace_for(uint8_t channels, uint32_t rate, struct pace *p)
 		smp_tck = 50u;
 	} else if (div >= CONV_SHORT) {
 		p->smp = LL_ADC_SAMPLINGTIME_6CYCLES_5;
-	} else if (channels == 1u) {
+	} else if (channels == 1u && !s->adc3) {
 		/* One trigger a pair, which starts the run, and one step of the
 		 * triangle; the clock this pair implies paces the samples, which
 		 * run freely against the steps. */
@@ -534,16 +660,25 @@ BUILD_ASSERT(ADC_LAT_TCK + 26u + STEP_MARGIN_TCK - DAC_LAT_TCK < CONV_SHORT &&
 	     ADC_LAT_TCK + 50u + STEP_MARGIN_TCK - DAC_LAT_TCK < CONV_LONG,
 	     "the DAC's step falls inside the sample's period");
 
-/* The converters set up for a run's pace. The dual mode, the gap and the
- * clock can only be written with both off; the sampling time, between
- * conversions. In both dual modes ADC2 converts on ADC1's trigger. */
-static int configure(const struct pace *p)
+/* The converters set up for a run's pace and pins. The dual mode, the gap
+ * and the clock can only be written with the converters off; the channel
+ * and its sampling time, between conversions. In both dual modes ADC2
+ * converts on ADC1's trigger. Each pin is put in analog mode, where the gpio
+ * verb leaves a released pin and the chip leaves it at reset. */
+static int configure(const struct pace *p, const struct sel *s)
 {
-	uint32_t ch2 = p->conv == CONV_TURNS ? LL_ADC_CHANNEL_18 : LL_ADC_CHANNEL_19;
+	uint32_t ch1 = __LL_ADC_DECIMAL_NB_TO_CHANNEL(s->adc3 ? s->ain[0]->adc3
+							       : s->ain[0]->adc12);
+	uint32_t ch2 = s->channels == 2u ? __LL_ADC_DECIMAL_NB_TO_CHANNEL(s->ain[1]->adc12)
+					 : ch1;
 
+	for (uint8_t c = 0; c < s->channels; c++) {
+		LL_GPIO_SetPinPull(s->ain[c]->port, s->ain[c]->pin, LL_GPIO_PULL_NO);
+		LL_GPIO_SetPinMode(s->ain[c]->port, s->ain[c]->pin, LL_GPIO_MODE_ANALOG);
+	}
 	if (p->conv != conv_set || p->gap != gap_set || p->pair != pair_set) {
 		conv_set = CONV_NONE;
-		if (adc_off(ADC1) != 0 || adc_off(ADC2) != 0) {
+		if (adc_off(ADC1) != 0 || adc_off(ADC2) != 0 || adc_off(ADC3) != 0) {
 			return -ETIMEDOUT;
 		}
 		if (clock_set(p->pair) != 0) {
@@ -559,43 +694,52 @@ static int configure(const struct pace *p)
 			LL_ADC_SetMultiTwoSamplingDelay(ADC12_COMMON,
 							delay_ll[p->gap - GAP_FIXED - 1u]);
 		}
-		LL_ADC_REG_SetSequencerRanks(ADC2, LL_ADC_REG_RANK_1, ch2);
-		if (adc_on(ADC1) != 0 || (p->conv != CONV_ONE && adc_on(ADC2) != 0)) {
+		if (p->conv == CONV_THREE ? adc_on(ADC3) != 0
+		    : adc_on(ADC1) != 0 || (p->conv != CONV_ONE && adc_on(ADC2) != 0)) {
 			return -ETIMEDOUT;
 		}
 		conv_set = p->conv;
 		gap_set = p->gap;
 	}
-	LL_ADC_SetChannelSamplingTime(ADC1, LL_ADC_CHANNEL_18, p->smp);
+	if (p->conv == CONV_THREE) {
+		LL_ADC_REG_SetSequencerRanks(ADC3, LL_ADC_REG_RANK_1, ch1);
+		LL_ADC_SetChannelSamplingTime(ADC3, ch1, p->smp);
+		return 0;
+	}
+	LL_ADC_REG_SetSequencerRanks(ADC1, LL_ADC_REG_RANK_1, ch1);
+	LL_ADC_REG_SetSequencerRanks(ADC2, LL_ADC_REG_RANK_1, ch2);
+	LL_ADC_SetChannelSamplingTime(ADC1, ch1, p->smp);
 	LL_ADC_SetChannelSamplingTime(ADC2, ch2, p->smp);
 	return 0;
 }
 
-/* Each channel's pin read once from software with the DAC held at DAC_BASE:
- * the loopback check a reader compares against before trusting the stream.
- * In either dual mode ADC1's start converts both, and ADC2's result is read
- * even when it is not reported, so no stale end of conversion pairs it with
- * the run's first. */
-static int probe(const struct pace *p, uint8_t channels, uint16_t *out)
+/* Each channel's pin read once from software: in the legacy start, with the
+ * DAC held at DAC_BASE, the loopback check a reader compares against before
+ * trusting the stream; in a collect, with the DAC left as it is. In either dual mode ADC1's start converts both, and ADC2's
+ * result is read even when it is not reported, so no stale end of
+ * conversion pairs it with the run's first. */
+static int probe(const struct pace *p, const struct sel *s, uint16_t *out)
 {
-	bool both = p->conv != CONV_ONE;
+	bool both = p->conv == CONV_PAIR || p->conv == CONV_TURNS;
+	ADC_TypeDef *lead = p->conv == CONV_THREE ? ADC3 : ADC1;
 	uint16_t second;
 
-	dac_hold(channels);
-	LL_ADC_SetMultiDMATransfer(ADC12_COMMON, LL_ADC_MULTI_REG_DMA_EACH_ADC);
-	LL_ADC_REG_SetDMATransfer(ADC1, LL_ADC_REG_DMA_TRANSFER_NONE);
-	LL_ADC_REG_SetTriggerSource(ADC1, LL_ADC_REG_TRIG_SOFTWARE);
-	LL_ADC_ClearFlag_EOC(ADC1);
+	if (lead == ADC1) {
+		LL_ADC_SetMultiDMATransfer(ADC12_COMMON, LL_ADC_MULTI_REG_DMA_EACH_ADC);
+	}
+	LL_ADC_REG_SetDMATransfer(lead, LL_ADC_REG_DMA_TRANSFER_NONE);
+	LL_ADC_REG_SetTriggerSource(lead, LL_ADC_REG_TRIG_SOFTWARE);
+	LL_ADC_ClearFlag_EOC(lead);
 	LL_ADC_ClearFlag_EOC(ADC2);
-	LL_ADC_REG_StartConversion(ADC1);
-	if (SPIN_UNTIL(LL_ADC_IsActiveFlag_EOC(ADC1) != 0u, 1000u) != 0 ||
+	LL_ADC_REG_StartConversion(lead);
+	if (SPIN_UNTIL(LL_ADC_IsActiveFlag_EOC(lead) != 0u, 1000u) != 0 ||
 	    (both && SPIN_UNTIL(LL_ADC_IsActiveFlag_EOC(ADC2) != 0u, 1000u) != 0)) {
 		return -ETIMEDOUT;
 	}
-	out[0] = (uint16_t)LL_ADC_REG_ReadConversionData32(ADC1);
+	out[0] = (uint16_t)LL_ADC_REG_ReadConversionData32(lead);
 	if (both) {
 		second = (uint16_t)LL_ADC_REG_ReadConversionData32(ADC2);
-		if (channels == 2u) {
+		if (s->channels == 2u) {
 			out[1] = second;
 		}
 	}
@@ -609,18 +753,25 @@ static void stop(void)
 	run.running = false;
 	k_spin_unlock(&lock, key);
 	LL_TIM_DisableCounter(TIM6);
-	LL_TIM_DisableCounter(TIM7);
-	if (LL_ADC_REG_IsConversionOngoing(ADC1) != 0u) {
-		LL_ADC_REG_StopConversion(ADC1);
-		(void)SPIN_UNTIL(LL_ADC_REG_IsConversionOngoing(ADC1) == 0u, 1000u);
+	/* A collect leaves TIM7, and the test signal it steps, to op 5. A legacy
+	 * run gives the DAC up here: until 0.6.14 was first flashed it kept the
+	 * claim after it ended, so the next collect's stop turned op 5's TIM7
+	 * off (tools/linkgaps.py, vq-test-signal). */
+	if (run.owns_dac) {
+		LL_TIM_DisableCounter(TIM7);
+		dac.stepping = false;
+		run.owns_dac = false;
 	}
-	if (LL_ADC_REG_IsConversionOngoing(ADC2) != 0u) {
-		LL_ADC_REG_StopConversion(ADC2);
-		(void)SPIN_UNTIL(LL_ADC_REG_IsConversionOngoing(ADC2) == 0u, 1000u);
+	ADC_TypeDef *const adcs[] = { ADC1, ADC2, ADC3 };
+
+	for (size_t i = 0; i < ARRAY_SIZE(adcs); i++) {
+		if (LL_ADC_REG_IsConversionOngoing(adcs[i]) != 0u) {
+			LL_ADC_REG_StopConversion(adcs[i]);
+			(void)SPIN_UNTIL(LL_ADC_REG_IsConversionOngoing(adcs[i]) == 0u, 1000u);
+		}
+		/* Back to one conversion a trigger, which the probe relies on. */
+		LL_ADC_REG_SetContinuousMode(adcs[i], LL_ADC_REG_CONV_SINGLE);
 	}
-	/* Back to one conversion a trigger, which the probe relies on. */
-	LL_ADC_REG_SetContinuousMode(ADC1, LL_ADC_REG_CONV_SINGLE);
-	LL_ADC_REG_SetContinuousMode(ADC2, LL_ADC_REG_CONV_SINGLE);
 	(void)dma_stop(dma, DMA_CHANNEL);
 	if (main_wake != NULL) {
 		k_sem_give(main_wake);   /* so what is left is sent */
@@ -643,13 +794,19 @@ static uint16_t sets_for(uint8_t channels, uint32_t rate)
 	return (uint16_t)(n & ~1u);
 }
 
-static int start(uint8_t channels, uint16_t sets, const struct pace *p, uint32_t blocks)
+/* A run on `s` at pace `p`. legacy: the run takes TIM7 and the DAC and
+ * steps the triangle on A0 (and A1) behind TIM6, as before 0.6.14;
+ * otherwise, a collect, it leaves both alone. */
+static int start(const struct sel *s, uint16_t sets, const struct pace *p, uint32_t blocks,
+		 bool legacy)
 {
-	bool both = p->conv != CONV_ONE;
+	uint8_t channels = s->channels;
+	bool both = p->conv == CONV_PAIR || p->conv == CONV_TURNS;
+	ADC_TypeDef *lead = p->conv == CONV_THREE ? ADC3 : ADC1;
 	uint32_t half = (uint32_t)sets * channels * 2u;
 	uint32_t word = both ? 4u : 2u;
 	struct dma_block_config blk = {
-		.source_address = both ? (uint32_t)&ADC12_COMMON->CDR : (uint32_t)&ADC1->DR,
+		.source_address = both ? (uint32_t)&ADC12_COMMON->CDR : (uint32_t)&lead->DR,
 		.dest_address = (uint32_t)dma_words,
 		.block_size = 2u * half,
 		.source_addr_adj = DMA_ADDR_ADJ_NO_CHANGE,
@@ -661,7 +818,7 @@ static int start(uint8_t channels, uint16_t sets, const struct pace *p, uint32_t
 		.dest_reload_en = 1,
 	};
 	struct dma_config cfg = {
-		.dma_slot = LL_GPDMA1_REQUEST_ADC1,
+		.dma_slot = lead == ADC3 ? LL_GPDMA1_REQUEST_ADC3 : LL_GPDMA1_REQUEST_ADC1,
 		.channel_direction = PERIPHERAL_TO_MEMORY,
 		.cyclic = 1,
 		.source_data_size = word,
@@ -685,6 +842,8 @@ static int start(uint8_t channels, uint16_t sets, const struct pace *p, uint32_t
 	}
 	run.channels = channels;
 	run.both = both;
+	run.lead = lead;
+	run.owns_dac = legacy;
 	run.half_bytes = (uint16_t)half;
 	run.target = blocks;
 	run.limits.min_interval_us = (uint32_t)(span_us * 3u / 4u);
@@ -710,18 +869,20 @@ static int start(uint8_t channels, uint16_t sets, const struct pace *p, uint32_t
 	 * before the first sample, which a reader's fit of the triangle's phase
 	 * takes in. */
 	LL_TIM_DisableCounter(TIM6);
-	LL_TIM_DisableCounter(TIM7);
 	LL_TIM_SetPrescaler(TIM6, p->psc);
 	LL_TIM_SetAutoReload(TIM6, p->arr);
-	LL_TIM_SetPrescaler(TIM7, p->psc);
-	LL_TIM_SetAutoReload(TIM7, p->arr);
 	LL_TIM_SetTriggerOutput(TIM6, LL_TIM_TRGO_RESET);
-	LL_TIM_SetTriggerOutput(TIM7, LL_TIM_TRGO_RESET);
 	LL_TIM_GenerateEvent_UPDATE(TIM6);
-	LL_TIM_GenerateEvent_UPDATE(TIM7);
-	LL_TIM_SetCounter(TIM7, p->arr + 1u - p->dac_lag);
 	LL_TIM_SetTriggerOutput(TIM6, LL_TIM_TRGO_UPDATE);
-	LL_TIM_SetTriggerOutput(TIM7, LL_TIM_TRGO_UPDATE);
+	if (legacy) {
+		LL_TIM_DisableCounter(TIM7);
+		LL_TIM_SetPrescaler(TIM7, p->psc);
+		LL_TIM_SetAutoReload(TIM7, p->arr);
+		LL_TIM_SetTriggerOutput(TIM7, LL_TIM_TRGO_RESET);
+		LL_TIM_GenerateEvent_UPDATE(TIM7);
+		LL_TIM_SetCounter(TIM7, p->arr + 1u - p->dac_lag);
+		LL_TIM_SetTriggerOutput(TIM7, LL_TIM_TRGO_UPDATE);
+	}
 
 	err = dma_config(dma, DMA_CHANNEL, &cfg);
 	if (err == 0) {
@@ -737,7 +898,7 @@ static int start(uint8_t channels, uint16_t sets, const struct pace *p, uint32_t
 	if (both) {
 		LL_ADC_SetMultiDMATransfer(ADC12_COMMON, LL_ADC_MULTI_REG_DMA_UNLMT_RES12_10B);
 	} else {
-		LL_ADC_REG_SetDMATransfer(ADC1, LL_ADC_REG_DMA_TRANSFER_UNLIMITED);
+		LL_ADC_REG_SetDMATransfer(lead, LL_ADC_REG_DMA_TRANSFER_UNLIMITED);
 	}
 	/* Taking turns, a trigger that comes while ADC2 is still converting is
 	 * ignored (RM0517 30.4.18), and triggered pairs were no faster than one
@@ -750,14 +911,27 @@ static int start(uint8_t channels, uint16_t sets, const struct pace *p, uint32_t
 		LL_ADC_REG_SetContinuousMode(ADC1, LL_ADC_REG_CONV_CONTINUOUS);
 		LL_ADC_REG_SetContinuousMode(ADC2, LL_ADC_REG_CONV_CONTINUOUS);
 	}
-	LL_ADC_REG_SetTriggerSource(ADC1, LL_ADC_REG_TRIG_EXT_TIM6_TRGO);
-	LL_ADC_REG_SetTriggerEdge(ADC1, LL_ADC_REG_TRIG_EXT_RISING);
-	LL_ADC_ClearFlag_OVR(ADC1);
+	/* ST's HAL gives one trigger table for every converter of this part,
+	 * ADC3's included, with TIM6's update among them. */
+	LL_ADC_REG_SetTriggerSource(lead, LL_ADC_REG_TRIG_EXT_TIM6_TRGO);
+	LL_ADC_REG_SetTriggerEdge(lead, LL_ADC_REG_TRIG_EXT_RISING);
+	LL_ADC_ClearFlag_OVR(lead);
 	LL_ADC_ClearFlag_OVR(ADC2);
-	LL_ADC_ClearFlag_EOC(ADC1);
+	LL_ADC_ClearFlag_EOC(lead);
 	LL_ADC_ClearFlag_EOC(ADC2);
-	LL_ADC_REG_StartConversion(ADC1);   /* armed: waits for TIM6 */
-	dac_triangle(channels);
+	LL_ADC_REG_StartConversion(lead);   /* armed: waits for TIM6 */
+	if (legacy) {
+		uint8_t mask = dac_mask(s);
+
+		for (uint8_t c = 0; c < CH_MAX; c++) {
+			dac.amp[c] = (mask & (1u << c)) != 0u ? tri_amp[c] : 0u;
+		}
+		dac_triangle(mask);
+		dac.mask = mask;
+		dac.stepping = true;
+		dac.psc = p->psc;
+		dac.arr = p->arr;
+	}
 
 	key = k_spin_lock(&lock);
 	run.cyc_last = k_cycle_get_32();
@@ -766,8 +940,108 @@ static int start(uint8_t channels, uint16_t sets, const struct pace *p, uint32_t
 	/* TIM7 second, a few clocks after TIM6, which only adds to its lag;
 	 * under the lock so nothing comes between them. */
 	LL_TIM_EnableCounter(TIM6);
-	LL_TIM_EnableCounter(TIM7);
+	if (legacy) {
+		LL_TIM_EnableCounter(TIM7);
+	}
 	k_spin_unlock(&lock, key);
+	return 0;
+}
+
+/*
+ * Op 5: the test signal on its own, from image 0.6.14. A triangle above
+ * DAC_BASE on each DAC channel in `mask`, bit 0 A0's and bit 1 A1's, of
+ * amplitude amp[c], one step per TIM7 update at `rate`; mask 0 stops TIM7
+ * and turns both channels off. Refused while a legacy run holds the DAC.
+ * See docs/notes/mcu/acq_run.md, "The test signal on its own".
+ */
+static int dac_set(uint8_t mask, uint32_t rate, const uint16_t *amp)
+{
+	uint32_t div;
+	uint32_t code[CH_MAX] = { 0 };
+
+	if (run.running && run.owns_dac) {
+		return -EBUSY;
+	}
+	LL_TIM_DisableCounter(TIM7);
+	dac_release();
+	memset(&dac, 0, sizeof(dac));
+	if (mask == 0u) {
+		return 0;
+	}
+	for (uint8_t c = 0; c < CH_MAX; c++) {
+		if ((mask & (1u << c)) == 0u) {
+			continue;
+		}
+		code[c] = UINT32_MAX;
+		for (size_t i = 0; i < ARRAY_SIZE(amp_n); i++) {
+			if (amp_n[i] == amp[c]) {
+				code[c] = amp_ll[i];
+			}
+		}
+		if (code[c] == UINT32_MAX) {
+			return -EINVAL;
+		}
+	}
+	div = (TIM_HZ + rate / 2u) / rate;
+	if (rate < MIN_RATE_HZ || div < CONV_SHORT) {
+		return -EINVAL;
+	}
+	dac.psc = (div - 1u) / 65536u;
+	dac.arr = div / (dac.psc + 1u) - 1u;
+	LL_TIM_SetPrescaler(TIM7, dac.psc);
+	LL_TIM_SetAutoReload(TIM7, dac.arr);
+	LL_TIM_SetTriggerOutput(TIM7, LL_TIM_TRGO_RESET);
+	LL_TIM_GenerateEvent_UPDATE(TIM7);
+	LL_TIM_SetTriggerOutput(TIM7, LL_TIM_TRGO_UPDATE);
+	for (uint8_t c = 0; c < CH_MAX; c++) {
+		if ((mask & (1u << c)) != 0u) {
+			LL_DAC_SetWaveTriangleAmplitude(DAC1, dac_ch[c], code[c]);
+			dac.amp[c] = amp[c];
+		}
+	}
+	dac_hold(mask);
+	dac_triangle(mask);
+	dac.mask = mask;
+	dac.stepping = true;
+	LL_TIM_EnableCounter(TIM7);
+	return 0;
+}
+
+bool acq_run_uses_pin(uint8_t number)
+{
+	if (!run.running) {
+		return false;
+	}
+	for (uint8_t c = 0; c < run_sel.channels; c++) {
+		if (run_sel.ain[c]->number == number) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/* The pins numbered in `numbers` as a selection, or -EINVAL with *bad the
+ * pin refused: one pin any converter reaches, or two different pins that
+ * ADC1 and ADC2 both reach. */
+static int choose_pins(const uint8_t *numbers, uint8_t channels, struct sel *s, uint8_t *bad)
+{
+	s->channels = channels;
+	for (uint8_t c = 0; c < channels; c++) {
+		s->ain[c] = NULL;
+		for (size_t i = 0; i < ARRAY_SIZE(ains); i++) {
+			if (ains[i].number == numbers[c]) {
+				s->ain[c] = &ains[i];
+			}
+		}
+		*bad = numbers[c];
+		if (s->ain[c] == NULL || (channels == 2u && s->ain[c]->adc12 == NO_INPUT)) {
+			return -EINVAL;
+		}
+	}
+	if (channels == 2u && s->ain[0] == s->ain[1]) {
+		return -EINVAL;
+	}
+	s->adc3 = s->ain[0]->adc12 == NO_INPUT;
 	return 0;
 }
 
@@ -845,25 +1119,80 @@ static void put_le16(uint8_t *p, uint16_t v)
 	p[1] = (uint8_t)(v >> 8);
 }
 
+/* A refusal: the status, and the reason as text in the reply. */
+static uint8_t refuse(uint8_t status, uint8_t *out, size_t out_cap, size_t *out_len,
+		      const char *why, unsigned int number)
+{
+	int n = snprintf((char *)out, out_cap, "pin %u %s", number, why);
+
+	*out_len = (n > 0 && (size_t)n < out_cap) ? (size_t)n : 0u;
+	return status;
+}
+
+/* The start reply's common part, the same for the legacy start and a
+ * collect: tim_hz(4) prescaler(4) reload(4) sets(2) a0_at_base(2)
+ * dac_base(2) channels(1) layout(1), then per channel at_base(2)
+ * triangle_amplitude(2), then per_trigger(1). Returns its length. */
+static size_t start_reply(uint8_t *out, const struct pace *p, const struct sel *s,
+			  uint16_t sets, const uint16_t *at_base, uint16_t base,
+			  const uint16_t *amp)
+{
+	put_le32(&out[0], TIM_HZ);
+	put_le32(&out[4], p->psc);
+	put_le32(&out[8], p->arr);
+	put_le16(&out[12], sets);
+	put_le16(&out[14], at_base[0]);
+	put_le16(&out[16], base);
+	out[18] = s->channels;
+	out[19] = run.plan.layout;
+	for (uint8_t c = 0; c < s->channels; c++) {
+		put_le16(&out[20u + 4u * c], at_base[c]);
+		put_le16(&out[22u + 4u * c], amp[c]);
+	}
+	out[20u + 4u * s->channels] = p->per_trigger;
+	return 21u + 4u * s->channels;
+}
+
+/* The DAC's state: mask(1) stepping(1) tim_hz(4) prescaler(4) reload(4)
+ * base(2) then A0's and A1's amplitudes (2 each): 20 bytes. */
+static size_t dac_reply(uint8_t *out)
+{
+	out[0] = dac.mask;
+	out[1] = dac.stepping ? 1u : 0u;
+	put_le32(&out[2], TIM_HZ);
+	put_le32(&out[6], dac.psc);
+	put_le32(&out[10], dac.arr);
+	put_le16(&out[14], dac.mask != 0u ? DAC_BASE : 0u);
+	put_le16(&out[16], dac.amp[0]);
+	put_le16(&out[18], dac.amp[1]);
+	return 20u;
+}
+
 /*
  * acq: op(1), then
- *   op 1 start: rate_hz(4) blocks(4, 0 for no limit) [channels(1), 1 if
- *     absent]. Reply: tim_hz(4) prescaler(4) reload(4) sets(2) a0_at_base(2)
- *     dac_base(2) channels(1) layout(1), then per channel at_base(2)
- *     triangle_amplitude(2), then per_trigger(1): the samples each timer
- *     trigger, and each step of the triangle, yields.
- *   op 0 stop, op 2 status: no arguments. Reply: running(1), then twelve
- *     u32: made, sent, dropped with every buffer waiting, rejected, DMA
- *     overruns, ADC overruns, send failures, DMA errors, clipped sets, gap_us
- *     (low 32 bits), blocks numbered, the most blocks ever waiting.
- * See docs/notes/mcu/acq_run.md, "The verb".
+ *   op 1 start, the legacy form: rate_hz(4) blocks(4, 0 for no limit)
+ *     [channels(1)], on A0 (and A1), the run driving the DAC's triangle
+ *     on them. Reply: start_reply().
+ *   op 4 collect: rate_hz(4) blocks(4) channels(1) pins(1 a channel,
+ *     Arduino numbers). Leaves the DAC alone. Reply: start_reply(), a
+ *     channel's amplitude nonzero only while op 5's triangle steps on its
+ *     pin, then pins(channels), then dac_reply().
+ *   op 5 test signal: none for its state; mask(1), 0, to stop it; or
+ *     mask(1) rate_hz(4) then A0's and A1's amplitude(2). Reply: dac_reply().
+ *   op 0 stop, op 2 status, op 3 release (stop, the test signal stopped and
+ *     the DAC off): none. Reply: running(1), then twelve u32: made, sent,
+ *     dropped with every buffer waiting, rejected, DMA overruns, ADC
+ *     overruns, send failures, DMA errors, clipped sets, gap_us (low 32
+ *     bits), blocks numbered, the most blocks ever waiting.
+ * Ops 3, 4 and 5 are from 0.6.14. See docs/PROTOCOL.md and
+ * docs/notes/mcu/acq_run.md, "The verb".
  */
 uint8_t acq_run_verb(void *ctx, const uint8_t *args, uint16_t args_len,
 		     uint8_t *out, size_t out_cap, size_t *out_len)
 {
 	ARG_UNUSED(ctx);
 	*out_len = 0;
-	if (args_len < 1u || out_cap < 49u) {
+	if (args_len < 1u || out_cap < 64u) {
 		return LINKV_S_BAD_ARGS;
 	}
 	if (!hw_ready) {
@@ -872,52 +1201,124 @@ uint8_t acq_run_verb(void *ctx, const uint8_t *args, uint16_t args_len,
 		}
 		hw_ready = true;
 	}
-	if (args[0] == 1u) {
+	if (args[0] == 1u || args[0] == 4u) {
+		static const uint8_t legacy_pins[CH_MAX] = { PIN_A0, PIN_A1 };
+		bool legacy = args[0] == 1u;
 		uint16_t at_base[CH_MAX] = { 0 };
+		uint16_t amp[CH_MAX] = { 0 };
 		uint8_t channels = 1u;
+		uint8_t bad = 0u;
 		struct pace pace;
+		struct sel s;
 		uint16_t sets;
 		uint32_t rate;
 
-		if (args_len != 9u && args_len != 10u) {
+		if (legacy ? (args_len != 9u && args_len != 10u)
+			   : (args_len < 11u || args_len != 10u + args[9])) {
 			return LINKV_S_BAD_ARGS;
 		}
-		if (args_len == 10u) {
+		if (args_len >= 10u) {
 			channels = args[9];
 		}
 		rate = get_le32(&args[1]);
-		if (rate < MIN_RATE_HZ || channels < 1u || channels > CH_MAX ||
-		    pace_for(channels, rate, &pace) != 0) {
+		if (channels < 1u || channels > CH_MAX) {
 			return LINKV_S_BAD_ARGS;
 		}
+		if (choose_pins(legacy ? legacy_pins : &args[10], channels, &s, &bad) != 0) {
+			return refuse(LINKV_S_BAD_ARGS, out, out_cap, out_len,
+				      channels == 2u ? "cannot pair with the other: two pins must "
+						       "differ and both reach ADC1 and ADC2"
+						     : "is not an analog input this image samples",
+				      bad);
+		}
+		for (uint8_t c = 0; c < channels; c++) {
+			if (!gpio_verb_released(s.ain[c]->number)) {
+				return refuse(LINKV_S_FAILED, out, out_cap, out_len,
+					      "is held by the gpio verb; release it first",
+					      s.ain[c]->number);
+			}
+		}
+		if (rate < MIN_RATE_HZ || pace_for(&s, rate, &pace) != 0) {
+			return refuse(LINKV_S_BAD_ARGS, out, out_cap, out_len,
+				      "cannot be sampled at that rate by the converters that "
+				      "reach it", s.ain[0]->number);
+		}
+		if (!legacy && run.running && run.owns_dac) {
+			return refuse(LINKV_S_FAILED, out, out_cap, out_len,
+				      "is not free: a legacy run holds the DAC; stop it first",
+				      s.ain[0]->number);
+		}
 		stop();
+		if (legacy) {
+			/* The legacy run takes the DAC over, as before 0.6.14. */
+			LL_TIM_DisableCounter(TIM7);
+			dac_release();
+			memset(&dac, 0, sizeof(dac));
+			for (uint8_t c = 0; c < CH_MAX; c++) {
+				LL_DAC_SetWaveTriangleAmplitude(DAC1, dac_ch[c], tri_ll[c]);
+			}
+			dac_hold(dac_mask(&s));
+		}
 		sets = sets_for(channels, rate);
-		if (configure(&pace) != 0 || probe(&pace, channels, at_base) != 0 ||
-		    start(channels, sets, &pace, get_le32(&args[5])) != 0) {
+		run_sel = s;
+		if (configure(&pace, &s) != 0 || probe(&pace, &s, at_base) != 0 ||
+		    start(&s, sets, &pace, get_le32(&args[5]), legacy) != 0) {
 			return LINKV_S_FAILED;
 		}
-		put_le32(&out[0], TIM_HZ);
-		put_le32(&out[4], pace.psc);
-		put_le32(&out[8], pace.arr);
-		put_le16(&out[12], sets);
-		put_le16(&out[14], at_base[0]);
-		put_le16(&out[16], DAC_BASE);
-		out[18] = channels;
-		out[19] = run.plan.layout;
 		for (uint8_t c = 0; c < channels; c++) {
-			put_le16(&out[20u + 4u * c], at_base[c]);
-			put_le16(&out[22u + 4u * c], tri_amp[c]);
+			uint8_t d = s.ain[c]->dac;
+
+			if (d != 0u && dac.stepping && (dac.mask & (1u << (d - 1u))) != 0u) {
+				amp[c] = dac.amp[d - 1u];
+			}
 		}
-		out[20u + 4u * channels] = pace.per_trigger;
-		*out_len = 21u + 4u * channels;
+		*out_len = start_reply(out, &pace, &s, sets, at_base,
+				       dac.stepping ? DAC_BASE : 0u, amp);
+		if (legacy) {
+			return LINKV_S_OK;   /* the reply 0.6.13 gave */
+		}
+		for (uint8_t c = 0; c < channels; c++) {
+			out[(*out_len)++] = s.ain[c]->number;
+		}
+		*out_len += dac_reply(&out[*out_len]);
 		return LINKV_S_OK;
 	}
-	if ((args[0] == 0u || args[0] == 2u) && args_len == 1u) {
+	if (args[0] == 5u) {
+		uint16_t amp[CH_MAX] = { 0 };
+		int err = 0;
+
+		if (args_len == 2u && args[1] == 0u) {
+			err = dac_set(0u, 0u, amp);
+		} else if (args_len == 6u + 2u * CH_MAX && args[1] != 0u && args[1] <= 3u) {
+			for (uint8_t c = 0; c < CH_MAX; c++) {
+				amp[c] = (uint16_t)(args[6u + 2u * c] | (args[7u + 2u * c] << 8));
+			}
+			err = dac_set(args[1], get_le32(&args[2]), amp);
+		} else if (args_len != 1u) {
+			return LINKV_S_BAD_ARGS;
+		}
+		if (err == -EBUSY) {
+			return refuse(LINKV_S_FAILED, out, out_cap, out_len,
+				      "and A1's DAC are held by a legacy run; stop it first",
+				      PIN_A0);
+		}
+		if (err != 0) {
+			return LINKV_S_BAD_ARGS;
+		}
+		*out_len = dac_reply(out);
+		return LINKV_S_OK;
+	}
+	if ((args[0] == 0u || args[0] == 2u || args[0] == 3u) && args_len == 1u) {
 		uint32_t v[12];
 		k_spinlock_key_t key;
 
-		if (args[0] == 0u) {
+		if (args[0] != 2u) {
 			stop();
+		}
+		if (args[0] == 3u) {
+			LL_TIM_DisableCounter(TIM7);
+			dac_release();
+			memset(&dac, 0, sizeof(dac));
 		}
 		key = k_spin_lock(&lock);
 		out[0] = run.running ? 1u : 0u;

@@ -34,6 +34,7 @@ target_sources(app PRIVATE
   src/crc_unit.c
   src/handshake.c
   src/acq_run.c
+  src/gpio_verb.c
   src/sysutil.c
   ${REPO}/shared/acq.c
   ${REPO}/shared/acqframe.c

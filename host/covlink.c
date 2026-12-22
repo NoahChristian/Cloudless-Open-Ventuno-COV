@@ -11,7 +11,14 @@
  *     covlink acq    [--rate HZ | --rates HZ,HZ,...] [--channels N] [--seconds S]
  *                    [--repeat N] [--record FILE [--record-kib N]] [--idle-off]
  *                    [--blocks FILE|-] [--flush-ms MS] [--queue-mib N]
+ *                    [--pins PIN[,PIN]]
  *     covlink --selftest
+ *
+ * --pins, from image 0.6.14, collects from the pins named (A0 to A5, or
+ * Dn) and leaves the MCU's digital-to-analog converter as `cov dac` set
+ * it; without it a run is the legacy start on A0 (and A1), driving the
+ * test triangle itself. A collect's probe is not judged, and the line
+ * names its pins and the test signal's state.
  *
  * Every mode also takes --urbs N (receive requests kept queued, default 32),
  * --urb-bytes BYTES (each one's size, default 16384) and --cpu N (run on
@@ -28,9 +35,10 @@
  * THE SPLIT. This program keeps the link fed and says what arrived: every
  * numbered block counted, every gap and late block, the MCU's own counters,
  * and with --record every byte that crossed, timestamped. It does not look
- * inside a block beyond its header, so `acq` lines say shape=unchecked: the
+ * inside a block beyond its header, so `acq` lines say shape=deferred: the
  * check that every sample sits on the triangle the MCU's digital-to-analog
- * converter drew is cov.acqstream's, run on the recording afterwards:
+ * converter drew is left to whoever takes the blocks, and it is their line
+ * that says shape=checked or shape=unchecked: on the recording afterwards,
  *
  *     cov acqstream check FILE
  *
@@ -76,13 +84,17 @@
 #define ACQ_STREAM 3u    /* mcu/src/acq_run.h */
 #define OP_STOP 0u
 #define OP_START 1u
+#define OP_COLLECT 4u      /* from 0.6.14 */
+#define DAC_BYTES 20u      /* mcu/src/acq_run.c, dac_reply */
+#define PIN_A0 14u         /* Arduino's number for A0; A1 to A5 follow */
 /* The start reply: 18 bytes from an image before 0.6.6, which has one
  * channel. From 0.6.6 they are followed by the channel count, the blocks'
  * layout byte, then each channel's probe reading and triangle amplitude, two
- * bytes each; from 0.6.7, then the samples each timer trigger yields
- * (mcu/src/acq_run.c, acq_run_verb). */
+ * bytes each; from 0.6.7, then the samples each timer trigger yields. The
+ * reply to a collect, from 0.6.14, adds the pins, a byte each, and the
+ * DAC's state (mcu/src/acq_run.c, acq_run_verb). */
 #define START_BASE 18u
-#define START_MAX (START_BASE + 3u + 4u * ACQ_MAX_CHANNELS)
+#define START_MAX (START_BASE + 3u + 5u * ACQ_MAX_CHANNELS + DAC_BYTES)
 #define STATUS_BYTES 49u
 /* The ADC code at the DAC's base value; outside this the loopback is not
  * working (python/cov/acqstream.py, PROBE_TOLERANCE). */
@@ -123,6 +135,8 @@ struct opts {
 	int flush_ms;
 	uint32_t queue_mib;
 	int idle_off;
+	uint32_t npins;      /* 0: the legacy start on A0 (and A1) */
+	uint8_t pins[ACQ_MAX_CHANNELS];
 };
 
 static struct lh_host host;
@@ -735,18 +749,72 @@ static int acq_stop(int timeout_ms, uint8_t *body, size_t *n)
 	return (r == LH_OK && st == LINKV_S_OK && *n == STATUS_BYTES) ? 0 : (r != LH_OK ? r : -100);
 }
 
+/* The start reply's common part: all of a legacy start's reply; of a
+ * collect's, what comes before its pins and the DAC's state. 0 for a
+ * length no image sends. */
+static size_t start_common(const uint8_t *s, size_t n)
+{
+	size_t pairs;
+
+	if (n == START_BASE) {
+		return n;
+	}
+	if (n < START_BASE + 2u) {
+		return 0u;
+	}
+	pairs = START_BASE + 2u + 4u * s[START_BASE];
+	if (n == pairs || n == pairs + 1u) {
+		return n;
+	}
+	return n == pairs + 1u + s[START_BASE] + DAC_BYTES ? pairs + 1u : 0u;
+}
+
+/* Whether the reply is a collect's, which carries the pins. */
+static int start_collect(const uint8_t *s, size_t n)
+{
+	size_t c = start_common(s, n);
+
+	return c != 0u && c != n;
+}
+
+/* Channel c's pin, by Arduino number: a collect's own; A0 and A1 else. */
+static unsigned start_pin(const uint8_t *s, size_t n, unsigned c)
+{
+	return start_collect(s, n) ? s[start_common(s, n) + c] : PIN_A0 + c;
+}
+
+/* The start reply's bytes after each channel's pair, in its common part:
+ * none before 0.6.7; the samples a trigger from 0.6.7. -1 for a length no
+ * image sends. */
+static int start_tail(const uint8_t *s, size_t n)
+{
+	size_t c = start_common(s, n);
+
+	if (c == 0u) {
+		return -1;
+	}
+	return c == START_BASE ? 0 : (int)(c - (START_BASE + 2u + 4u * s[START_BASE]));
+}
+
 /* The samples each timer trigger yields: 1 before 0.6.7, which did not say;
- * from 0.6.7 the reply's last byte, 1 or 2. 0 when the reply is not one. */
+ * from 0.6.7 the byte after the pairs, 1 or 2. 0 when the reply is not one.
+ */
 static unsigned start_per_trigger(const uint8_t *s, size_t n)
 {
-	if (n == START_BASE || (n > START_BASE && n == START_BASE + 2u + 4u * s[START_BASE])) {
+	int tail = start_tail(s, n);
+	uint8_t pt;
+
+	if (tail == 0) {
 		return 1u;
 	}
-	if (n > START_BASE && n == START_BASE + 3u + 4u * s[START_BASE] &&
-	    (s[n - 1u] == 1u || s[n - 1u] == 2u)) {
-		return s[n - 1u];
+	if (tail < 0) {
+		return 0u;
 	}
-	return 0u;
+	pt = s[START_BASE + 2u + 4u * s[START_BASE]];
+	if (pt != 1u && pt != 2u) {
+		return 0u;
+	}
+	return pt;
 }
 
 /* The start reply's channel count, or 0 when the reply is not one: 18 bytes
@@ -774,10 +842,11 @@ static int acq_one(const struct opts *o, uint32_t rate)
 {
 	struct acq_rx a;
 	struct cost k;
-	uint8_t args[10];
-	size_t args_len = o->channels == 1u ? 9u : 10u;
+	uint8_t args[10u + ACQ_MAX_CHANNELS];
+	size_t args_len = o->npins != 0u ? 10u + o->npins : o->channels == 1u ? 9u : 10u;
+	char pins[8u * ACQ_MAX_CHANNELS + 16u] = "";
 	uint8_t st = 0xFF;
-	uint8_t start[START_MAX];
+	uint8_t start[START_MAX + 128u];   /* room for a refusal's reason too */
 	size_t start_n;
 	unsigned channels;
 	uint8_t stat[STATUS_BYTES];
@@ -796,18 +865,51 @@ static int acq_one(const struct opts *o, uint32_t rate)
 	a.channels = (uint8_t)o->channels;
 	blk_dropped_run = 0u;
 	/* One channel is asked for the way images before 0.6.6 understand, so
-	 * this reader runs against either; a channel count is a tenth byte. */
-	args[0] = OP_START;
+	 * this reader runs against either; a channel count is a tenth byte,
+	 * and a collect's pins, from 0.6.14, follow it. */
+	args[0] = o->npins != 0u ? OP_COLLECT : OP_START;
 	put_le32(&args[1], rate);
 	put_le32(&args[5], 0u);
 	args[9] = (uint8_t)o->channels;
+	memcpy(&args[10], o->pins, o->npins);
 	lh_stream_on_reply(&host, ACQ_STREAM, acq_chunk, &a);
 	r = lh_call(&host, LINKV_V_ACQ, args, args_len, 5000, &st, start, sizeof(start), &n);
 	channels = r == LH_OK && st == LINKV_S_OK ? start_channels(start, n) : 0u;
 	start_n = n;
+	if (channels == o->channels && (o->npins != 0u) != start_collect(start, n)) {
+		channels = 0u;   /* not the form of start asked for */
+	}
+	for (unsigned c = 0; o->npins != 0u && channels == o->channels && c < channels; c++) {
+		if (start_pin(start, n, c) != o->pins[c]) {
+			channels = 0u;   /* not the pins asked for */
+		}
+	}
+	if (o->npins != 0u && channels == o->channels) {
+		size_t pn = (size_t)snprintf(pins, sizeof(pins), " pins=");
+		uint8_t mask = start[start_common(start, n) + channels];
+		/* held: a legacy run's DAC still at its last value, until op 3. */
+		const char *held = start[start_common(start, n) + channels + 1u] ? "" : "held:";
+
+		for (unsigned c = 0; c < channels; c++) {
+			unsigned p = start_pin(start, n, c);
+
+			pn += (size_t)snprintf(&pins[pn], sizeof(pins) - pn, "%s%c%u",
+					       c ? "," : "", p >= PIN_A0 && p < PIN_A0 + 6u ? 'A' : 'D',
+					       p >= PIN_A0 && p < PIN_A0 + 6u ? p - PIN_A0 : p);
+		}
+		(void)snprintf(&pins[pn], sizeof(pins) - pn, " test=%s%s", mask == 0u ? "" : held,
+			       mask == 0u ? "off" : mask == 1u ? "A0" : mask == 2u ? "A1" : "A0,A1");
+	}
 	if (channels != o->channels) {
-		printf("acq reader=c rate=%u channels=%u FAIL start %s status=%u len=%zu\n", rate,
-		       o->channels, err_name(r), st, n);
+		/* A refusal's body is the image's reason, as text, from 0.6.14. */
+		int why = r == LH_OK && st != LINKV_S_OK && n != 0u;
+
+		for (size_t i = 0; why && i < n; i++) {
+			why = start[i] >= 0x20u && start[i] < 0x7Fu;
+		}
+		printf("acq reader=c rate=%u channels=%u FAIL start %s status=%u len=%zu%s%.*s\n",
+		       rate, o->channels, err_name(r), st, n, why ? " reason: " : "",
+		       why ? (int)n : 0, (const char *)start);
 		lh_stream(&host, 0u, NULL, NULL);
 		return 0;
 	}
@@ -882,7 +984,10 @@ static int acq_one(const struct opts *o, uint32_t rate)
 		for (unsigned c = 0; c < channels; c++) {
 			unsigned p = start_probe(start, start_n, c);
 
-			probe_ok = probe_ok && abs((int)p - (int)base) <= PROBE_TOLERANCE;
+			/* A collect's probe read the pin as it was, which nothing
+			 * says what to expect of. */
+			probe_ok = probe_ok && (o->npins != 0u ||
+						abs((int)p - (int)base) <= PROBE_TOLERANCE);
 			pn += (size_t)snprintf(&probes[pn], sizeof(probes) - pn, " probe_a%u=%u", c, p);
 		}
 		for (int i = 0; i < 12; i++) {
@@ -905,13 +1010,14 @@ static int acq_one(const struct opts *o, uint32_t rate)
 			   host.st.late == 0u && a.undecodable == 0u && bad_interval == 0u &&
 			   unchecked == 0u && probe_ok && v[2] == 0u && v[3] == 0u &&
 			   v[4] == 0u && v[5] == 0u && v[6] == 0u && v[7] == 0u && v[10] > 0u;
-		printf("acq reader=c rate=%u channels=%u actual_hz=%.1f %s shape=unchecked "
+		printf("acq reader=c rate=%u channels=%u actual_hz=%.1f %s%s shape=deferred "
 		       "numbered=%u received=%u missing=%lld gaps=%u late=%u dropped=%u "
 		       "send_failures=%u dma_overruns=%u adc_overruns=%u rejected=%u dma_errors=%u "
 		       "undecodable=%u bad_interval=%u intervals_unchecked=%u flagged=%u "
 		       "interval_med_us=%u expect_us=%.1f%s dac_base=%u high_water=%u "
 		       "stale_chunks=%u stale_replies=%u host_s=%.2f samples_per_s=%.0f",
-		       rate, channels, actual, lossless ? "LOSSLESS" : "LOSS", v[10], a.n, missing,
+		       rate, channels, actual, lossless ? "LOSSLESS" : "LOSS",
+		       pins, v[10], a.n, missing,
 		       lost, host.st.late, v[2], v[6], v[4], v[5], v[3], v[7], a.undecodable,
 		       bad_interval, unchecked, a.flagged, med, expect_us, probes, base, v[11],
 		       host.c.stale_chunks - c_stale0, host.c.stale_replies - r_stale0, host_s,
@@ -1006,8 +1112,22 @@ static int start_selftest(const char **first)
 	START_CASE(START_BASE + 3u + 8u, 0u, 0u, "three a trigger: refused");
 	s[START_BASE + 2u + 8u] = 0u;
 	START_CASE(START_BASE + 3u + 8u, 0u, 0u, "none a trigger: refused");
-	START_CASE(START_BASE + 4u + 8u, 0u, 0u, "a length no channel count gives: refused");
+	START_CASE(START_BASE + 5u + 8u, 0u, 0u, "a length no channel count gives: refused");
 	START_CASE(START_BASE + 1u, 0u, 0u, "19 bytes: refused");
+	s[START_BASE + 2u + 8u] = 1u;
+	s[START_BASE + 3u + 8u] = 50u;
+	s[START_BASE + 4u + 8u] = 51u;
+	START_CASE(START_BASE + 5u + 8u + DAC_BYTES, 2u, 1u,
+		   "0.6.14, a collect on two pins: one a trigger");
+	if (!start_collect(s, START_BASE + 5u + 8u + DAC_BYTES) ||
+	    start_pin(s, START_BASE + 5u + 8u + DAC_BYTES, 1u) != 51u ||
+	    start_collect(s, START_BASE + 3u + 8u) || start_pin(s, START_BASE + 3u + 8u, 1u) != 15u) {
+		if (fails++ == 0) {
+			*first = "0.6.14: a collect's pins read after the pairs; A0 and A1 else";
+		}
+	}
+	START_CASE(START_BASE + 4u + 8u, 0u, 0u, "a byte past the trigger count: refused");
+	s[START_BASE + 3u + 8u] = 0u;
 	s[START_BASE] = 0u;
 	START_CASE(START_BASE + 3u, 0u, 0u, "no channels: refused");
 #undef START_CASE
@@ -1181,7 +1301,40 @@ static void usage(void)
 		"  stream: --xfer B --inflight N --burst single|incr|4|8|16; sink: --out-bytes B\n"
 		"  acq: --rate HZ | --rates HZ,HZ  --channels N --seconds S --repeat N "
 		"--record FILE --record-kib N --idle-off\n"
-		"       --blocks FILE|- --flush-ms MS --queue-mib N\n");
+		"       --blocks FILE|- --flush-ms MS --queue-mib N --pins PIN[,PIN]\n");
+}
+
+/* --pins: A0 to A5, or Dn, comma separated, by Arduino number; which ones
+ * a run may take is the MCU's to say. Sets the channel count with them. */
+static int pin_list(const char *s, struct opts *o)
+{
+	o->npins = 0u;
+	while (*s != '\0') {
+		char *end;
+		unsigned long v;
+		char kind = *s++;
+
+		if ((kind != 'A' && kind != 'D') || *s < '0' || *s > '9' ||
+		    o->npins == ACQ_MAX_CHANNELS) {
+			return -1;
+		}
+		v = strtoul(s, &end, 10);
+		if (kind == 'A' ? v > 5u : v > 58u) {
+			return -1;
+		}
+		o->pins[o->npins++] = (uint8_t)(kind == 'A' ? PIN_A0 + v : v);
+		s = end;
+		if (*s == ',') {
+			s++;
+		} else if (*s != '\0') {
+			return -1;
+		}
+	}
+	if (o->npins == 0u) {
+		return -1;
+	}
+	o->channels = o->npins;
+	return 0;
 }
 
 static int num(const char *s, unsigned long lo, unsigned long hi, unsigned long *out)
@@ -1247,6 +1400,11 @@ static int parse(int argc, char **argv, struct opts *o)
 			o->no_wait = 1;
 		} else if (strcmp(a, "--idle-off") == 0) {
 			o->idle_off = 1;
+		} else if (strcmp(a, "--pins") == 0 && v != NULL) {
+			if (pin_list(v, o) != 0) {
+				return -1;
+			}
+			i++;
 		} else if (strcmp(a, "--burst") == 0 && v != NULL) {
 			if (burst_code(v, &o->burst) != 0) {
 				return -1;
@@ -1311,6 +1469,10 @@ static int parse(int argc, char **argv, struct opts *o)
 				return -1;
 			}
 		}
+	}
+	/* --pins sets the channel count; a --channels that disagrees is refused. */
+	if (o->npins != 0u && o->channels != o->npins) {
+		return -1;
 	}
 	return o->mode == NULL ? -1 : 0;
 }

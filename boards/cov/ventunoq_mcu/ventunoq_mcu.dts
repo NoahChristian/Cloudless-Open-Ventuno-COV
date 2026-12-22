@@ -79,6 +79,40 @@
 			      <&gpiog 5 GPIO_ACTIVE_LOW>, <&gpiok 0 GPIO_ACTIVE_LOW>,
 			      <&gpiod 11 GPIO_ACTIVE_LOW>, <&gpiog 8 GPIO_ACTIVE_LOW>,
 			      <&gpioc 6 GPIO_ACTIVE_LOW>, <&gpiog 2 GPIO_ACTIVE_LOW>;
+
+		/*
+		 * The header pins the gpio verb may drive (mcu/src/gpio_verb.c),
+		 * from image 0.6.14: Arduino's digital-pin-gpios for this board,
+		 * in its order, each with its Arduino number in header-pins.
+		 * Left out: A0 and A1 (14 and 15), PA4 and PA5, which the
+		 * converters and the DAC use (acq_run.c); Arduino's list past
+		 * D58, the lights, the light matrix, PG13 and PI8, which are not
+		 * header pins. Every other pin this file names is used by this
+		 * image and appears in neither list; tools/gpiocheck.py checks
+		 * that no pin here is named anywhere else in the file. See
+		 * docs/PROTOCOL.md, "GPIO verb", and docs/PROVENANCE.md.
+		 */
+		header-gpios =
+			<&gpiob 11 0>, <&gpiob 10 0>, <&gpiob 0 0>, <&gpiob 1 0>,   /* D0-D3 */
+			<&gpiob 6 0>, <&gpiob 5 0>, <&gpiob 2 0>, <&gpiob 3 0>,     /* D4-D7 */
+			<&gpiob 4 0>, <&gpiob 7 0>, <&gpiob 12 0>, <&gpiob 15 0>,   /* D8-D11 */
+			<&gpiob 14 0>, <&gpiob 13 0>,                               /* D12, D13 */
+			<&gpioe 12 0>, <&gpioe 13 0>, <&gpioe 14 0>, <&gpioe 15 0>, /* A2-A5 */
+			<&gpioh 11 0>, <&gpioh 12 0>,                               /* D20, D21 */
+			<&gpioc 10 0>, <&gpiof 14 0>, <&gpioc 12 0>,                /* D22-D24 */
+			<&gpioa 9 0>, <&gpioe 2 0>, <&gpioc 7 0>, <&gpioe 3 0>,     /* D25-D28 */
+			<&gpioc 8 0>, <&gpioe 4 0>, <&gpioe 1 0>, <&gpioe 5 0>,     /* D29-D32 */
+			<&gpioc 11 0>, <&gpioe 6 0>, <&gpiod 3 0>, <&gpioe 7 0>,    /* D33-D36 */
+			<&gpiof 4 0>, <&gpioe 8 0>, <&gpioi 7 0>, <&gpiof 1 0>,     /* D37-D40 */
+			<&gpioa 6 0>, <&gpiof 0 0>, <&gpioi 5 0>, <&gpioa 0 0>,     /* D41-D44 */
+			<&gpioh 8 0>, <&gpioa 1 0>, <&gpioa 11 0>, <&gpioa 2 0>,    /* D45-D48 */
+			<&gpioa 12 0>,                                              /* D49 */
+			<&gpioc 0 0>, <&gpioc 1 0>, <&gpioc 2 0>, <&gpioc 3 0>,     /* D50-D53 */
+			<&gpiod 12 0>, <&gpiod 13 0>, <&gpiod 14 0>, <&gpiod 15 0>, /* D54-D57 */
+			<&gpioi 2 0>;                                               /* D58 */
+		header-pins = <0 1 2 3 4 5 6 7 8 9 10 11 12 13 16 17 18 19 20 21 22 23 24
+			       25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45
+			       46 47 48 49 50 51 52 53 54 55 56 57 58>;
 	};
 };
 

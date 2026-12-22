@@ -5,6 +5,7 @@
     cov blocks run --rate 400000 --seconds 5
     cov blocks run --rates 100000,200000,400000 --no-shape
     cov blocks run --rate 100000 --work-us 600     a consumer too slow on purpose
+    cov blocks run --rate 1000000 --pins A3        collect from A3 (0.6.14)
     cov blocks --selftest                          anywhere; no device
 
 As a library, on the board:
@@ -103,7 +104,9 @@ class Run(object):
         self.rate = rate
         self.st = acqstream.parse_start(start)
         self.rx = acqstream.rx_for(self.st)
-        self.rx.check_shape = check_shape
+        # A pin with no test signal on it has no triangle to check, whatever
+        # was asked.
+        self.rx.check_shape = check_shape and self.rx.check_shape
         self.t0 = self.t1 = t_ns
         self.stop = None
         self.queue_dropped = None
@@ -141,15 +144,18 @@ class Reader(object):
     """Starts covlink, yields each block as it arrives, judges each run.
 
     rate or rates, seconds, repeat, record, record_kib, cpu, urbs, idle_off,
-    flush_ms, queue_mib and channels are covlink's options. shape=False
-    skips the check that every sample sits on the test triangle, for a
-    signal that is not it. covlink names the program, a path or an argument
-    list; source, instead of covlink, is a binary file object holding a
-    stream already written."""
+    flush_ms, queue_mib, channels and pins are covlink's options.
+    shape=False skips the check that every sample sits on the test triangle,
+    for a signal that is not it; pins, names such as "A3", from image
+    0.6.14, makes each run a collect on them, which leaves the DAC alone
+    and judges a pin by the triangle only where the test signal steps on it
+    at the run's pace (cov.acqstream). covlink names the program, a path or
+    an argument list; source, instead of covlink, is a binary file object
+    holding a stream already written."""
 
     def __init__(self, rate=None, rates=None, seconds=5.0, repeat=1, shape=True, record=None,
                  record_kib=None, cpu=None, urbs=None, idle_off=False, flush_ms=None,
-                 queue_mib=None, covlink=None, source=None, channels=None):
+                 queue_mib=None, covlink=None, source=None, channels=None, pins=None):
         self.shape = shape
         self.runs = []
         self.received = 0
@@ -182,6 +188,8 @@ class Reader(object):
                     argv += [flag, str(value)]
             if idle_off:
                 argv.append("--idle-off")
+            if pins:
+                argv += ["--pins", ",".join(pins)]
             self.argv = argv
 
     def start(self):
@@ -313,7 +321,7 @@ def run_cli(a):
     r = Reader(rate=a.rate, rates=a.rates, seconds=a.seconds, repeat=a.repeat,
                shape=not a.no_shape, record=a.record, record_kib=a.record_kib, cpu=a.cpu,
                urbs=a.urbs, idle_off=a.idle_off, flush_ms=a.flush_ms, queue_mib=a.queue_mib,
-               channels=a.channels)
+               channels=a.channels, pins=a.pins.split(",") if a.pins else None)
     cpu0, wall0 = time.process_time(), time.monotonic()
     with r:
         for _ in r:
@@ -354,11 +362,17 @@ def build(recs):
     return bytes(out)
 
 
-def synthetic(seqs, numbered, early=(), shape=True, queue_dropped=0):
+def synthetic(seqs, numbered, early=(), shape=True, queue_dropped=0, pin=None):
     """A run at 1 kHz of blocks shaped as cov.acqstream's selftest builds
-    them, with the given numbers; `early` ones come before the start."""
+    them, with the given numbers; `early` ones come before the start. With
+    pin, an Arduino number, the start reply is 0.6.14's to a collect on it
+    with the test signal stopped."""
     rate, base, sets = 1000, 1536, 48
-    start = struct.pack("<IIIHHH", 240000000, 0, 239999, sets, base + 4, base)
+    start = struct.pack("<IIIHHH", 240000000, 0, 239999, sets, base + 4,
+                        0 if pin is not None else base)
+    if pin is not None:
+        start += (bytes([1, acq.layout(4)]) + struct.pack("<2H", base + 4, 0)
+                  + bytes([1, pin]) + bytes(acqstream.DAC_BYTES))
 
     def block(seq):
         b = acq.Block()
@@ -451,6 +465,12 @@ def selftest():
     list(r)
     check(r.lossless() and "LOSSLESS shape=unchecked" in r.lines()[0],
           "without the shape check, the line says so")
+    r = Reader(source=io.BytesIO(synthetic(range(10), 10, shape=False, pin=17)))
+    list(r)
+    check(r.lossless() and "LOSSLESS pins=A3 test=off shape=unchecked" in r.lines()[0],
+          "a collect on A3 with no test signal is not judged by it, and the line says so")
+    r = Reader(pins=["A3", "D2"], rate=1000, covlink="covlink")
+    check(r.argv[-2:] == ["--pins", "A3,D2"], "pins ask covlink for a collect on them")
     r = Reader(source=Trickle(synthetic(range(10), 10), 7))
     check([g.seq for g in r] == list(range(10)) and r.lossless(),
           "records split across reads are joined")
@@ -515,6 +535,8 @@ def main():
     ap.add_argument("--work-us", type=int, default=0,
                     help="spend this long on each block, as a slower consumer would")
     ap.add_argument("--channels", type=int, help="A0 alone, or A0 and A1 from image 0.6.6")
+    ap.add_argument("--pins", help="collect from these pins, A0 to A5 or Dn, "
+                                   "comma separated, leaving the DAC alone (image 0.6.14)")
     ap.add_argument("--cpu", type=int, help="the core covlink runs on")
     ap.add_argument("--py-cpu", type=int, help="the core this process runs on")
     ap.add_argument("--urbs", type=int)
