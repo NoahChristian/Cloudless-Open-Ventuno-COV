@@ -51,6 +51,7 @@ python tools/acrocheck.py --staged || exit 1
 | `CRC-CCITT` | the CRC with polynomial 0x1021; `binascii.crc_hqx` computes it from a given initial value |
 | `CRLF` | carriage return then line feed, the Windows line ending |
 | `DAC` | digital-to-analog converter |
+| `DCVS` | dynamic clock and voltage scaling, how Qualcomm's Hexagon processors set their clocks |
 | `DFU` | device firmware upgrade, the USB class ST's built-in bootloader presents |
 | `DMA` | direct memory access: a controller that moves data between a peripheral and memory without the processor |
 | `DSP` | digital signal processor |

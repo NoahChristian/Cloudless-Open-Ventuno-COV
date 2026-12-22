@@ -80,10 +80,29 @@ exited, naming an undefined mutex handle and ending "Failed to clean up
 hexNNGraph"; why was not traced. Freeing them in reverse order before exit
 leaves the error log empty, which is how every run in MEASURED was made.
 
+## The performance vote
+
+Without one, the runtime's default policy picks the NPU's clock, and on
+this board it picked one about as slow as the lowest corner tried.
+`--perf svs|nom|turbo|max` asks for more, through the interface Qualcomm
+documents in `HTP/QnnHtpPerfInfrastructure.h`: `deviceGetInfrastructure`
+gives the HTP's `createPowerConfigId`, `setPowerConfig` and
+`destroyPowerConfigId`, and the vote is one dynamic clock and voltage
+scaling (DCVS) configuration, version 3:
+
+- automatic scaling off, and performance mode;
+- sleep off, with a sleep latency of 40 us;
+- the core's and the bus's voltage corners, minimum, target and maximum,
+  all the one named;
+- with it, a remote procedure call (RPC) control latency of 100 us and
+  the longest RPC polling time the header allows, 9999 us.
+
+The vote is made after the device is opened and before the graph is
+built, and destroyed before the device is freed. Whether a vote outlives
+a process that exits without destroying it has not been tried.
+
 ## Not done
 
-- No power vote: the NPU ran at whatever clock the runtime's default
-  policy chose. QNN's HTP performance infrastructure can request a higher
-  one, which may raise the figures.
 - No quantized (8-bit integer) graph, the form the NPU is fastest at.
-- No measurement of power drawn.
+- No measurement of power drawn, with or without the vote.
+- No sustained load: whether the clocks hold as the chip warms.

@@ -11,10 +11,12 @@
  *
  *   qnnbench [--net mlp|conv] [--backends htp,cpu] [--iters N] [--samples S]
  *            [--batch B] [--width K] [--layers L] [--hw H] [--channels C]
+ *            [--perf svs|nom|turbo|max]
  *
  * See docs/notes/bench/npu.md for the networks, the precision and `match`.
  */
 #define _GNU_SOURCE
+#include <assert.h>   /* QnnHtpPerfInfrastructure.h uses static_assert */
 #include <dlfcn.h>
 #include <math.h>
 #include <stdarg.h>
@@ -29,11 +31,13 @@
 #include "QnnTypes.h"
 #include "QnnOpDef.h"
 #include "HTP/QnnHtpGraph.h"
+#include "HTP/QnnHtpDevice.h"
+#include "HTP/QnnHtpPerfInfrastructure.h"
 
 #define MAXL 64
 
 struct opts {
-	const char *net;
+	const char *net, *perf;
 	char backends[64];
 	int iters, samples, batch, width, layers, hw, channels, verbose;
 };
@@ -100,7 +104,76 @@ struct backend {
 	Qnn_GraphHandle_t graph;
 	struct tensor in, out;
 	double finalize_ms;
+	QnnHtpDevice_PerfInfrastructure_t *perf;
+	uint32_t power_id;
 };
+
+/* The voltage corners --perf names, for the HTP core and its bus alike. */
+static const struct {
+	const char *name;
+	QnnHtpPerfInfrastructure_VoltageCorner_t corner;
+} corners[] = {
+	{ "svs", DCVS_VOLTAGE_VCORNER_SVS },
+	{ "nom", DCVS_VOLTAGE_VCORNER_NOM },
+	{ "turbo", DCVS_VOLTAGE_VCORNER_TURBO },
+	{ "max", DCVS_VOLTAGE_VCORNER_MAX_VOLTAGE_CORNER },
+};
+
+/* A vote through the HTP's performance interface: automatic scaling off,
+ * performance mode, sleep off, and the core's and bus's voltage corners
+ * pinned at the one named, with the call path's polling on. Without
+ * --perf no vote is made and the runtime's default policy applies. */
+static int vote(struct backend *be, const char *perf)
+{
+	QnnDevice_Infrastructure_t infra = NULL;
+	QnnHtpPerfInfrastructure_PowerConfig_t dcvs, lat, poll;
+	const QnnHtpPerfInfrastructure_PowerConfig_t *cfg[4] = { &dcvs, &lat, &poll, NULL };
+	QnnHtpPerfInfrastructure_VoltageCorner_t c = DCVS_VOLTAGE_VCORNER_UNKNOWN;
+
+	for (size_t i = 0; i < sizeof(corners) / sizeof(corners[0]); i++)
+		if (!strcmp(perf, corners[i].name))
+			c = corners[i].corner;
+	if (c == DCVS_VOLTAGE_VCORNER_UNKNOWN) {
+		fprintf(stderr, "qnnbench: --perf %s: not one of svs, nom, turbo, max\n", perf);
+		return -1;
+	}
+	CHECK(be->q.deviceGetInfrastructure(&infra), "deviceGetInfrastructure");
+	if (((QnnHtpDevice_Infrastructure_t *)infra)->infraType != QNN_HTP_DEVICE_INFRASTRUCTURE_TYPE_PERF) {
+		fprintf(stderr, "qnnbench: %s: no performance interface\n", be->name);
+		return -1;
+	}
+	be->perf = &((QnnHtpDevice_Infrastructure_t *)infra)->perfInfra;
+	CHECK(be->perf->createPowerConfigId(0, 0, &be->power_id), "createPowerConfigId");
+
+	memset(&dcvs, 0, sizeof(dcvs));
+	dcvs.option = QNN_HTP_PERF_INFRASTRUCTURE_POWER_CONFIGOPTION_DCVS_V3;
+	dcvs.dcvsV3Config.contextId = be->power_id;
+	dcvs.dcvsV3Config.setDcvsEnable = 1;
+	dcvs.dcvsV3Config.dcvsEnable = 0;
+	dcvs.dcvsV3Config.powerMode = QNN_HTP_PERF_INFRASTRUCTURE_POWERMODE_PERFORMANCE_MODE;
+	dcvs.dcvsV3Config.setSleepLatency = 1;
+	dcvs.dcvsV3Config.sleepLatency = 40;
+	dcvs.dcvsV3Config.setSleepDisable = 1;
+	dcvs.dcvsV3Config.sleepDisable = 1;
+	dcvs.dcvsV3Config.setBusParams = 1;
+	dcvs.dcvsV3Config.busVoltageCornerMin = c;
+	dcvs.dcvsV3Config.busVoltageCornerTarget = c;
+	dcvs.dcvsV3Config.busVoltageCornerMax = c;
+	dcvs.dcvsV3Config.setCoreParams = 1;
+	dcvs.dcvsV3Config.coreVoltageCornerMin = c;
+	dcvs.dcvsV3Config.coreVoltageCornerTarget = c;
+	dcvs.dcvsV3Config.coreVoltageCornerMax = c;
+	memset(&lat, 0, sizeof(lat));
+	lat.option = QNN_HTP_PERF_INFRASTRUCTURE_POWER_CONFIGOPTION_RPC_CONTROL_LATENCY;
+	lat.rpcControlLatencyConfig = 100;
+	memset(&poll, 0, sizeof(poll));
+	poll.option = QNN_HTP_PERF_INFRASTRUCTURE_POWER_CONFIGOPTION_RPC_POLLING_TIME;
+	poll.rpcPollingTimeConfig = QNN_HTP_PERF_INFRASTRUCTURE_POWER_CONFIG_MAX_RPC_POLLING_TIME;
+	CHECK(be->perf->setPowerConfig(be->power_id, cfg), "setPowerConfig");
+	printf("vote %s corner=%s dcvs=off mode=performance sleep=off rpc_polling_us=%u\n",
+	       be->name, perf, QNN_HTP_PERF_INFRASTRUCTURE_POWER_CONFIG_MAX_RPC_POLLING_TIME);
+	return 0;
+}
 
 /* The network's description, shared by both backends. */
 static struct {
@@ -338,6 +411,9 @@ static int run(struct backend *be, const struct opts *o, float **inputs, float *
  * reports the graph as failed to destroy. */
 static void close_backend(struct backend *be)
 {
+	if (be->perf != NULL)
+		be->perf->destroyPowerConfigId(be->power_id);
+	be->perf = NULL;
 	if (be->ctx != NULL && be->q.contextFree != NULL)
 		be->q.contextFree(be->ctx, NULL);
 	if (be->device != NULL && be->q.deviceFree != NULL)
@@ -355,13 +431,14 @@ static void close_backend(struct backend *be)
 static int usage(void)
 {
 	fprintf(stderr, "usage: qnnbench [--net mlp|conv] [--backends htp,cpu] [--iters N] "
-		"[--samples S] [--batch B] [--width K] [--layers L] [--hw H] [--channels C] [-v]\n");
+		"[--samples S] [--batch B] [--width K] [--layers L] [--hw H] [--channels C]\n"
+		"                [--perf svs|nom|turbo|max] [-v]\n");
 	return 2;
 }
 
 int main(int argc, char **argv)
 {
-	struct opts o = { "mlp", "htp,cpu", 100, 8, 64, 1024, 8, 56, 64, 0 };
+	struct opts o = { "mlp", NULL, "htp,cpu", 100, 8, 64, 1024, 8, 56, 64, 0 };
 	struct backend bes[2];
 	float **out[2], **inputs;
 	int nb = 0;
@@ -373,6 +450,7 @@ int main(int argc, char **argv)
 		if (v == NULL)
 			return usage();
 		if (!strcmp(a, "--net")) o.net = v;
+		else if (!strcmp(a, "--perf")) o.perf = v;
 		else if (!strcmp(a, "--backends")) snprintf(o.backends, sizeof(o.backends), "%s", v);
 		else if (!strcmp(a, "--iters")) o.iters = atoi(v);
 		else if (!strcmp(a, "--samples")) o.samples = atoi(v);
@@ -459,7 +537,8 @@ int main(int argc, char **argv)
 		out[nb] = malloc((size_t)(o.samples + 1) * sizeof(float *));
 		for (int s = 0; s <= o.samples; s++)
 			out[nb][s] = calloc(net.out_n, sizeof(float));
-		if (open_backend(be, o.verbose) || build(be) || run(be, &o, inputs, out[nb]))
+		if (open_backend(be, o.verbose) || (be->htp && o.perf != NULL && vote(be, o.perf)) ||
+		    build(be) || run(be, &o, inputs, out[nb]))
 			return 1;
 		close_backend(be);
 		nb++;

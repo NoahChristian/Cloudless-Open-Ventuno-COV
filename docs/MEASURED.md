@@ -16,6 +16,56 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-21, the NPU with a performance vote
+
+**Asked:** how much of the neural processing unit (NPU) the runtime's
+default leaves unused. The entry below, "the NPU on synthetic networks",
+made no vote. Same board, runtime and networks; `bench/npu/qnnbench.c`
+now takes `--perf svs|nom|turbo|max`, which votes through the Hexagon
+Tensor Processor (HTP) backend's performance interface, documented in
+Qualcomm's `QnnHtpPerfInfrastructure.h`: automatic clock and voltage
+scaling off, performance mode, sleep off, the core's and bus's voltage
+corners pinned to the one named, and the call path polling. Each vote is
+made after the device is opened and before the graph is built, and its
+identifier destroyed before the device is freed.
+
+NPU alone, 16-bit floating point, median of 50 and 30 inferences:
+
+| Vote | 8 3x3 convolutions, 56x56, 64 channels | | 8 fully connected 2048 to 2048, batch 256 | |
+|---|---|---|---|---|
+| | median ms | billion operations a second (GFLOP/s) | median ms | GFLOP/s |
+| none | 3.809 | 485.6 | 29.159 | 589.2 |
+| `svs` | 3.125 | 591.9 | 28.579 | 601.1 |
+| `nom` | 0.804 | 2301.3 | 6.157 | 2790.3 |
+| `turbo` | 0.672 | 2753.0 | 5.140 | 3342.6 |
+| `max` | 0.662 | 2794.2 | 4.999 | 3436.3 |
+
+Then at `max` against QNN's CPU backend, outputs compared:
+
+| Network | NPU median ms | NPU GFLOP/s | CPU median ms | NPU over CPU | Largest difference, relative |
+|---|---|---|---|---|---|
+| 8 3x3 convolutions, 56x56, 64 channels | 0.704 | 2628.9 | 72.721 | 103x | 1.0e-3 |
+| 8 fully connected 2048 to 2048, batch 256 | 5.011 | 3428.6 | 170.012 | 34x | 8.4e-4 |
+| 8 3x3 convolutions, 28x28, 256 channels | 2.066 | 3580.6 | 179.406 | 87x | 8.1e-4 |
+
+- **With no vote, the NPU runs about as at the lowest corner tried.**
+  From `nom` up it is 4.7 to 5.8 times faster than with no vote.
+- **The vote changes the speed and not the arithmetic**: each network's
+  largest difference from the CPU is the same at `max` as with no vote,
+  to every digit printed (0.0031793, 0.0035591, 0.0031863).
+- **Every run exited 0 with no error from the runtime**, and the board's
+  remote processors read `running` before and after.
+- **Not measured:** power drawn, and whether these clocks hold over a
+  sustained load. The runs were short; the first thermal zone read 37.9 to
+  38.6 C across them.
+
+Commands:
+
+```
+ADSP_LIBRARY_PATH=/usr/lib/dsp/cdsp ./qnnbench --net conv --hw 56 --channels 64 --layers 8 --iters 50 --samples 4 --backends htp --perf nom
+ADSP_LIBRARY_PATH=/usr/lib/dsp/cdsp ./qnnbench --net conv --hw 28 --channels 256 --layers 8 --iters 20 --samples 2 --perf max
+```
+
 ## 2026-12-21, image 0.6.14: every sample checked at 3.158 MHz, one channel and two
 
 **Asked:** whether the claim "no block lost, every sample's value checked"
@@ -104,8 +154,9 @@ what the CPU can do. Floating-point operations count two per multiply-add.
   0.38 ms that crossing takes was not measured.
 - **No power vote was made**, so the NPU ran at whatever clock the
   runtime's default chose; QNN's HTP performance settings may raise these
-  figures. No 8-bit integer graph was tried, which is the form the NPU is
-  fastest at.
+  figures. They did, by 4.7 to 5.8 times: "the NPU with a performance
+  vote", above. No 8-bit integer graph was tried, which is the form the
+  NPU is fastest at.
 
 Before the program freed its context, device and backend itself, the HTP
 backend printed errors at exit naming an undefined mutex handle and

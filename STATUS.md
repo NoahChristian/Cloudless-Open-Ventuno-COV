@@ -393,11 +393,13 @@ has been asked for the missing definitions, see
 | `cov.blocks` hands Python the converter's blocks as `covlink` reads them in C: every sample checked and no block lost from 10 kHz to 550 kHz, with a median delay from C to Python of 0.30 to 0.71 ms | Ventuno Q | [2026-12-20, the converter's blocks in Python, read in C](docs/MEASURED.md#2026-12-20-the-converters-blocks-in-python-read-in-c) |
 | A consumer slower than the converter falls behind into `covlink`'s queue and catches up with nothing lost; past the queue it loses only its own blocks, counted, while the link stays lossless and the MCU drops none | Ventuno Q | [2026-12-20, the converter's blocks in Python, read in C](docs/MEASURED.md#2026-12-20-the-converters-blocks-in-python-read-in-c) |
 | The NPU runs a network built at run time through the C API of Qualcomm AI Engine Direct (QNN), as the ordinary user with no container: synthetic fully connected and 3x3 convolution networks in 16-bit floating point at 335 to 589 billion floating-point operations a second (GFLOP/s), 3.5x to 18x QNN's own CPU backend, with outputs agreeing to about 0.1%; a batch-1 network of 0.0005 GFLOP was slower on the NPU | Ventuno Q | [2026-12-21, the NPU on synthetic networks](docs/MEASURED.md#2026-12-21-the-npu-on-synthetic-networks) |
+| With a performance vote through the HTP backend's documented interface, the NPU runs the same networks 4.7 to 5.8 times faster than with none: up to 3580.6 GFLOP/s, 34x to 103x QNN's CPU backend, with outputs identical in their difference from the CPU | Ventuno Q | [2026-12-21, the NPU with a performance vote](docs/MEASURED.md#2026-12-21-the-npu-with-a-performance-vote) |
 
 **Python, and the NPU: in progress.** Done: the package, the block
 reader, and the NPU on synthetic networks through Qualcomm's closed
-runtime, which each user installs. Not yet: a power vote or an 8-bit
-graph on the NPU; artificial intelligence (AI) on open runtimes; and the
-end-to-end measurement, which needs a camera on the board.
+runtime, which each user installs, with and without a performance vote.
+Not yet: an 8-bit graph on the NPU, its power drawn, and a sustained
+load; artificial intelligence (AI) on open runtimes; and the end-to-end
+measurement, which needs a camera on the board.
 
 See [`docs/PLAN.md`](docs/PLAN.md) for the order and the gates.
