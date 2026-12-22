@@ -16,6 +16,41 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-21, release v0.6.14: rebuilt the same, flashed as released
+
+**Asked:** whether the image and wheel published as release v0.6.14 come
+from this source, and whether the released image is the one the board ran.
+
+**The image.** `west build -p always` twice, into two empty folders, from
+commit `7459c5b`, with `SOURCE_DATE_EPOCH=1797900074` (the commit time of
+`13776b1`, the last change to `mcu/`, `shared/`, `boards/`, `zephyr/` and
+`west.yml`): both `zephyr.bin` 118756 bytes, SHA-256
+`1980615ec32061a03b35a21ba252a2b14842bcc2de4ae1cd1e85952af1bf2c7a`. Against
+the image the board checks above ran (`a5ffdadd…f781`), 7 bytes differ,
+all in the whoami `built` string, now `Dec 22 2026 00:41:14`: the compiler
+takes `__DATE__` and `__TIME__` from `SOURCE_DATE_EPOCH`. The image's
+printable strings hold no path, user or host name. Not shown: the same
+build on another computer.
+
+**The wheel.** `covlinkbuild.py --dynamic` then `covwheel.py wheel`,
+twice: `covlink` `a8f01d70…71c2f0` and the wheel
+`972d19d4963441bf850467a5a6513c4603ce5326656586f188c2af0dbaa12179` both
+times, the wheel the board already had installed.
+
+**On the board.** `cov-mcu-0.6.14.covimg`, the release asset itself, signed
+over `1980615e…2c7a`, was flashed over the image above: read back matching,
+`whoami` after 1.1 s, kept, Linux's session unbroken. Then, with the sine
+still on A3 and the resistors on A0 and A1:
+
+| Check | Result |
+|---|---|
+| `mcuwhoami --count 3` | 3 of 3 parsed with the token |
+| `handshake blocks`, `handshake idle --sec 5` | both pass |
+| `blocks run --pins A3 --rate 3158000 --seconds 5` | LOSSLESS, 47849 blocks |
+| triangle on A0 at 500 kHz, `blocks run --pins A0 --rate 1000000 --seconds 3` | LOSSLESS, `shape=checked`, `bad_shape=0` |
+| `blocks run --rate 1000000 --seconds 2`, 0.6.13's form | LOSSLESS; `acqstream release` turns the DAC off |
+| `gpio` mode, write and read on D7 and D8 | each reply as asked; D8 followed its own pulls, not D7: the jumper had been taken off, so D7 driving D8 was not repeated |
+
 ## 2026-12-21, image 0.6.14: a 1 MHz sine on A3
 
 **Board:** as in "image 0.6.14: D7 and D8 through the gpio verb" below.

@@ -16,7 +16,9 @@ Open firmware and a faster, cloud-free link for the Arduino Ventuno Q
   flashing that reads each image back and reverts it by itself if it fails
   a health check. No Arduino Cloud, no App Lab, no containers.
 - **Start at:** [`QUICKSTART.md`](QUICKSTART.md). Its first section needs no
-  board.
+  board. The [releases](https://github.com/NoahChristian/Cloudless-Open-Ventuno-COV/releases)
+  carry a signed image and the `cov` wheel, so the board needs no
+  toolchain and no key of your own.
 
 ## What this is
 
@@ -106,14 +108,17 @@ gate for each phase.
   not Arduino's firmware. [`QUICKSTART.md`](QUICKSTART.md), "back up,
   flash, go back", takes the backups, saves the first rollback, and has
   the steps back to Arduino.
-- **The flasher accepts only images signed by the key in `keys/`.** To
-  flash an image you built, make your own pair with
-  `python tools/mcuimg.py keygen` and replace the public key there, as the
-  same section shows. No signed images are published yet.
-- **The analog stream reads the board's own test signal.** Every
-  acquisition drives A0, and A1 with two channels, from the
-  digital-to-analog converter (DAC) with a known triangle, so nothing may be
-  connected to those pins and no outside signal can be measured yet.
+- **The flasher accepts only images signed by the key in `keys/`.** A
+  release image is signed with it. To flash an image you built, make your
+  own pair with `python tools/mcuimg.py keygen` and replace the public key
+  there, as the same section shows; release images then stop being
+  accepted until the project's key is put back.
+- **Inputs are 0 to 3.3 V, and A0 and A1 carry the test signal when it
+  runs.** From image 0.6.14 a collection names its pins and leaves the
+  digital-to-analog converter (DAC) alone, so an outside signal can be
+  measured: a 1 MHz sine on A3 came through at its own frequency. Only an
+  acquisition in the form before 0.6.14 still drives A0, and A1 with two
+  channels, with the triangle, so nothing else may drive those pins then.
 - **Closed parts remain.** The DSP's runtime, the NPU libraries and the
   GPU's microcode are Qualcomm's; [`LEDGER.md`](LEDGER.md) names each one
   and what it costs.

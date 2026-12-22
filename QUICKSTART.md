@@ -126,6 +126,44 @@ Lab do not run. The steps below take a board from stock to this image and
 back. How the flasher works is in
 [`docs/notes/mcu/flash.md`](docs/notes/mcu/flash.md).
 
+### From a release: no toolchain and no key
+
+Each release on GitHub carries the image signed with this project's key,
+the `cov` wheel, `THIRD-PARTY-NOTICES.txt` and `SHA256SUMS`. With one, skip
+steps 1 and 2, and use the public key `keys/mcu-sketch-p256.pub.pem` as the
+repository ships it:
+
+```sh
+gh release download v0.6.14 -R NoahChristian/Cloudless-Open-Ventuno-COV
+sha256sum -c SHA256SUMS
+```
+
+Then step 3, and steps 4 and 5 with `cov-mcu-0.6.14.covimg` in place of
+`cov-mcu.covimg` and the wheel from the release in place of one built here.
+
+**To check a release image against its source,** build it as step 1 does,
+from the tag, with `SOURCE_DATE_EPOCH` set to the time the release notes
+give. That value is what the image's whoami `built` field reports, and the
+only part of the build the source does not fix:
+
+```sh
+west init -m https://github.com/NoahChristian/Cloudless-Open-Ventuno-COV --mr v0.6.14 .
+west update && west packages pip --install && west patch apply
+SOURCE_DATE_EPOCH=1797900074 west build -b ventunoq_mcu -d build/mcu cloudless-open-ventuno/mcu
+sha256sum build/mcu/zephyr/zephyr.bin
+python cloudless-open-ventuno/tools/mcuimg.py verify \
+    --pub cloudless-open-ventuno/keys/mcu-sketch-p256.pub.pem cov-mcu-0.6.14.covimg
+```
+
+The two SHA-256 values match when the build is the same: `verify` prints
+the hash of the image the signature covers. The signature itself differs
+on every signing, so compare that hash, not the `.covimg` file's. Two
+clean builds on the computer that made the release matched; a build on
+another computer, with the same SDK, has not yet been compared. The wheel
+needs no epoch: `python/covwheel.py` fixes every time stamp in it. The
+`covlink` inside it depends on the aarch64 gcc that builds it, so a wheel
+built with another version can differ there.
+
 ### 1. Build the image
 
 In an empty folder, with Python, `west` (`pip install west`) and the
