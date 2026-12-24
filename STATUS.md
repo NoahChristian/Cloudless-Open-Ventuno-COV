@@ -407,8 +407,9 @@ reader, and the NPU on synthetic networks through Qualcomm's closed
 runtime, which each user installs: 16-bit and 8-bit, with and without a
 performance vote, its power, and eight minutes at full clock. Language
 models of 0.8, 4 and 9 billion parameters run on the NPU through llama.cpp,
-an open runtime, from Arduino's image. Not yet: llama.cpp's NPU backend built here, and a
-model through Qualcomm's closed runtime. The camera-fed end-to-end
-measurement the plan names needs a camera this bench does not have.
+an open runtime, from Arduino's image. Not yet: llama.cpp's NPU backend
+built here, and a model through Qualcomm's closed runtime. The camera-fed
+end-to-end measurement the plan names needs a camera this bench does not
+have.
 
 See [`docs/PLAN.md`](docs/PLAN.md) for the order and the gates.

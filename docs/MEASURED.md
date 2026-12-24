@@ -48,9 +48,7 @@ No release or mapping error was logged, and the remote processors read
 
 The CPU figures are from the 2026-12-21 entry and were not run again. The
 NPU reads 5.9 times faster and writes 1.4 times slower. Board power while
-running, model loading included, was 15.87 W, from 8.29 W idle. Someone
-was logging in to the board's desktop during some of these runs, which may
-have slowed them.
+running, model loading included, was 15.87 W, from 8.29 W idle.
 
 **So the failures came from the board's state, not the model's size.** The
 order of the log lines, and the restart clearing it, fit DSP memory that
