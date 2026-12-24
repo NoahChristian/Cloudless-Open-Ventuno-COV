@@ -151,7 +151,11 @@ against the CPU's faster setting, 4 threads:
 |---|---|---|---|---|
 | 0.8 billion parameters | 390.9 | 160.9 | 12.0 | 32.7 |
 | 4 billion | 115.8 | 29.5 | 5.2 | 7.9 |
-| 9 billion | 63.1 in one short test; loaded once in seven attempts | 14.7 | 3.07 in one short test | 4.5 |
+| 9 billion, split over two NPU sessions | 85.9 | 14.7 | 3.2 | 4.5 |
+
+On a board that had been up for days, the 9-billion model failed to load on
+the NPU in six attempts of seven; after a restart it loaded in eight of
+eight ([`MEASURED.md`](MEASURED.md#2026-12-24-the-9b-on-the-npu-after-a-restart-eight-loads-of-eight)).
 
 | Engine | Closed parts |
 |---|---|

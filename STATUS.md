@@ -399,15 +399,15 @@ has been asked for the missing definitions, see
 | Held busy, the NPU adds 1.8 W to the board's input power with no vote, 8.3 W in 16-bit at `max` and 10.2 W in 8-bit at `max`: 27.4, 18.0 and 4.4 mJ an inference on one network | Ventuno Q | [2026-12-21, the NPU in 8-bit integers](docs/MEASURED.md#2026-12-21-the-npu-in-8-bit-integers-its-power-and-eight-minutes-at-full-clock) |
 | Eight minutes in 8-bit at `max`, with the fan at 40%, held its rate to within 0.31%, with the NPU's own sensors at 44.9 to 46.8 C | Ventuno Q | [2026-12-21, the NPU in 8-bit integers](docs/MEASURED.md#2026-12-21-the-npu-in-8-bit-integers-its-power-and-eight-minutes-at-full-clock) |
 | A language model, Qwen3.5-0.8B with 4-bit weights, runs on the NPU through llama.cpp's own Hexagon backend in Arduino's runner image, with no QNN: it reads a 512-token prompt at 391 tokens a second against 161 on 4 CPU threads, and writes at 12.0 tokens a second against 32.7 | Ventuno Q | [2026-12-21, a language model through llama.cpp](docs/MEASURED.md#2026-12-21-a-language-model-on-the-npu-and-the-cpu-through-llamacpp) |
-| At 4 billion parameters the NPU reads a prompt 3.9 times faster than 4 CPU threads, 115.8 against 29.5 tokens a second, and writes 1.5 times slower, 5.2 against 7.9; a 9-billion-parameter model ran on the CPU at 14.7 and 4.5, and loaded on the NPU once in seven attempts | Ventuno Q | [2026-12-21, larger language models](docs/MEASURED.md#2026-12-21-larger-language-models-through-llamacpp-4b-and-9b-and-what-each-answered) |
+| At 4 billion parameters the NPU reads a prompt 3.9 times faster than 4 CPU threads, 115.8 against 29.5 tokens a second, and writes 1.5 times slower, 5.2 against 7.9; a 9-billion-parameter model ran on the CPU at 14.7 and 4.5 | Ventuno Q | [2026-12-21, larger language models](docs/MEASURED.md#2026-12-21-larger-language-models-through-llamacpp-4b-and-9b-and-what-each-answered) |
+| At 9 billion parameters, split over two NPU sessions, the NPU reads a prompt at 85.9 tokens a second and writes at 3.2, against 14.7 and 4.5 on 4 CPU threads; it loaded on eight tries of eight after a restart, and on one of seven before it | Ventuno Q | [2026-12-24, the 9B after a restart](docs/MEASURED.md#2026-12-24-the-9b-on-the-npu-after-a-restart-eight-loads-of-eight) |
 
 **Python, and the NPU: in progress.** Done: the package, the block
 reader, and the NPU on synthetic networks through Qualcomm's closed
 runtime, which each user installs: 16-bit and 8-bit, with and without a
 performance vote, its power, and eight minutes at full clock. Language
-models of 0.8 and 4 billion parameters run on the NPU through llama.cpp,
-an open runtime, from Arduino's image; one of 9 billion loaded there once
-in seven attempts. Not yet: llama.cpp's NPU backend built here, and a
+models of 0.8, 4 and 9 billion parameters run on the NPU through llama.cpp,
+an open runtime, from Arduino's image. Not yet: llama.cpp's NPU backend built here, and a
 model through Qualcomm's closed runtime. The camera-fed end-to-end
 measurement the plan names needs a camera this bench does not have.
 

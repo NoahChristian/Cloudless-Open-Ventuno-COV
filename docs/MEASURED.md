@@ -16,6 +16,47 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-24, the 9B on the NPU after a restart: eight loads of eight
+
+**Asked:** whether the 9-billion-parameter model's failure to load on the
+NPU, six of seven attempts in the entry "2026-12-21, larger language models
+through llama.cpp", came from the model or from the state the board was in.
+
+**Before the restart** the board had been up 4 days 20 hours. Its kernel
+log held 14 failed releases of DSP memory (`unmmap pt … ERROR`), all on
+2026-12-22 from 02:43 to 03:41, and every `failed to map buffer` line came
+after them. A test program that maps 256 MiB buffers for the DSP until one
+is refused, or until it has mapped 14, stopped at 2, in both runs. After
+the restart it mapped all 14, in all three runs.
+
+**After the restart,** boot `b803c141…`, kernel `6.8.0-1093-qcom`, the
+same model file (its SHA-256 checked again after a new download), the same
+runtime image and wrapper, two NPU sessions (`GGML_HEXAGON_NDEV=2`,
+`-dev HTP0/HTP1 -ngl 99`), first load 8 minutes or less after start-up:
+
+- **Seven short runs** (`-p 64 -n 16 -r 1`), each a new container and a new
+  load: seven loaded, in 13 to 16 s a run. Reading 66.75 to 68.49 tokens a
+  second; writing 2.47 to 3.27.
+- **The full benchmark** (`-p 512 -n 128 -r 3`) loaded as the eighth.
+
+No release or mapping error was logged, and the remote processors read
+`running` throughout.
+
+| Model | NPU, reading a 512-token prompt | NPU, writing 128 | CPU 4 threads, reading | CPU 4 threads, writing |
+|---|---|---|---|---|
+| 9B | 85.94 ± 0.07 | 3.19 ± 0.05 | 14.65 ± 2.85 | 4.46 ± 0.01 |
+
+The CPU figures are from the 2026-12-21 entry and were not run again. The
+NPU reads 5.9 times faster and writes 1.4 times slower. Board power while
+running, model loading included, was 15.87 W, from 8.29 W idle. Someone
+was logging in to the board's desktop during some of these runs, which may
+have slowed them.
+
+**So the failures came from the board's state, not the model's size.** The
+order of the log lines, and the restart clearing it, fit DSP memory that
+was never released. Which program left it, and whether the fault is the
+driver's, was not traced; it did not come back in these eight loads.
+
 ## 2026-12-24, image 0.6.14: round trips timed again as the board ships
 
 **Asked:** what a round trip takes with Linux's deep idle left as the board
@@ -101,7 +142,9 @@ power while running, model loading included, was 16.33 W on the NPU and
 15.23 W on 4 CPU threads for the 4B, and 14.87 W on 4 CPU threads for the
 9B, from 8.4 to 9.1 W idle.
 
-**The 9B on the NPU.** One NPU session did not load it: llama.cpp gives
+**The 9B on the NPU.** (Loaded on eight tries of eight after a restart:
+"2026-12-24, the 9B on the NPU after a restart: eight loads of eight".)
+One NPU session did not load it: llama.cpp gives
 each session 3,355,443,200 bytes (3.1 GiB), smaller than the model.
 Split across two sessions (`GGML_HEXAGON_NDEV=2`, `-dev HTP0/HTP1`), it
 loaded once and ran a short test, reading 64 tokens at 63.10 tokens a
