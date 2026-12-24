@@ -401,13 +401,15 @@ has been asked for the missing definitions, see
 | A language model, Qwen3.5-0.8B with 4-bit weights, runs on the NPU through llama.cpp's own Hexagon backend in Arduino's runner image, with no QNN: it reads a 512-token prompt at 391 tokens a second against 161 on 4 CPU threads, and writes at 12.0 tokens a second against 32.7 | Ventuno Q | [2026-12-21, a language model through llama.cpp](docs/MEASURED.md#2026-12-21-a-language-model-on-the-npu-and-the-cpu-through-llamacpp) |
 | At 4 billion parameters the NPU reads a prompt 3.9 times faster than 4 CPU threads, 115.8 against 29.5 tokens a second, and writes 1.5 times slower, 5.2 against 7.9; a 9-billion-parameter model ran on the CPU at 14.7 and 4.5 | Ventuno Q | [2026-12-21, larger language models](docs/MEASURED.md#2026-12-21-larger-language-models-through-llamacpp-4b-and-9b-and-what-each-answered) |
 | At 9 billion parameters, split over two NPU sessions, the NPU reads a prompt at 85.9 tokens a second and writes at 3.2, against 14.7 and 4.5 on 4 CPU threads; it loaded on eight tries of eight after a restart, and on one of seven before it | Ventuno Q | [2026-12-24, the 9B after a restart](docs/MEASURED.md#2026-12-24-the-9b-on-the-npu-after-a-restart-eight-loads-of-eight) |
+| A 35-billion-parameter language model, Qwen4-35B-A3B with 4-bit weights, runs on the DSP's vector unit and 4 CPU cores with a DSP library built by upstream clang and nothing from Qualcomm's SDK; it writes 11.3 to 15.4 tokens a second against 2.2 to 2.7 for the same engine on the CPU, from an added M.2 drive | Ventuno Q | [2026-12-24, a 35-billion-parameter model](docs/MEASURED.md#2026-12-24-a-35-billion-parameter-model-on-the-dsps-vector-unit-with-open-tools) |
 
 **Python, and the NPU: in progress.** Done: the package, the block
 reader, and the NPU on synthetic networks through Qualcomm's closed
 runtime, which each user installs: 16-bit and 8-bit, with and without a
 performance vote, its power, and eight minutes at full clock. Language
 models of 0.8, 4 and 9 billion parameters run on the NPU through llama.cpp,
-an open runtime, from Arduino's image. Not yet: llama.cpp's NPU backend
+an open runtime, from Arduino's image, and one of 35 billion on the DSP's
+vector unit with open tools only. Not yet: llama.cpp's NPU backend
 built here, and a model through Qualcomm's closed runtime. The camera-fed
 end-to-end measurement the plan names needs a camera this bench does not
 have.

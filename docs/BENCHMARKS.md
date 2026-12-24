@@ -157,7 +157,24 @@ On a board that had been up for days, the 9-billion model failed to load on
 the NPU in six attempts of seven; after a restart it loaded in eight of
 eight ([`MEASURED.md`](MEASURED.md#2026-12-24-the-9b-on-the-npu-after-a-restart-eight-loads-of-eight)).
 
+**A larger model on the DSP's vector unit, with open tools only.**
+Qwen4-35B-A3B, 35 billion parameters of which about 3 billion are used for
+each token, 4-bit weights, through `hexagon-qwen4-v75`, built with upstream
+clang and nothing from Qualcomm's software development kit (SDK). It runs
+from an added M.2 drive. Tokens a second over four prompts, against the same
+engine on the CPU:
+
+| | DSP vector unit and 4 CPU cores | 4 CPU cores |
+|---|---|---|
+| Writing | 11.3 to 15.4 | 2.2 to 2.7 |
+| Reading a prompt of 39 to 63 tokens | 16.3 to 19.1 | 8.9 to 10.0 |
+
+It is a different model and engine from the table above, so the two do not
+compare the hardware. Evidence:
+[`MEASURED.md`](MEASURED.md#2026-12-24-a-35-billion-parameter-model-on-the-dsps-vector-unit-with-open-tools).
+
 | Engine | Closed parts |
 |---|---|
+| DSP vector unit through hexagon-qwen4-v75 | the DSP firmware |
 | NPU through QNN | QNN's libraries, under Qualcomm's AI Stack License, and the DSP firmware |
 | NPU through llama.cpp | the DSP firmware; building llama.cpp's DSP half needs Qualcomm's Hexagon SDK, not done here |

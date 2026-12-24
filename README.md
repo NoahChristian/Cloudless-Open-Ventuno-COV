@@ -14,7 +14,9 @@ Open firmware and a faster, cloud-free link for the Arduino Ventuno Q
   held off, and 12 to 20 times as the board ships; an analog input
   streamed to Linux with every block numbered and checked; and signed
   flashing that reads each image back and reverts it by itself if it fails
-  a health check. No Arduino Cloud, no App Lab, no containers.
+  a health check; and a 35-billion-parameter language model run on the
+  board's signal processor with open tools only. No Arduino Cloud, no App
+  Lab, no containers.
 - **Start at:** [`QUICKSTART.md`](QUICKSTART.md). Its first section needs no
   board. The [releases](https://github.com/NoahChristian/Cloudless-Open-Ventuno-COV/releases)
   carry a signed image and the `cov` wheel, so the board needs no
@@ -87,11 +89,26 @@ the converters take turns on one channel: every block arrives, but 940 of
 signal's steps land inside the samples. A test signal that no sample catches
 mid-step is still to come.
 
+### A language model on the board
+
+Tokens a second, with 4-bit weights. The models and engines differ between
+rows, so compare within a row, not down the table.
+
+| Model | Runs on | What it needs | Writing | Writing, same engine on the CPU |
+|---|---|---|---|---|
+| Qwen4, 35 billion parameters, about 3 billion used for each token | the DSP's vector unit and 4 CPU cores | open tools only: upstream clang, no Qualcomm kit; an added M.2 drive | 11.3 to 15.4 | 2.2 to 2.7 |
+| Qwen3.5, 4 billion | the DSP as a neural processing unit (NPU), through llama.cpp | Arduino's container image | 5.2 | 7.9 |
+| any | the DSP's matrix unit | Qualcomm's software development kit (SDK) | not measured, see [`docs/HMX.md`](docs/HMX.md) | |
+
+Both measured rows still run on Qualcomm's closed DSP firmware. The commands and
+conditions are in
+[`docs/BENCHMARKS.md`](docs/BENCHMARKS.md#the-neural-processing-unit-npu).
+
 **Status:** Phases 0 to 6 passed. Phase 7, a second link over the GPIO
 lines, closed as not possible on this board. Phase 8, the compute engines,
 closed with the DSP's matrix unit unmeasured; why is
 [`docs/HMX.md`](docs/HMX.md). The last section of the plan, Python and the
-neural processing unit (NPU), is in progress. The NPU runs synthetic 8-bit
+NPU, is in progress. The NPU runs synthetic 8-bit
 networks at up to 18.3 trillion operations a second, through Qualcomm's
 closed runtime, which you install yourself. Through llama.cpp, an open
 runtime, run from Arduino's container image, it reads a 4-billion-parameter
@@ -132,7 +149,7 @@ answer 1.5 times slower
   GPU's microcode are Qualcomm's; [`LEDGER.md`](LEDGER.md) names each one
   and what it costs.
 - **The DSP's matrix unit stays closed.** Running it needs two headers found
-  only in Qualcomm's software development kit (SDK);
+  only in Qualcomm's SDK;
   [`qualcomm/fastrpc#451`](https://github.com/qualcomm/fastrpc/issues/451)
   asks Qualcomm to publish them, and [`docs/HMX.md`](docs/HMX.md) says why
   they matter.

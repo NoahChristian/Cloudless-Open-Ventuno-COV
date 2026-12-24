@@ -176,6 +176,7 @@ repository adds its own exceptions.
 | `FITNESS` | MIT License text, as above |
 | `HOLDERS` | MIT License text, as above |
 | `IMPLIED` | MIT License text, as above |
+| `JSON` | JavaScript object notation: a plain-text format for structured data |
 | `KIND` | MIT License text, as above |
 | `LIABLE` | MIT License text, as above |
 | `LIMITED` | MIT License text, as above |

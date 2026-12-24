@@ -16,6 +16,95 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-24, a 35-billion-parameter model on the DSP's vector unit, with open tools
+
+**Asked:** whether a language model runs on the DSP with nothing from
+Qualcomm's Hexagon software development kit (SDK), and how fast against the
+same engine on the CPU.
+
+**It does, writing 11.3 to 15.4 tokens a second against 2.2 to 2.7 on the
+CPU.** The DSP's matrix unit was left out of both programs.
+
+**Board:** Ventuno Q, kernel `6.8.0-1093-qcom`, restarted just before, MCU
+image 0.6.14, the fan under Linux's control. The model is on an added drive,
+which the stock board does not have: a 2-terabyte Sandisk Optimus 7100M in
+the M.2 slot, ext4, with a heatsink.
+
+**Engine:** [`zenodante/hexagon-qwen4-v75`](https://github.com/zenodante/hexagon-qwen4-v75),
+MIT, at `d3d965e4f`, unmodified. Its Linux program ran as the login user, in
+an unsigned DSP session. Built on the bench computer:
+
+```
+clang --target=hexagon -mv75 -mhvx -mhvx-length=128b -mhvx-ieee-fp \
+  -DN_HVX_THREADS=4 -O3 -fPIC -ffreestanding -fno-builtin \
+  -c src/qwen4_skel.c -o skel.o                       # upstream clang 21.1.8
+ld.lld -shared -T src/hexagon_skel.lds -soname libqwen4_skel.so \
+  -o libqwen4_skel.so skel.o
+aarch64-linux-gnu-gcc -O3 -DQ4_LINUX_NPU -march=armv8.2-a+fp16+dotprod \
+  src/qwen4_engine.c -lm -ldl -lpthread -o qwen4_ventuno        # GCC 11.4
+```
+
+`Q4_EXPERIMENTAL_HMX`, which adds the matrix unit, is not defined. SHA-256:
+`libqwen4_skel.so` `529ff6fb…d30a`, `qwen4_ventuno` `cad80ada…da0d`.
+
+**Model:** Qwen4-35B-A3B, a mixture of 256 experts a layer of which 8 are
+used for each token, in 4-bit weights:
+[`mlx-community/Qwen4-35B-A3B-oQ4e-mtp`](https://huggingface.co/mlx-community/Qwen4-35B-A3B-oQ4e-mtp),
+Apache-2.0, revision `b2ba2a33a33b9885ec2795ad418bcf54735499d1`. Each
+downloaded file matched its
+published hash. The engine's own scripts repacked it, without its image
+part, and each packed file's hash was checked again on the drive.
+
+**Runs:** the engine's four benchmark prompts, up to 120 tokens each, a new
+process each time:
+
+```
+qwen4_ventuno --dir packed --dense qwen4_dense_q4.bin --chat --gen 120 \
+  --prompt "…" --threads 4 --cache-mb 2100 --t2-mb 4096 --mtp 2 --spec-p 2 \
+  --npu            # left out for the CPU, which ran under taskset -c 0-3
+```
+
+`--npu` shares the work between the DSP and four CPU cores; it is not the
+DSP alone. `--mtp 2` drafts up to two tokens ahead and checks them. Tokens a
+second:
+
+| Prompt | DSP and CPU, writing, two rounds | CPU, writing | DSP and CPU, reading | CPU, reading |
+|---|---|---|---|---|
+| A tool call in JSON, 63 tokens | 15.41, 15.20 | 2.71 | 19.1 | 10.0 |
+| A ring buffer in C, 42 tokens | 13.23, 13.27 | 2.27 | 17.3 | 9.2 |
+| An explanation in English, 39 tokens | 11.30, 11.35 | 2.37 | 16.4 | 8.9 |
+| An explanation in Chinese, 45 tokens | 12.18, 12.07 | 2.19 | 18.3 | 9.5 |
+
+The CPU column is one round, at the best of the settings tried: without
+drafting and without the core pinning it wrote 1.85 to 2.15. On the C
+prompt, cut to 60 tokens and with 4 experts, 6 and 8 threads were slower
+than 4. This is this engine's CPU path, not the fastest a CPU could do.
+
+**The engine's faster setting changed an answer, so it is not used above.**
+Its benchmark passes `--top-k 4 --eq4`, which uses 4 experts a token, not 8.
+With that, the DSP answered the JSON prompt by saying it had no such tool, in
+each of its six runs; with all 8 it wrote the correct call, as the CPU did
+with either. The setting read prompts faster, 22 to 26 tokens a second, and
+wrote 12.4 to 14.8, with one run at 4.4, the first after the restart.
+
+**The answers can change from run to run.** The DSP and the CPU compute an
+expert with different arithmetic, and the number of experts that fit in the
+DSP's memory was 1,226 in some runs and 1,225 in others. Of the eight
+prompt pairs, four at each setting, the three with the same count gave the
+same text; of the five with different counts, one did.
+
+**Not shown:** how good the answers are, beyond the JSON call and that the
+others start sensibly; long prompts; power. The DSP's own firmware is
+Qualcomm's and closed. An earlier round was stopped by the script that ran
+it, not by the engine, and gave no figures.
+
+**The drive,** read and written past Linux's cache with `fio` 3.36, 5 s a
+test, queue of 8: 4,994 MB/s reading and 3,736 MB/s writing in 1 MiB blocks;
+4,816 MB/s in 1,728 KiB random reads, the size of one expert, four at a time.
+Deeper queues and four readers at once stayed below 4,700 MB/s, on a link
+running at the full rate and width both ends support. The drive's box says 7,200; what limits
+it here was not found.
+
 ## 2026-12-24, the 9B on the NPU after a restart: eight loads of eight
 
 **Asked:** whether the 9-billion-parameter model's failure to load on the
@@ -64,11 +153,11 @@ ships, on the current image. The published figures were one run on image
 **Board:** Ventuno Q, kernel `6.8.0-1093-qcom`, up 4 days 20 hours, the
 desktop session idle; the MCU on image 0.6.14 (SHA-256 `1980615e…2c7a`),
 the digital-to-analog converter off, `arduino-router` stopped. **Tool:**
-`cov` 0.2.5, run as the login µser:
+`cov` 0.2.5, run as the login user:
 
 ```
-cov µsblink latency --sizes 1,224 --iters 1000                       # 20 runs
-cov µsblink latency --sizes 1,16,64,128,192,224,512,1000 --iters 1000   # 5 runs
+cov usblink latency --sizes 1,224 --iters 1000                       # 20 runs
+cov usblink latency --sizes 1,16,64,128,192,224,512,1000 --iters 1000   # 5 runs
 ```
 
 Every echo in all 25 runs came back intact.
@@ -94,7 +183,7 @@ microseconds; each run gives one median:
 | 512 B | 263.0 | 247.6 | 1929.7 |
 | 1000 B | 496.0 | 278.1 | 2420.2 |
 
-**A run is µsually fast and now and then slow.** Most medians at 224 bytes
+**A run is usually fast and now and then slow.** Most medians at 224 bytes
 fall between 210 and 280 µs; a few fall between 1.6 and 2.3 ms, which is
 the size of the 1.45 to 1.76 ms exit times Linux lists for its two deep
 idle states. The 0.3.3 figure at 224 bytes looks like one of the slow
