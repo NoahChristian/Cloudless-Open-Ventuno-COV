@@ -100,8 +100,9 @@ rows, so compare within a row, not down the table.
 | Qwen3.5, 4 billion | the DSP as a neural processing unit (NPU), through llama.cpp | Arduino's container image | 5.2 | 7.9 |
 | any | the DSP's matrix unit | Qualcomm's software development kit (SDK) | not measured, see [`docs/HMX.md`](docs/HMX.md) | |
 
-Both measured rows still run on Qualcomm's closed DSP firmware. The commands and
-conditions are in
+The 35-billion model read a 2,632-token document in 73 seconds, 3.8 times
+faster than the CPU and for a third of the energy. Both measured rows still
+run on Qualcomm's closed DSP firmware. The commands and conditions are in
 [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md#the-neural-processing-unit-npu).
 
 **Status:** Phases 0 to 6 passed. Phase 7, a second link over the GPIO

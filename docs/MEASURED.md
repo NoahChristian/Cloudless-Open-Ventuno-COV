@@ -16,6 +16,45 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-24, the 35-billion-parameter model on a long prompt, and its power
+
+**Asked:** how fast the model in the entry below reads a document instead of
+one question, and what it costs in energy.
+
+**On the DSP and 4 CPU cores it read 2,632 tokens in 73 s, 3.8 times faster
+than on the CPU, for a third of the energy.** Same board, start-up, programs,
+model and settings as the entry below, all 8 experts.
+
+**Prompts:** the long one asks for a one-paragraph summary of the first
+7,313 characters of this project's `docs/ARCHITECTURE.md` with link targets
+removed (SHA-256 of the prompt `306de2c5…95e0`). The short ones, 45 tokens,
+ask for a 300-word explanation. **Power** is the whole board's input, read
+from the INA232 monitor every 0.1 s and averaged over each phase; idle is the
+10 s before each run, 11.4 to 12.1 W with the desktop session open.
+
+| | DSP and 4 CPU cores | 4 CPU cores |
+|---|---|---|
+| Reading 2,632 tokens, tokens a second | 36.0, 36.4 | 9.6 |
+| its power | 19.7 W | 16.2 W |
+| energy a token, whole board | 0.54 to 0.55 J | 1.68 J |
+| Writing after a 45-token prompt, tokens a second | 12.0 to 12.4, four runs of five | 2.1 |
+| its power | 21.2 to 21.3 W | 16.1 W |
+| energy a token, whole board | 1.7 to 1.8 J | 7.5 J |
+| Writing after the long prompt, tokens a second | 9.95, 9.96 | 1.7 |
+
+The DSP runs wrote 255 tokens after the short prompt and 119 after the long
+one; the CPU, one run each, wrote 127 and 31. Both long DSP runs gave the
+same text. Its first 119 tokens, all that was asked for, describe the
+document correctly.
+
+**One run of the five was slow, and why was not found.** The first short run
+wrote 5.97 tokens a second at 17.2 W. It spent 97 ms a token waiting for
+experts from the drive, against 11 to 12 ms in the other four. A new prompt
+straight afterwards ran at full speed, and so did a run after six idle
+minutes, so neither explains it alone.
+
+The drive reached 54 °C and the board's hottest sensor 47 °C.
+
 ## 2026-12-24, a 35-billion-parameter model on the DSP's vector unit, with open tools
 
 **Asked:** whether a language model runs on the DSP with nothing from
@@ -51,9 +90,8 @@ aarch64-linux-gnu-gcc -O3 -DQ4_LINUX_NPU -march=armv8.2-a+fp16+dotprod \
 used for each token, in 4-bit weights:
 [`mlx-community/Qwen4-35B-A3B-oQ4e-mtp`](https://huggingface.co/mlx-community/Qwen4-35B-A3B-oQ4e-mtp),
 Apache-2.0, revision `b2ba2a33a33b9885ec2795ad418bcf54735499d1`. Each
-downloaded file matched its
-published hash. The engine's own scripts repacked it, without its image
-part, and each packed file's hash was checked again on the drive.
+downloaded file matched its published hash. The engine's own scripts
+repacked it, without its image part, and each packed file's hash was checked again on the drive.
 
 **Runs:** the engine's four benchmark prompts, up to 120 tokens each, a new
 process each time:
@@ -94,7 +132,7 @@ prompt pairs, four at each setting, the three with the same count gave the
 same text; of the five with different counts, one did.
 
 **Not shown:** how good the answers are, beyond the JSON call and that the
-others start sensibly; long prompts; power. The DSP's own firmware is
+others start sensibly. A long prompt and power are in the entry above. The DSP's own firmware is
 Qualcomm's and closed. An earlier round was stopped by the script that ran
 it, not by the engine, and gave no figures.
 

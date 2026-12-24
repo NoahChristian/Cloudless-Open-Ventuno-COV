@@ -168,6 +168,12 @@ engine on the CPU:
 |---|---|---|
 | Writing | 11.3 to 15.4 | 2.2 to 2.7 |
 | Reading a prompt of 39 to 63 tokens | 16.3 to 19.1 | 8.9 to 10.0 |
+| Reading a prompt of 2,632 tokens | 36.0 to 36.4 | 9.6 |
+| Energy a token read, long prompt, whole board | 0.54 to 0.55 J | 1.68 J |
+| Energy a token written, whole board | 1.7 to 1.8 J | 7.5 J |
+
+One run of the five in the power test wrote at 6.0, waiting for the drive;
+why was not found ([`MEASURED.md`](MEASURED.md#2026-12-24-the-35-billion-parameter-model-on-a-long-prompt-and-its-power)).
 
 It is a different model and engine from the table above, so the two do not
 compare the hardware. Evidence:
