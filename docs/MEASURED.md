@@ -140,8 +140,28 @@ it, not by the engine, and gave no figures.
 test, queue of 8: 4,994 MB/s reading and 3,736 MB/s writing in 1 MiB blocks;
 4,816 MB/s in 1,728 KiB random reads, the size of one expert, four at a time.
 Deeper queues and four readers at once stayed below 4,700 MB/s, on a link
-running at the full rate and width both ends support. The drive's box says 7,200; what limits
-it here was not found.
+running at the full rate and width both ends support. The drive's box says 7,200.
+
+**What holds the drive back** was looked for the same day with a small
+program that reads a file past the cache, from 4 KiB or 2 MiB memory pages.
+The CPU is not it: the rate was the same with every core held awake at full
+clock. Megabytes a second, one run of 4 s each:
+
+| Address translation, packet size | 32 reads of 1 MiB, 4 KiB pages | the same, 2 MiB pages | 4 reads of 1,728 KiB, 4 KiB pages |
+|---|---|---|---|
+| strict, 128 bytes: as the board ships | 4,714 | 5,371 | 4,172 |
+| lazy, 128 bytes | 5,826 | 5,907 | 5,160 |
+| strict, 256 bytes | 4,799 | 5,670 | 4,120 |
+| lazy, 256 bytes | 5,947 | 5,987 | 5,033 |
+
+Linux on this board clears the drive's entries in the memory protection unit
+after every transfer; "lazy" (`DMA-FQ` in the drive's `iommu_group/type`)
+clears them in batches, and lets the drive reach a buffer for a short time
+after its release. That was worth 24%. Packets of 256 bytes, which both ends
+support, were worth 1 to 6% at most, and read requests of 4,096 bytes
+nothing. What sets the ceiling near 6,000 was not found. The model wrote no
+faster with lazy translation, 12.3 and 12.4 tokens a second, so the board was
+put back as it ships.
 
 ## 2026-12-24, the 9B on the NPU after a restart: eight loads of eight
 
