@@ -130,6 +130,11 @@ answer 1.5 times slower
 - **Closed parts remain.** The DSP's runtime, the NPU libraries and the
   GPU's microcode are Qualcomm's; [`LEDGER.md`](LEDGER.md) names each one
   and what it costs.
+- **The DSP's matrix unit stays closed.** Running it needs two headers found
+  only in Qualcomm's software development kit (SDK);
+  [`qualcomm/fastrpc#451`](https://github.com/qualcomm/fastrpc/issues/451)
+  asks Qualcomm to publish them, and [`docs/HMX.md`](docs/HMX.md) says why
+  they matter.
 
 ## Where the rest is
 
