@@ -11,7 +11,7 @@ Open firmware and a faster, cloud-free link for the Arduino Ventuno Q
   under the MIT License, that replaces Arduino's bootloader; a link between
   the MCU and Linux, driven from Linux user space, whose round trips are
   11 to 14 times faster than Arduino's stock Bridge with Linux's deep idle
-  held off, and 1.6 to 18 times as the board ships; an analog input
+  held off, and 12 to 20 times as the board ships; an analog input
   streamed to Linux with every block numbered and checked; and signed
   flashing that reads each image back and reverts it by itself if it fails
   a health check. No Arduino Cloud, no App Lab, no containers.
@@ -69,8 +69,8 @@ it measured".
 |---|---|---|
 | Round trip, 1-byte payload, median, deep idle held off | 1515 µs | 132 µs |
 | Round trip, 224-byte payload, median, deep idle held off | 3376 µs | 249 µs |
-| Round trip, 1-byte payload, median, as the board ships | 2758 µs | 156 µs |
-| Round trip, 224-byte payload, median, as the board ships | 4480 µs | 2879 µs |
+| Round trip, 1-byte payload, median, as the board ships | 2758 µs | 222 µs |
+| Round trip, 224-byte payload, median, as the board ships | 4480 µs | 228 µs |
 | Largest payload in one message | 232 bytes | 1013 bytes |
 | Sustained, MCU to Linux | 0.94 megabytes (MB) a second | 35.65 MB/s |
 | Sustained, Linux to MCU, deep idle held off | 0.062 MB/s | 21.24 MB/s; 16.25 MB/s as the board ships |
@@ -78,13 +78,14 @@ it measured".
 | Analog input streamed to Linux, no block lost, values not yet shown right | no stock path | 7.869 MHz, on one channel |
 
 Deep idle is the low-power state Linux's cores fall into between messages;
-waking from it takes 1.25 to 1.76 ms, and as the board ships that wake-up
-sets most of a round trip's time. The "as the board ships" round trips for
-this project were timed on image 0.3.3, early in Phase 4, and have not been
-repeated since. Above 3.158 MHz the converters take turns on one channel:
-every block arrives, but 940 of 2,060 checked failed the values check on
-image 0.6.11, because the test signal's steps land inside the samples. A
-test signal that no sample catches mid-step is still to come.
+waking from it takes 1.25 to 1.76 ms. This project's "as the board ships"
+round trips are the middle of 20 runs on image 0.6.14; two or three runs in
+the 20 were slow, with medians of 1.6 to 2 ms. The "deep idle held off"
+ones are from image 0.3.3, and Bridge's are one run each. Above 3.158 MHz
+the converters take turns on one channel: every block arrives, but 940 of
+2,060 checked failed the values check on image 0.6.11, because the test
+signal's steps land inside the samples. A test signal that no sample catches
+mid-step is still to come.
 
 **Status:** Phases 0 to 6 passed. Phase 7, a second link over the GPIO
 lines, closed as not possible on this board. Phase 8, the compute engines,

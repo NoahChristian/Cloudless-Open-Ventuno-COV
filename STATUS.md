@@ -121,6 +121,7 @@ not 0.3.3.
 | On kernel `6.8.0-1093-qcom`, every frame length crosses with zero check errors, streams of 20000 chunks cross both ways with none lost, late or damaged, up to 3.2 MB/s, and `can0` to `can2` carry 200 of 200 frames each in loopback | Ventuno Q | [2026-12-19, Phases 3, 4 and 6 on kernel 1093](docs/MEASURED.md#2026-12-19-phases-3-4-and-6-again-on-kernel-1093) |
 | On kernel `6.8.0-1093-qcom`, round trips of 1 to 224 bytes take 125 to 257 µs median over three runs with deep idle held off | Ventuno Q | [2026-12-19, Phases 3, 4 and 6 on kernel 1093](docs/MEASURED.md#2026-12-19-phases-3-4-and-6-again-on-kernel-1093) |
 | Read in C with 32 transfers queued, chunks of 1011 bytes cross from the MCU at 4.79 MB/s; chunks of 507 and 64 bytes at exactly 8000 transfers a second, one per USB microframe | Ventuno Q | [2026-12-19, the link read in C](docs/MEASURED.md#2026-12-19-the-link-read-in-c) |
+| On image 0.6.14, with deep idle as the board ships, the middle of 20 runs' median round trips is 222 µs at 1 byte and 228 µs at 224; two and three of the 20 were slow, at 1.6 to 2 ms | Ventuno Q | [2026-12-24, image 0.6.14: round trips](docs/MEASURED.md#2026-12-24-image-0614-round-trips-timed-again-as-the-board-ships) |
 | Sent in C, 16 chunks of 1011 bytes to a transfer, data crosses to the MCU at 3.31 to 3.39 MB/s | Ventuno Q | [2026-12-19, the link read in C](docs/MEASURED.md#2026-12-19-the-link-read-in-c) |
 
 **Image 0.6.2, 2026-12-20.** Through 0.6.1 the MCU's link code could drop

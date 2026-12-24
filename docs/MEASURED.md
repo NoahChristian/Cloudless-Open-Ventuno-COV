@@ -16,6 +16,62 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-24, image 0.6.14: round trips timed again as the board ships
+
+**Asked:** what a round trip takes with Linux's deep idle left as the board
+ships, on the current image. The published figures were one run on image
+0.3.3.
+
+**Board:** Ventuno Q, kernel `6.8.0-1093-qcom`, up 4 days 20 hours, the
+desktop session idle; the MCU on image 0.6.14 (SHA-256 `1980615e…2c7a`),
+the digital-to-analog converter off, `arduino-router` stopped. **Tool:**
+`cov` 0.2.5, run as the login µser:
+
+```
+cov µsblink latency --sizes 1,224 --iters 1000                       # 20 runs
+cov µsblink latency --sizes 1,16,64,128,192,224,512,1000 --iters 1000   # 5 runs
+```
+
+Every echo in all 25 runs came back intact.
+
+**The two headline sizes, 20 runs of 1000 calls each.** Times in
+microseconds; each run gives one median:
+
+| Size | Middle of the 20 medians | Lowest | Highest | Runs with a median above 1000 | Image 0.3.3, one run |
+|---|---|---|---|---|---|
+| 1 B | 221.9 | 195.2 | 1695.6 | 2 | 156.0 |
+| 224 B | 227.8 | 210.6 | 1979.9 | 3 | 2879.4 |
+
+**Every size, five runs:**
+
+| Size | Middle of the 5 medians | Lowest | Highest |
+|---|---|---|---|
+| 1 B | 203.6 | 155.8 | 208.5 |
+| 16 B | 206.1 | 201.5 | 216.1 |
+| 64 B | 212.4 | 204.4 | 320.4 |
+| 128 B | 236.2 | 208.5 | 637.3 |
+| 192 B | 214.3 | 211.8 | 2088.2 |
+| 224 B | 229.6 | 219.6 | 2229.7 |
+| 512 B | 263.0 | 247.6 | 1929.7 |
+| 1000 B | 496.0 | 278.1 | 2420.2 |
+
+**A run is µsually fast and now and then slow.** Most medians at 224 bytes
+fall between 210 and 280 µs; a few fall between 1.6 and 2.3 ms, which is
+the size of the 1.45 to 1.76 ms exit times Linux lists for its two deep
+idle states. The 0.3.3 figure at 224 bytes looks like one of the slow
+runs. What makes a run slow was not traced.
+
+**Against stock Bridge,** whose one run gave 2757.6 µs at 1 byte and 4479.7
+at 224: 12.4 and 19.7 times faster. Bridge was not timed again, and its
+one run was on kernel `6.8.0-1078-qcom`.
+
+**At 1 byte this is slower than the 0.3.3 run,** 221.9 against 156.0 µs.
+None of the 20 runs was as fast as 156.0; one of the five was. Whether the
+image, the kernel or the one run explains it was not tested.
+
+**Not timed again:** round trips with deep idle held off, which needs
+root. The 131.8 and 248.7 µs figures are still from image 0.3.3.
+
 ## 2026-12-21, larger language models through llama.cpp: 4B and 9B, and what each answered
 
 **Asked:** whether the NPU pulls ahead of the CPU as the model grows, and

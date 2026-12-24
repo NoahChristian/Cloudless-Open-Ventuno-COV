@@ -205,10 +205,11 @@ by the same method on the same dates, and again since.
 
 The Linux-to-MCU figure for Bridge is derived: 279 calls a second, the
 measured rate at 224 bytes with deep idle held off, times 224 bytes. With
-deep idle as the board ships, both sides' medians are set by the cores
-waking: 2757.6 against 156.0 µs at 1 byte, and 4479.7 against 2879.4 µs at
-224 bytes. This project's two were timed on image 0.3.3 and have not been
-repeated since.
+deep idle as the board ships, Bridge's one run gave medians of 2757.6 µs at
+1 byte and 4479.7 at 224; the middle of this project's 20 runs on image
+0.6.14 is 221.9 and 227.8 µs, 12.4 and 19.7 times faster. Two of the 20
+runs at 1 byte and three at 224 were slow, with medians of 1.6 to 2 ms
+("2026-12-24, image 0.6.14: round trips timed again as the board ships").
 
 Above 3.158 MHz the two converters take turns on one channel. Every block
 arrives, but on image 0.6.11, 940 of 2,060 blocks checked at 7.869 MHz
