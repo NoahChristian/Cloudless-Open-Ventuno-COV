@@ -236,11 +236,63 @@ others start sensibly. A long prompt and power are in the entry above. The DSP's
 Qualcomm's and closed. An earlier round was stopped by the script that ran
 it, not by the engine, and gave no figures.
 
-**The drive,** read and written past Linux's cache with `fio` 3.36, 5 s a
-test, queue of 8: 4,994 MB/s reading and 3,736 MB/s writing in 1 MiB blocks;
-4,816 MB/s in 1,728 KiB random reads, the size of one expert, four at a time.
-Deeper queues and four readers at once stayed below 4,700 MB/s, on a link
-running at the full rate and width both ends support. The drive's box says 7,200.
+**The drive** the model runs from is measured in its own entry,
+["the M.2 drive"](#2026-12-24-the-m2-drive-how-fast-it-is-what-limits-it-and-its-heat).
+The model wrote no faster with the drive's faster settings.
+
+## 2026-12-24, the M.2 drive: how fast it is, what limits it, and its heat
+
+**Asked:** how fast an added drive in the M.2 slot reads and writes on this
+board, and whether the board or the drive sets the limit.
+
+**It reads stored files at about 5,000 MB/s as the board ships, and at about
+6,000 with two settings changed; the board's own path to it carries about
+7,120.** The drive's box says 7,200.
+
+**Board:** Ventuno Q, kernel `6.8.0-1093-qcom`. The drive is a 2-terabyte
+Sandisk Optimus 7100M, ext4, which the stock board does not have. Its link
+runs at the full rate and width both ends support, fourth generation on four
+lanes.
+
+**Speed,** past Linux's cache with `fio` 3.36, `libaio`, a 16 GiB file, about
+5 s a test, one run each. "Bare" is the drive as fitted; before the second
+run it got a heatsink and the board was restarted:
+
+| Test | Bare | With a heatsink | Operations a second, with a heatsink |
+|---|---|---|---|
+| Read in order, 1 MiB, queue of 8 | 4,906 MB/s | 4,994 MB/s | 4,763 |
+| Read in order, 1 MiB, one at a time | 815 MB/s | 2,207 MB/s | 2,105 |
+| Write in order, 1 MiB, queue of 8 | 3,433 MB/s | 3,736 MB/s | 3,563 |
+| Random read, 4 KiB, four readers with a queue of 32 | 1,880 MB/s | 1,717 MB/s | 419,291 |
+| Random read, 4 KiB, one at a time | 20.9 MB/s | 28.7 MB/s | 6,995 |
+| Random write, 4 KiB, four writers with a queue of 32 | not recorded | 1,112 MB/s | 271,576 |
+| Random write, 4 KiB, one at a time | 4.8 MB/s | 16.6 MB/s | 4,042 |
+| Random read, 1,728 KiB, four at a time | 4,884 MB/s | 4,816 MB/s | 2,722 |
+| Random read, 1,728 KiB, one at a time | 837 MB/s | 1,172 MB/s | 663 |
+
+1,728 KiB is the size of one expert of the 35-billion-parameter model above.
+Deeper queues and four readers at once, in 1 MiB blocks, stayed below 4,700
+MB/s. The tests that keep the drive busy came out within 10% of each other
+with and without the heatsink. The ones that ask for one block at a time
+changed the most, but the restart came between the runs too, so the heatsink
+is not shown to be the reason.
+
+Since then the board has been moved to run from this drive. A 2 GiB file read
+in order with a queue of 32 gave 5,059 MB/s. The board's own storage, its
+embedded MultiMediaCard (eMMC), gave about 300 MB/s reading and 176 writing
+in 1 MiB blocks with a queue of 8.
+
+**Heat.** Without a heatsink, about two minutes of back-to-back tests took the
+drive from 66 to 88 C, and a read test that had given 5,240 MB/s at the start
+gave 2,979 at the end. The drive reports 90 C as its warning limit and 94 C
+as critical. With the heatsink the tests in the table started at 37 C and
+none ended above 51 C, though each was shorter and the drive was cooler to
+begin with. The board's fan follows the processor's temperature, not the
+drive's. The drive's own reading is in thousandths of a degree:
+
+```sh
+cat /sys/class/nvme/nvme0/hwmon*/temp1_input
+```
 
 **What holds the drive back** was looked for the same day with a small
 program that reads a file past the cache, from 4 KiB or 2 MiB memory pages.
@@ -283,6 +335,14 @@ data faster in another computer was not tried.
 With translation off altogether (`identity`) the drive did not start: its
 first command timed out, and it came back after a restart. The board was left
 as it ships.
+
+**Data and link.** With 256-byte packets and strict translation, four of the
+model's files read back with their recorded hashes. The link logged a few
+errors that it corrected by itself, seven in all by the end of the settings
+tests, and none it could not correct.
+
+**Not shown:** the drive's speed in another computer, its speed when nearly
+full, writing for longer than a few seconds, and any other drive.
 
 ## 2026-12-24, the 9B on the NPU after a restart: eight loads of eight
 
