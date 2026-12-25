@@ -100,6 +100,7 @@ python tools/acrocheck.py --staged || exit 1
 | `ONNX` | Open Neural Network Exchange, a model format |
 | `OTG` | on-the-go, the USB controller type that can act as device or host |
 | `PLL` | phase-locked loop, the clock multiplier |
+| `PMU` | performance monitoring unit, a processor core's event counters |
 | `PC` | personal computer |
 | `PCD` | peripheral control driver, ST's name for its USB device driver in the HAL |
 | `PDF` | Portable Document Format |

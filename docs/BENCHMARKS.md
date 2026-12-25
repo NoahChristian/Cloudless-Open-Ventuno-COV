@@ -1,8 +1,8 @@
-# Compute benchmarks on the Ventuno Q
+# Benchmarks on the Ventuno Q
 
 A summary of the Phase 8 measurements: the same four signal-processing
-kernels on each compute engine of the board, and, last, the neural
-processing unit (NPU). The evidence, with the exact
+kernels on each compute engine of the board; then the neural processing
+unit (NPU) and an added M.2 drive. The evidence for Phase 8, with the exact
 programs, compilers and package versions, is
 [`MEASURED.md`, "2026-12-18, Phase 8"](MEASURED.md#2026-12-18-phase-8-the-reference-kernels-on-each-compute-engine).
 This file adds nothing to the evidence.
@@ -199,3 +199,26 @@ compare the hardware. Evidence:
 | NPU through QNN | QNN's libraries, under Qualcomm's AI Stack License, and the DSP firmware |
 | NPU through llama.cpp | the DSP firmware; building llama.cpp's DSP half needs Qualcomm's Hexagon SDK, not done here |
 | NPU through GenieX | the DSP firmware; its DSP half comes already built by Qualcomm. The download also carries QNN's closed libraries, for Qualcomm's own model packages; the runs above did not use them |
+
+## The M.2 drive
+
+An added 2-terabyte Sandisk Optimus 7100M with a heatsink, which the stock
+board does not have. Its maker claims up to 7,250 megabytes (MB) a second
+reading in order and 6,900 writing. Measured with the board's shipped
+settings, one run each:
+
+| Test | MB a second |
+|---|---|
+| Read a stored file in order | 4,700 to 5,450 |
+| Read nearly empty areas in order | 6,354 to 6,364 |
+| Write in order, 1 MiB blocks, one writer | 5,650 to 6,080 |
+| Write 215 GB without a pause | 5,961 |
+| Random read, 4 KiB, four readers with a queue of 32 | 1,717 (419,291 reads a second) |
+| Random write, 4 KiB, four writers with a queue of 32 | 1,112 (271,576 writes a second) |
+| The board's own storage, for scale: read, write in order | about 300, 176 |
+
+With two of the board's settings changed, the drive read a stored file at
+about 6,000 and nearly empty areas at 7,120, which is about what the board's
+link can carry. The settings, what each is worth and its cost, and what heat
+did to the drive without a heatsink are in
+[`MEASURED.md`, "the M.2 drive"](MEASURED.md#2026-12-24-the-m2-drive-how-fast-it-is-what-limits-it-and-its-heat).

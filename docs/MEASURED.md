@@ -16,6 +16,47 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-25, the processor's event counters through `perf`
+
+**Asked:** whether an open profiler can read the performance monitoring unit
+(PMU) of the board's Cortex-A78C and Cortex-A55 cores.
+
+**It can, if one set of counters is named. Without that, `perf stat` counts
+wrongly and gives no warning.**
+
+**Board:** Ventuno Q, kernel `6.8.0-1093-qcom`, `perf` 6.8.12 from Ubuntu's
+`linux-tools-6.8.0-1093-qcom`, run with `sudo`. **Program:** a Python loop
+adding three million squares, held on one core with `taskset`.
+
+Linux offers two sets, `armv8_cortex_a78` and `armv8_cortex_a55`, and lists
+both as covering cores 0 to 7. Cycles over processor time, with only the
+`armv8_cortex_a78` set in use:
+
+| Core | Clock counted | Core's maximum |
+|---|---|---|
+| 2, Cortex-A78C | 2.350 GHz | 2.3616 GHz |
+| 4, Cortex-A55 | 1.958 GHz | 1.9584 GHz |
+
+The `armv8_cortex_a55` set by itself also counted cycles and instructions
+correctly on both cores.
+
+**Both sets at once:** `perf stat -e cycles,instructions` opens the two
+together, and one of the counts comes out about double:
+
+| Core | Count | `a78` set | `a55` set |
+|---|---|---|---|
+| 2 | cycles | 1,146,494,423 | 1,146,494,423 |
+| 2 | instructions | 4,523,643,677 | 8,871,792,309 |
+| 4 | cycles | 4,986,558,571 | 9,763,715,737 |
+| 4 | instructions | 4,761,798,961 | 9,229,349,653 |
+
+**Sampling:** `perf record` with the `a78` set took samples on cores 2 and 4
+and named the functions. With the `a55` set it took none on either, though
+the counters' interrupts arrived.
+
+**Not shown:** events other than cycles and instructions, and the other six
+cores. How to use it is in [`notes/bench/perf.md`](notes/bench/perf.md).
+
 ## 2026-12-25, GenieX on the NPU: the same 4B file, and a mixture-of-experts model
 
 Board: Ventuno Q, kernel 6.8.0-1093-qcom, running from an added M.2 drive.
