@@ -245,9 +245,13 @@ The model wrote no faster with the drive's faster settings.
 **Asked:** how fast an added drive in the M.2 slot reads and writes on this
 board, and whether the board or the drive sets the limit.
 
-**It reads stored files at about 5,000 MB/s as the board ships, and at about
-6,000 with two settings changed; the board's own path to it carries about
-7,120.** The drive's box says 7,200.
+**The drive reads at up to 7,120 MB/s on this board. Its maker claims up to
+7,250 reading in order and 6,900 writing.** The 7,120 was with two of the
+board's settings changed, from areas of the drive that hold almost nothing
+but zeros. A stored file read at about 6,000 with the same settings. As the
+board ships, the two were about 6,360 and 4,700 to 5,450. The fastest write
+measured was 3,736, as the board ships; what holds writing back was not
+looked for.
 
 **Board:** Ventuno Q, kernel `6.8.0-1093-qcom`. The drive is a 2-terabyte
 Sandisk Optimus 7100M, ext4, which the stock board does not have. Its link
