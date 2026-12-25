@@ -159,9 +159,30 @@ after every transfer; "lazy" (`DMA-FQ` in the drive's `iommu_group/type`)
 clears them in batches, and lets the drive reach a buffer for a short time
 after its release. That was worth 24%. Packets of 256 bytes, which both ends
 support, were worth 1 to 6% at most, and read requests of 4,096 bytes
-nothing. What sets the ceiling near 6,000 was not found. The model wrote no
-faster with lazy translation, 12.3 and 12.4 tokens a second, so the board was
-put back as it ships.
+nothing. The model wrote no faster with lazy translation, 12.3 and 12.4
+tokens a second.
+
+**The board's path to the drive carries about 7,120 MB/s.** The table above
+reads a stored file, and there the drive is the limit. Areas of the drive
+that hold almost nothing but zeros read faster, at the same rate at 300, 1024
+and 1500 GiB in; 32 reads of 1 MiB, 2 MiB pages, one run of 3 s each:
+
+| Address translation, packet size | The model file | Nearly empty areas |
+|---|---|---|
+| strict, 128 bytes: as the board ships | 5,449 | 6,354 to 6,364 |
+| lazy, 128 bytes | 5,953 | 6,727 to 6,733 |
+| lazy, 256 bytes | 6,025 | 7,120 to 7,122 |
+
+The link moves 7,877 MB/s before packet overhead, the rate of four fourth-generation lanes;
+with about 24 bytes added to each 256-byte packet that leaves about 7,200.
+Linux asks the chip's internal buses for the whole 7,877. So the shipped
+settings, not the board's hardware, cost the empty areas 11%, and a stored
+file stays near 6,000 because of the drive. Whether this drive reads stored
+data faster in another computer was not tried.
+
+With translation off altogether (`identity`) the drive did not start: its
+first command timed out, and it came back after a restart. The board was left
+as it ships.
 
 ## 2026-12-24, the 9B on the NPU after a restart: eight loads of eight
 
