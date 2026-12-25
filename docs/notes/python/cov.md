@@ -138,7 +138,8 @@ the reading: it keeps the link fed, checks every frame, numbers every
 block, and hands each block over a pipe
 ([`../host/covlink.md`](../host/covlink.md), "Blocks for another
 process"). This side decodes each block, counts it by number, and checks
-each sample against the test triangle unless told `--no-shape`. It judges
+each sample against the test triangle where `cov dac start` or `--drive-a0`
+has put it on the pin at the run's pace, unless told `--no-shape`. It judges
 each run with `cov.acqstream`'s `verdict()`, the function that judges live
 runs and recordings, so a run judged here reads like one judged there,
 with `reader=pipe`. So the part that touches the hardware is C, and

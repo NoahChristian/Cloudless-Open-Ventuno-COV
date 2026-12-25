@@ -2,28 +2,28 @@
 # SPDX-License-Identifier: MIT
 """Stream the MCU's analog-to-digital converter (ADC) over the bulk link.
 
-Phase 6 in docs/PLAN.md. The MCU's image samples A0 (PA4) with ADC1 at a
-rate set by a hardware timer, while its digital-to-analog converter (DAC)
-drives a known triangle on the same pin; blocks in the acq format
-(shared/acq.h) arrive as numbered chunks on stream 3. From image 0.6.6,
---channels 2 also samples A1 (PA5) with ADC2 at the same instants, under a
-triangle half as tall from the DAC's second channel. Run on the board:
+Phase 6 in docs/PLAN.md. The MCU's image samples A0 (PA4), or the pins
+--pins names, at a rate set by a hardware timer; blocks in the acq format
+(shared/acq.h) arrive as numbered chunks on stream 3. --channels 2 also
+samples A1 (PA5) with ADC2 at the same instants. Run on the board:
 
     cov acqstream run --rate 100000 --seconds 5
     cov acqstream run --rate 100000 --channels 2
     cov acqstream sweep --rates 10000,50000,100000,200000,400000
-    cov acqstream run --rate 1000000 --pins A3     # collect, from 0.6.14
+    cov acqstream run --rate 1000000 --pins A3
+    cov acqstream run --rate 100000 --drive-a0     # DRIVES A0; see below
     cov acqstream release          # stop, and turn the DAC off (0.6.14)
     cov acqstream check FILE       # a covlink recording, afterwards
     cov acqstream --selftest       # anywhere; no device
 
-Without --pins a run is the legacy start: A0 (and A1), with the run
-driving the DAC's triangle on them itself. It leaves the DAC driving its
-last value after the run ends, until `release`; connect nothing to A0 or
-A1 before then.
+A run never starts, stops or changes the MCU's digital-to-analog converter
+(DAC), unless --drive-a0 asks for the legacy start, the only one before
+image 0.6.14: the run then drives the DAC's triangle on A0 (and one half as
+tall on A1), and leaves the DAC driving its last value after it ends, until
+`release`. Connect nothing to A0 or A1 before then. Up to `cov` 0.2.5 that
+was what a run without --pins did.
 
-From image 0.6.14, --pins makes the run a collect: it samples the pins
-named and never starts, stops or changes the DAC. The test signal is
+Every other run is a collect, from image 0.6.14. The test signal is
 then its own call, `cov dac start`, on A0 and A1 only; a pin it is not
 on carries an outside signal or a jumper from A0 or A1. A channel's
 samples are judged against the triangle only when the test signal steps
@@ -681,6 +681,15 @@ def selftest():
     rx.chunk(0x05, mk3(16, step=1))
     check(rx.bad_shape == 2, "two samples a step: a triangle at one sample a step fails")
 
+    # A run drives a pin only when asked to.
+    try:
+        choose_pins("A3", 1, True)
+        both = True
+    except ValueError:
+        both = False
+    check(choose_pins(None, 1, False) == [14] and choose_pins(None, 2, False) == [14, 15]
+          and choose_pins("A3", 1, False) == [17] and choose_pins(None, 2, True) is None
+          and not both, "no pin is driven unless --drive-a0 asks")
     # From 0.6.14: pins by name, the test signal's own op, and a collect.
     check(pin_number("A3") == 17 and pin_number("a0") == 14 and pin_number("D2") == 2
           and pin_number("d58") == 58 and pin_name(17) == "A3" and pin_name(41) == "D41",
@@ -806,6 +815,20 @@ def selftest():
     return 1 if fails else 0
 
 
+def choose_pins(pins, channels, drive_a0):
+    """The pins a run collects from, or None for the legacy start, which
+    drives A0 (and A1) and so has to be asked for."""
+    if drive_a0:
+        if pins:
+            raise ValueError("--drive-a0 and --pins exclude each other")
+        return None
+    if pins:
+        return [pin_number(p) for p in pins.split(",")]
+    if channels not in (1, 2):
+        raise ValueError("--channels is 1 or 2")
+    return [PIN_A0 + c for c in range(channels)]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("mode", nargs="?", choices=["run", "sweep", "check", "release"])
@@ -820,14 +843,17 @@ def main():
     ap.add_argument("--dump", help="run: write every block's samples to this file")
     ap.add_argument("--pins",
                     help="collect from these pins, A0 to A5 or Dn, comma separated, "
-                         "leaving the DAC alone (image 0.6.14)")
+                         "instead of A0 (image 0.6.14)")
+    ap.add_argument("--drive-a0", action="store_true",
+                    help="put the test triangle on A0, and on A1 with two channels, and leave "
+                         "it driving until release; connect nothing to them")
     ap.add_argument("--idle-off", action="store_true",
                     help="hold Linux's deep idle states off while measuring (root)")
     a = ap.parse_args()
     if a.selftest:
         return selftest()
     try:
-        pins = [pin_number(p) for p in a.pins.split(",")] if a.pins else None
+        pins = choose_pins(a.pins, a.channels, a.drive_a0)
     except ValueError as e:
         ap.error(str(e))
     if a.mode is None:

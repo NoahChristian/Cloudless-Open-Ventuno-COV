@@ -138,14 +138,13 @@ answer 1.5 times slower
   own pair with `python tools/mcuimg.py keygen` and replace the public key
   there, as the same section shows; release images then stop being
   accepted until the project's key is put back.
-- **Inputs are 0 to 3.3 V, and the default converter run drives A0.**
-  Given no `--pins`, `cov acqstream run`, `cov blocks run` and `covlink
-  acq` draw the digital-to-analog converter's (DAC) test triangle on A0,
-  and on A1 with two channels, and leave the DAC driving its last value
-  there after the run until `cov acqstream release`. Connect nothing to
-  those pins for such a run, and release before you do. Given `--pins`,
-  from image 0.6.14, a run leaves the DAC alone, so an outside signal can
-  be measured: a 1 MHz sine on A3 came through at its own frequency.
+- **Inputs are 0 to 3.3 V, and the wheel in release v0.6.14 drives A0.**
+  With that wheel, `cov` 0.2.5, a converter run given no `--pins` puts the
+  digital-to-analog converter's (DAC) test triangle on A0, and on A1 with
+  two channels, and leaves the DAC driving there until `cov acqstream
+  release`: connect nothing to those pins, or name your pin with `--pins`.
+  From `cov` 0.2.6, built from this repository, a run drives nothing unless
+  given `--drive-a0`. A 1 MHz sine on A3 came through at its own frequency.
 - **Closed parts remain.** The DSP's runtime, the NPU libraries and the
   GPU's microcode are Qualcomm's; [`LEDGER.md`](LEDGER.md) names each one
   and what it costs.

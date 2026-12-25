@@ -5,7 +5,8 @@
     cov blocks run --rate 400000 --seconds 5
     cov blocks run --rates 100000,200000,400000 --no-shape
     cov blocks run --rate 100000 --work-us 600     a consumer too slow on purpose
-    cov blocks run --rate 1000000 --pins A3        collect from A3 (0.6.14)
+    cov blocks run --rate 1000000 --pins A3        A3 instead of A0
+    cov blocks run --rate 100000 --drive-a0        DRIVES A0 with the test triangle
     cov blocks --selftest                          anywhere; no device
 
 As a library, on the board:
@@ -144,18 +145,21 @@ class Reader(object):
     """Starts covlink, yields each block as it arrives, judges each run.
 
     rate or rates, seconds, repeat, record, record_kib, cpu, urbs, idle_off,
-    flush_ms, queue_mib, channels and pins are covlink's options.
+    flush_ms, queue_mib, channels, pins and drive_a0 are covlink's options.
     shape=False skips the check that every sample sits on the test triangle,
-    for a signal that is not it; pins, names such as "A3", from image
-    0.6.14, makes each run a collect on them, which leaves the DAC alone
-    and judges a pin by the triangle only where the test signal steps on it
-    at the run's pace (cov.acqstream). covlink names the program, a path or
+    for a signal that is not it. Each run collects from A0 (and A1), or from
+    pins, names such as "A3"; it leaves the DAC alone, and judges a pin by
+    the triangle only where the test signal steps on it at the run's pace
+    (cov.acqstream). That needs image 0.6.14. drive_a0=True asks for the
+    legacy start, which drives the triangle on A0 (and A1) and leaves the
+    DAC on until cov.acqstream's release. covlink names the program, a path or
     an argument list; source, instead of covlink, is a binary file object
     holding a stream already written."""
 
     def __init__(self, rate=None, rates=None, seconds=5.0, repeat=1, shape=True, record=None,
                  record_kib=None, cpu=None, urbs=None, idle_off=False, flush_ms=None,
-                 queue_mib=None, covlink=None, source=None, channels=None, pins=None):
+                 queue_mib=None, covlink=None, source=None, channels=None, pins=None,
+                 drive_a0=False):
         self.shape = shape
         self.runs = []
         self.received = 0
@@ -190,6 +194,8 @@ class Reader(object):
                 argv.append("--idle-off")
             if pins:
                 argv += ["--pins", ",".join(pins)]
+            if drive_a0:
+                argv.append("--drive-a0")
             self.argv = argv
 
     def start(self):
@@ -321,7 +327,8 @@ def run_cli(a):
     r = Reader(rate=a.rate, rates=a.rates, seconds=a.seconds, repeat=a.repeat,
                shape=not a.no_shape, record=a.record, record_kib=a.record_kib, cpu=a.cpu,
                urbs=a.urbs, idle_off=a.idle_off, flush_ms=a.flush_ms, queue_mib=a.queue_mib,
-               channels=a.channels, pins=a.pins.split(",") if a.pins else None)
+               channels=a.channels, pins=a.pins.split(",") if a.pins else None,
+               drive_a0=a.drive_a0)
     cpu0, wall0 = time.process_time(), time.monotonic()
     with r:
         for _ in r:
@@ -471,6 +478,9 @@ def selftest():
           "a collect on A3 with no test signal is not judged by it, and the line says so")
     r = Reader(pins=["A3", "D2"], rate=1000, covlink="covlink")
     check(r.argv[-2:] == ["--pins", "A3,D2"], "pins ask covlink for a collect on them")
+    check("--drive-a0" not in Reader(rate=1000, covlink="covlink").argv
+          and Reader(rate=1000, covlink="covlink", drive_a0=True).argv[-1] == "--drive-a0",
+          "covlink is told to drive A0 only when asked")
     r = Reader(source=Trickle(synthetic(range(10), 10), 7))
     check([g.seq for g in r] == list(range(10)) and r.lossless(),
           "records split across reads are joined")
@@ -536,7 +546,10 @@ def main():
                     help="spend this long on each block, as a slower consumer would")
     ap.add_argument("--channels", type=int, help="A0 alone, or A0 and A1 from image 0.6.6")
     ap.add_argument("--pins", help="collect from these pins, A0 to A5 or Dn, "
-                                   "comma separated, leaving the DAC alone (image 0.6.14)")
+                                   "comma separated, instead of A0 (image 0.6.14)")
+    ap.add_argument("--drive-a0", action="store_true",
+                    help="put the test triangle on A0, and on A1 with two channels, and leave "
+                         "it driving until `cov acqstream release`; connect nothing to them")
     ap.add_argument("--cpu", type=int, help="the core covlink runs on")
     ap.add_argument("--py-cpu", type=int, help="the core this process runs on")
     ap.add_argument("--urbs", type=int)

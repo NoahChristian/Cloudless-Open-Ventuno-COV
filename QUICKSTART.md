@@ -71,13 +71,13 @@ C, linked against the board's own C library:
 ```
 python tools/covlinkbuild.py --dynamic          add --wsl DISTRO on Windows
 python python/covwheel.py wheel --covlink build/covlink-dynamic
-adb push build/dist/cloudless_open_ventuno-0.2.5-py3-none-linux_aarch64.whl /tmp/
+adb push build/dist/cloudless_open_ventuno-0.2.6-py3-none-linux_aarch64.whl /tmp/
 ```
 
 On the board, once, `sudo apt install python3-pip`; then
 
 ```
-python3 -m pip install --user --break-system-packages /tmp/cloudless_open_ventuno-0.2.5-py3-none-linux_aarch64.whl
+python3 -m pip install --user --break-system-packages /tmp/cloudless_open_ventuno-0.2.6-py3-none-linux_aarch64.whl
 cov                  the tools, one line each
 cov mcuwhoami        one whoami, parsed
 ```
@@ -352,20 +352,23 @@ stopped", "2026-12-19, the link read in C",
 image 0.6.6: 16-bit samples written straight into frames, and a second
 channel".
 
-**Without `--pins`, the converter commands drive A0.** `cov acqstream
-run`, `cov blocks run` and `covlink acq` given no `--pins` use the form
-older than image 0.6.14: the image draws its test triangle on A0, and on
-A1 with `--channels 2`, and when the run ends the digital-to-analog
-converter (DAC) keeps driving its last value on those pins until
+**A converter run reads A0 and drives nothing, from `cov` 0.2.6.** `cov
+acqstream run`, `cov blocks run` and `covlink acq` read A0, and A1 with
+`--channels 2`, or the pins `--pins` names. They never start, stop or
+change the digital-to-analog converter (DAC); the test signal is `cov dac
+start`, and `cov dac status` says whether it is on. They need image 0.6.14.
+
+**`--drive-a0` drives A0, and so does `cov` 0.2.5 without `--pins`,** which
+is the wheel in release v0.6.14. The image then draws its test triangle on
+A0, and on A1 with two channels, and when the run ends the DAC keeps
+driving its last value there until
 
 ```sh
 cov acqstream release
 ```
 
 turns it off. So connect nothing to A0 or A1 for those runs, and release
-before connecting anything. A run with `--pins` never starts, stops or
-changes the DAC; the test signal is then `cov dac start`, and `cov dac
-status` says whether it is on.
+before connecting anything. An image before 0.6.14 has only that start.
 
 ## Tool reference
 

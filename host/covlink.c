@@ -11,13 +11,14 @@
  *     covlink acq    [--rate HZ | --rates HZ,HZ,...] [--channels N] [--seconds S]
  *                    [--repeat N] [--record FILE [--record-kib N]] [--idle-off]
  *                    [--blocks FILE|-] [--flush-ms MS] [--queue-mib N]
- *                    [--pins PIN[,PIN]]
+ *                    [--pins PIN[,PIN] | --drive-a0]
  *     covlink --selftest
  *
  * --pins, from image 0.6.14, collects from the pins named (A0 to A5, or
  * Dn) and leaves the MCU's digital-to-analog converter as `cov dac` set
- * it; without it a run is the legacy start on A0 (and A1), driving the
- * test triangle itself. A collect's probe is not judged, and the line
+ * it; without it a run collects from A0 (and A1, with --channels 2).
+ * --drive-a0 asks for the legacy start instead, which drives the test
+ * triangle on A0 (and A1) and is the only start before 0.6.14. A collect's probe is not judged, and the line
  * names its pins and the test signal's state.
  *
  * Every mode also takes --urbs N (receive requests kept queued, default 32),
@@ -135,7 +136,8 @@ struct opts {
 	int flush_ms;
 	uint32_t queue_mib;
 	int idle_off;
-	uint32_t npins;      /* 0: the legacy start on A0 (and A1) */
+	uint32_t npins;      /* 0: the legacy start, which --drive-a0 asks for */
+	int drive_a0;
 	uint8_t pins[ACQ_MAX_CHANNELS];
 };
 
@@ -1134,6 +1136,29 @@ static int start_selftest(const char **first)
 	return fails;
 }
 
+static int parse(int argc, char **argv, struct opts *o);
+
+/* A run drives a pin only when --drive-a0 asks for it. */
+static int parse_selftest(void)
+{
+	static char *plain[] = { "covlink", "acq" };
+	static char *two[] = { "covlink", "acq", "--channels", "2" };
+	static char *named[] = { "covlink", "acq", "--pins", "A3" };
+	static char *drive[] = { "covlink", "acq", "--channels", "2", "--drive-a0" };
+	static char *both[] = { "covlink", "acq", "--pins", "A3", "--drive-a0" };
+	struct opts o;
+	int ok;
+
+	ok = parse(2, plain, &o) == 0 && o.npins == 1u && o.pins[0] == PIN_A0;
+	ok = ok && parse(4, two, &o) == 0 && o.npins == 2u && o.pins[0] == PIN_A0 &&
+	     o.pins[1] == PIN_A0 + 1u;
+	ok = ok && parse(4, named, &o) == 0 && o.npins == 1u && o.pins[0] == PIN_A0 + 3u;
+	ok = ok && parse(5, drive, &o) == 0 && o.npins == 0u && o.channels == 2u;
+	ok = ok && parse(5, both, &o) != 0;
+	printf("%s  no pin is driven unless asked\n", ok ? "pass" : "FAIL");
+	return ok ? 0 : 1;
+}
+
 static int selftest(void)
 {
 	const char *first = "";
@@ -1143,6 +1168,7 @@ static int selftest(void)
 	n = start_selftest(&first);
 	printf("%s  start reply%s%s\n", n ? "FAIL" : "pass", n ? ": first: " : "", n ? first : "");
 	fails += n;
+	fails += parse_selftest();
 	n = lh_selftest();
 	printf("%s  linkhost%s%s\n", n ? "FAIL" : "pass", n ? ": first: " : "",
 	       n ? lh_selftest_failed_case : "");
@@ -1301,7 +1327,8 @@ static void usage(void)
 		"  stream: --xfer B --inflight N --burst single|incr|4|8|16; sink: --out-bytes B\n"
 		"  acq: --rate HZ | --rates HZ,HZ  --channels N --seconds S --repeat N "
 		"--record FILE --record-kib N --idle-off\n"
-		"       --blocks FILE|- --flush-ms MS --queue-mib N --pins PIN[,PIN]\n");
+		"       --blocks FILE|- --flush-ms MS --queue-mib N\n"
+		"       --pins PIN[,PIN] | --drive-a0 (puts a test signal on A0, and A1)\n");
 }
 
 /* --pins: A0 to A5, or Dn, comma separated, by Arduino number; which ones
@@ -1400,6 +1427,8 @@ static int parse(int argc, char **argv, struct opts *o)
 			o->no_wait = 1;
 		} else if (strcmp(a, "--idle-off") == 0) {
 			o->idle_off = 1;
+		} else if (strcmp(a, "--drive-a0") == 0) {
+			o->drive_a0 = 1;
 		} else if (strcmp(a, "--pins") == 0 && v != NULL) {
 			if (pin_list(v, o) != 0) {
 				return -1;
@@ -1471,8 +1500,12 @@ static int parse(int argc, char **argv, struct opts *o)
 		}
 	}
 	/* --pins sets the channel count; a --channels that disagrees is refused. */
-	if (o->npins != 0u && o->channels != o->npins) {
+	if (o->npins != 0u && (o->channels != o->npins || o->drive_a0)) {
 		return -1;
+	}
+	/* Driving a pin is asked for, never the default. */
+	for (; !o->drive_a0 && o->npins < o->channels && o->npins < ACQ_MAX_CHANNELS; o->npins++) {
+		o->pins[o->npins] = (uint8_t)(PIN_A0 + o->npins);
 	}
 	return o->mode == NULL ? -1 : 0;
 }

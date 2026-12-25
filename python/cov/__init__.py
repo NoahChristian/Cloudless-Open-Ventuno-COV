@@ -23,4 +23,4 @@ Each tool runs as `cov NAME ARGS`, or `python3 -m cov NAME ARGS`; `cov`
 alone lists them. See docs/notes/python/cov.md.
 """
 
-__version__ = "0.2.5"
+__version__ = "0.2.6"

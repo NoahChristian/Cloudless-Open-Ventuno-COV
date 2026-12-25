@@ -16,6 +16,29 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-24, `cov` 0.2.6: a converter run drives no pin unless told to
+
+Board: Ventuno Q, image 0.6.14, nothing connected to A0 to A3. Up to `cov`
+0.2.5 a run given no `--pins` put the digital-to-analog converter's (DAC)
+triangle on A0 and left it driving. Each run below started from `dac off`,
+and `cov dac status` was read after it:
+
+| Run | Result | The DAC afterwards |
+|---|---|---|
+| `acqstream run --rate 50000 --seconds 1` | LOSSLESS, 152 blocks | off |
+| `blocks run --rate 1000000 --seconds 2` | LOSSLESS, 6064 blocks | off |
+| `blocks run --rate 3158000 --seconds 2 --channels 2` | LOSSLESS, 31913 blocks | off |
+| `covlink acq --rate 1000000 --seconds 1` | LOSSLESS, 3033 blocks | off |
+| `blocks run --rate 1000000 --seconds 1 --pins A3` | LOSSLESS, 3031 blocks | off |
+| `blocks run --rate 1000000 --seconds 2 --drive-a0` | LOSSLESS, 6063 blocks | held on A0 until `acqstream release` |
+| `acqstream run --rate 50000 --seconds 1 --drive-a0` | LOSSLESS, 152 blocks | held on A0 until `acqstream release` |
+
+`--drive-a0` with `--pins` is refused. The runs that drive nothing say
+`shape=unchecked` (`shape=deferred` from `covlink`): with no known signal on
+the pin only the arrival of the blocks is checked, not the samples' values.
+To repeat an entry below that checked values with no `--pins`, add
+`--drive-a0`.
+
 ## 2026-12-24, the 35-billion-parameter model on a long prompt, and its power
 
 **Asked:** how fast the model in the entry below reads a document instead of
