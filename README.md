@@ -98,11 +98,15 @@ rows, so compare within a row, not down the table.
 |---|---|---|---|---|
 | Qwen4, 35 billion parameters, about 3 billion used for each token | the DSP's vector unit and 4 CPU cores | open tools only: upstream clang, no Qualcomm kit; an added M.2 drive | 11.3 to 15.4 | 2.2 to 2.7 |
 | Qwen3.5, 4 billion | the DSP as a neural processing unit (NPU), through llama.cpp | Arduino's container image | 5.2 | 7.9 |
-| any | the DSP's matrix unit | Qualcomm's software development kit (SDK) | not measured, see [`docs/HMX.md`](docs/HMX.md) | |
+| Qwen3.5, 4 billion, the same file | the NPU, through GenieX | Qualcomm's open application, with its DSP code already built | 14.1 to 14.3 | 5.9 |
+| Granite 4.0 H Tiny, 7 billion, 6 of 64 experts used for each token | the NPU, through GenieX | the same | 21.9 to 22.1 | 19.7 |
+| any | the DSP's matrix unit, with code built here | Qualcomm's software development kit (SDK) | not measured, see [`docs/HMX.md`](docs/HMX.md) | |
 
 The 35-billion model read a 2,632-token document in 73 seconds, 3.8 times
-faster than the CPU and for a third of the energy. Both measured rows still
-run on Qualcomm's closed DSP firmware. The commands and conditions are in
+faster than the CPU and for a third of the energy. Through GenieX the
+4-billion model reads a 512-token prompt at about 1,520 tokens a second,
+against 116 through Arduino's image. Every measured row still runs on
+Qualcomm's closed DSP firmware. The commands and conditions are in
 [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md#the-neural-processing-unit-npu).
 
 **Status:** Phases 0 to 6 passed. Phase 7, a second link over the GPIO
@@ -114,7 +118,8 @@ networks at up to 18.3 trillion operations a second, through Qualcomm's
 closed runtime, which you install yourself. Through llama.cpp, an open
 runtime, run from Arduino's container image, it reads a 4-billion-parameter
 language model's prompt 3.9 times faster than the CPU and writes its
-answer 1.5 times slower
+answer 1.5 times slower; through Qualcomm's GenieX, which carries a newer
+llama.cpp, the NPU is faster at both
 ([`docs/BENCHMARKS.md`](docs/BENCHMARKS.md#the-neural-processing-unit-npu)).
 [`STATUS.md`](STATUS.md) lists every claim and where its proof is;
 [`docs/PLAN.md`](docs/PLAN.md) has the gate for each phase.
@@ -148,8 +153,8 @@ answer 1.5 times slower
 - **Closed parts remain.** The DSP's runtime, the NPU libraries and the
   GPU's microcode are Qualcomm's; [`LEDGER.md`](LEDGER.md) names each one
   and what it costs.
-- **The DSP's matrix unit stays closed.** Running it needs two headers found
-  only in Qualcomm's SDK;
+- **The DSP's matrix unit stays closed.** Building code for it needs two
+  headers found only in Qualcomm's SDK;
   [`qualcomm/fastrpc#451`](https://github.com/qualcomm/fastrpc/issues/451)
   asks Qualcomm to publish them, and [`docs/HMX.md`](docs/HMX.md) says why
   they matter.

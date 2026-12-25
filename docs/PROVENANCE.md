@@ -428,6 +428,19 @@ installing it, its license read, and every other file of it deleted.
 | The license takes effect by downloading or using the software | the same, its preamble and closing paragraph |
 | On the stock image, the QNN libraries (`libQnn*.so`) are inside Arduino's `ghcr.io/arduino/app-bricks/ei-qnn-models-runner:0.11.2` container, in its `/usr/lib`; no QAIRT or QNN package is installed on the board's own Linux | the container's file list, read with `docker create` and `docker export` without starting it; the board's `dpkg -l` |
 
+### GenieX licenses, read 2026-12-25
+
+| Fact | Source |
+|---|---|
+| GenieX is BSD-3-Clause, copyright Qualcomm Technologies, Inc. | `qualcomm/GenieX` v0.14.0, `LICENSE` |
+| "Use of this project is also subject to Qualcomm's Terms of Use", with a link to the website's terms | the same, `README.md`, its license section |
+| Those terms, last revised 2026-11-03, allow downloads "for personal and not commercial use" (section 7.4). The part read, sections 1 to 18.5, does not name GenieX or GitHub, does not mention benchmarking, and does not say whether these terms or a project's own license wins | <https://www.qualcomm.com/site/terms-of-use> |
+| The Linux download carries QNN's libraries (`libQnn*.so`) and no license or notice file. Qualcomm licenses those libraries elsewhere under its AI Stack License, above | `geniex-cli-linux-arm64-v0.14.0.tar.gz`, its file list |
+| GenieX runs GGUF model files through its own llama.cpp, MIT, pinned at `223a76a1f3`; those libraries do not name a QNN library | the same release's `third-party` folder; a search of the installed files |
+| Granite 4.0 H Tiny is Apache-2.0 | `ibm-granite/granite-4.0-h-tiny-GGUF`, its model card's license field |
+
+Nothing from GenieX is in this repository.
+
 ### Interface compiler facts, read 2026-12-19
 
 | Fact | Source |

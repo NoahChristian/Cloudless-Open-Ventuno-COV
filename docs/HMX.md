@@ -29,6 +29,13 @@ processes what it reads could not be confirmed. Reading the SDK through it
 was stopped when that was found, and nothing from the SDK is in this
 repository.
 
+Qualcomm's GenieX, whose DSP code comes already built, has a setting for the
+matrix unit. With it at the default, a 4-billion-parameter language model read
+its prompt at about 1,520 tokens a second, against 46 with the setting on the
+vector unit ([`MEASURED.md`](MEASURED.md#2026-12-25-geniex-on-the-npu-the-same-4b-file-and-a-mixture-of-experts-model)).
+That shows what the unit is worth to this board. It does not make the unit
+open: the code cannot be rebuilt without the SDK.
+
 HMX results measured by someone working under Qualcomm's agreement could
 still be added, as results only. The record is in `MEASURED.md`:
 ["An open route to the matrix extensions"](MEASURED.md#2026-12-19-an-open-route-to-the-matrix-extensions).

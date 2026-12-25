@@ -16,6 +16,83 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-25, GenieX on the NPU: the same 4B file, and a mixture-of-experts model
+
+Board: Ventuno Q, kernel 6.8.0-1093-qcom, running from an added M.2 drive.
+
+**Asked:** whether Qualcomm's published speeds for Qwen3.5-4B on this board,
+several times the ones measured here through Arduino's image, can be
+reached; and how a small mixture-of-experts model runs, one that uses only
+some of its weights for each token.
+
+**What ran.** GenieX v0.14.0, Qualcomm's open application for language
+models, installed in the home folder of the ordinary user with no change to
+the system, and its benchmark tool from the same release
+(`geniex-bench-linux-arm64-v0.14.0.tar.gz`, SHA-256
+`d2bd4c51ff047a52732be59b4b6f84d989a4b8cb747e310d3d400db3d353d582`). It
+carries its own llama.cpp, at upstream commit `223a76a1f3`, with the digital
+signal processor (DSP) half already built by Qualcomm. The libraries it
+loads for this do not name Qualcomm AI Engine Direct (QNN). The board's
+`libcdsprpc.so.1` and `libadsprpc.so.1` have to be linked into the benchmark
+tool's `lib` folder as `libcdsprpc.so` and `libadsprpc.so`; without them it
+stops with `No valid devices found in 'HTP0'`.
+
+```sh
+geniex-bench --plugin llama_cpp -m MODEL.gguf --device npu -p 512 -n 128 -r 3 -c 4096
+geniex-bench --plugin llama_cpp -m MODEL.gguf --device cpu -t 4 -p 512 -n 128 -c 4096
+```
+
+Qwen3.5-4B is the file of the 2026-12-21 entry. The other model is
+Apache-2.0 and its file matches the published hash:
+
+| Model | File | Bytes | Revision | SHA-256 |
+|---|---|---|---|---|
+| Granite 4.0 H Tiny, 7 billion parameters, 6 of 64 experts used for each token, 36 of 40 layers Mamba rather than attention | [ibm-granite/granite-4.0-h-tiny-GGUF](https://huggingface.co/ibm-granite/granite-4.0-h-tiny-GGUF) `granite-4.0-h-tiny-Q4_0.gguf` | 3962938208 | `240a43d5` | `85c1f5484c7974a06d33642779ed633b144d7cfa0b498a64e35d08a7116882ef` |
+
+**Speed,** tokens a second, reading a 512-token prompt and writing 128:
+
+| Model | Runs on | Reading | Writing | Runs of the tool |
+|---|---|---|---|---|
+| Qwen3.5-4B | NPU | 1516.7 to 1519.8 | 14.1 to 14.3 | 3, of 3 repetitions each |
+| Qwen3.5-4B | 4 CPU threads | 19.5 | 5.9 | 1, of 1 repetition |
+| Granite 4.0 H Tiny | NPU | 737.1 to 737.9 | 21.9 to 22.1 | 2, of 3 repetitions each |
+| Granite 4.0 H Tiny | 4 CPU threads | 34.4 | 19.7 | 1, of 2 repetitions |
+
+Through Arduino's image the same 4B file read at 115.76 and wrote at 5.17 on
+the NPU, and read at 29.47 and wrote at 7.89 on 4 CPU threads. So on the NPU
+GenieX reads it 13 times faster and writes it 2.8 times faster, and on the
+CPU it is the slower of the two. The two carry different llama.cpp versions,
+Arduino's from 2026-07-03 (`f113e02d5`) and GenieX's from 2026-12-21, 3,697
+commits later, and different defaults; which difference matters was not
+separated, beyond the matrix unit below.
+
+Qualcomm publishes 1334.5 and 15.18 for this model on this board at a context
+of 512 (`qualcomm/ai-hub-models` v0.70.0, `qwen3_5_4b/perf.yaml`). The runs
+here used a context of 4096.
+
+**The matrix unit.** The tool has a setting for which part of the DSP
+multiplies matrices. With `--hex-mm-select 1 --hex-fa-select 1`, the vector
+unit (HVX), the 4B read at 46.2 and wrote at 14.9 (one run, 2 repetitions of
+64 tokens). At the defaults it read at about 1,520. So the reading speed
+comes with the matrix unit (HMX), going by the tool's own name for each
+setting; the writing speed does not. The unit itself was not observed.
+
+**What they answered.** Three questions each through `geniex infer
+--compute npu --temperature 0`, the 4B with `--think=false`, at most 220
+tokens. The 4B wrote at 12.6 to 13.9 tokens a second and Granite at 22.0 to
+22.1, first token within 0.3 s.
+
+| Question | Qwen3.5-4B | Granite 4.0 H Tiny |
+|---|---|---|
+| What a USB bulk endpoint does, in two sentences | wrong in part: names keyboards and mice as users of bulk transfers | wrong in part: says a bulk transfer needs no immediate acknowledgment |
+| The bat and the ball, 1.10 in total | right equations; cut off at 220 tokens before the answer | right: 0.05 |
+| A Python median function | right, its example cut off at 220 tokens | right |
+
+**Memory left behind.** Each NPU run left DSP buffers held after the tool had
+exited: 8 to 9 MB with the 4B and 33 to 34 MB with Granite, in the `system`
+heap of `/sys/kernel/debug/dma_buf/bufinfo`. The two CPU runs left 8 to 9 MB
+too. Every remote processor read `running` throughout.
+
 ## 2026-12-24, `cov` 0.2.6: a converter run drives no pin unless told to
 
 Board: Ventuno Q, image 0.6.14, nothing connected to A0 to A3. Up to `cov`

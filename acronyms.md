@@ -65,6 +65,7 @@ python tools/acrocheck.py --staged || exit 1
 | `FIR` | finite impulse response, a filter type |
 | `GCC` | the GNU Compiler Collection |
 | `GFLOP` | a billion floating-point operations; `GFLOP/s`, a billion a second |
+| `GGUF` | the model file format llama.cpp reads, holding the weights and the settings that go with them |
 | `GHC` | Glasgow Haskell Compiler, which builds QAIC |
 | `GPDMA` | general-purpose direct memory access, the STM32H5's DMA controller |
 | `GPIO` | general-purpose input/output |

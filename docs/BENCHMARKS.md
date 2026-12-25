@@ -153,6 +153,20 @@ against the CPU's faster setting, 4 threads:
 | 4 billion | 115.8 | 29.5 | 5.2 | 7.9 |
 | 9 billion, split over two NPU sessions | 85.9 | 14.7 | 3.2 | 4.5 |
 
+**The same 4-billion model through GenieX,** Qualcomm's open application,
+which carries a newer llama.cpp with its DSP half already built, and a
+mixture-of-experts model, Granite 4.0 H Tiny: 7 billion parameters, using 6
+of its 64 experts for each token. Tokens a second:
+
+| Model, through GenieX v0.14.0 | NPU, reading a prompt | CPU, reading | NPU, writing | CPU, writing |
+|---|---|---|---|---|
+| Qwen3.5, 4 billion | 1516.7 to 1519.8 | 19.5 | 14.1 to 14.3 | 5.9 |
+| Granite 4.0 H Tiny, 7 billion | 737.1 to 737.9 | 34.4 | 21.9 to 22.1 | 19.7 |
+
+With GenieX set to the DSP's vector unit instead of its matrix unit, the
+4-billion model read at 46.2 and still wrote at 14.9
+([`MEASURED.md`](MEASURED.md#2026-12-25-geniex-on-the-npu-the-same-4b-file-and-a-mixture-of-experts-model)).
+
 On a board that had been up for days, the 9-billion model failed to load on
 the NPU in six attempts of seven; after a restart it loaded in eight of
 eight ([`MEASURED.md`](MEASURED.md#2026-12-24-the-9b-on-the-npu-after-a-restart-eight-loads-of-eight)).
@@ -184,3 +198,4 @@ compare the hardware. Evidence:
 | DSP vector unit through hexagon-qwen4-v75 | the DSP firmware |
 | NPU through QNN | QNN's libraries, under Qualcomm's AI Stack License, and the DSP firmware |
 | NPU through llama.cpp | the DSP firmware; building llama.cpp's DSP half needs Qualcomm's Hexagon SDK, not done here |
+| NPU through GenieX | the DSP firmware; its DSP half comes already built by Qualcomm. The download also carries QNN's closed libraries, for Qualcomm's own model packages; the runs above did not use them |

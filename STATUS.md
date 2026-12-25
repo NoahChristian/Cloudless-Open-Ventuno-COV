@@ -403,13 +403,15 @@ has been asked for the missing definitions, see
 | At 9 billion parameters, split over two NPU sessions, the NPU reads a prompt at 85.9 tokens a second and writes at 3.2, against 14.7 and 4.5 on 4 CPU threads; it loaded on eight tries of eight after a restart, and on one of seven before it | Ventuno Q | [2026-12-24, the 9B after a restart](docs/MEASURED.md#2026-12-24-the-9b-on-the-npu-after-a-restart-eight-loads-of-eight) |
 | A 35-billion-parameter language model, Qwen4-35B-A3B with 4-bit weights, runs on the DSP's vector unit and 4 CPU cores with a DSP library built by upstream clang and nothing from Qualcomm's SDK; it writes 11.3 to 15.4 tokens a second against 2.2 to 2.7 for the same engine on the CPU, from an added M.2 drive | Ventuno Q | [2026-12-24, a 35-billion-parameter model](docs/MEASURED.md#2026-12-24-a-35-billion-parameter-model-on-the-dsps-vector-unit-with-open-tools) |
 | The same model reads a 2,632-token document at 36 tokens a second on the DSP and 4 CPU cores against 9.6 on the CPU, at 0.55 J a token against 1.68 J, and writes at 1.7 to 1.8 J a token against 7.5 J, whole board; one short run of five wrote at half speed, unexplained | Ventuno Q | [2026-12-24, a long prompt, and its power](docs/MEASURED.md#2026-12-24-the-35-billion-parameter-model-on-a-long-prompt-and-its-power) |
+| Through Qualcomm's GenieX v0.14.0 the NPU reads a 512-token prompt with the same 4-billion-parameter file at 1517 to 1520 tokens a second and writes at 14.1 to 14.3, against 115.8 and 5.2 through Arduino's image; a mixture-of-experts model, Granite 4.0 H Tiny, reads at 737 to 738 and writes at 21.9 to 22.1, against 34.4 and 19.7 on 4 CPU threads | Ventuno Q | [2026-12-25, GenieX on the NPU](docs/MEASURED.md#2026-12-25-geniex-on-the-npu-the-same-4b-file-and-a-mixture-of-experts-model) |
 
 **Python, and the NPU: in progress.** Done: the package, the block
 reader, and the NPU on synthetic networks through Qualcomm's closed
 runtime, which each user installs: 16-bit and 8-bit, with and without a
 performance vote, its power, and eight minutes at full clock. Language
 models of 0.8, 4 and 9 billion parameters run on the NPU through llama.cpp,
-an open runtime, from Arduino's image, and one of 35 billion on the DSP's
+an open runtime, from Arduino's image; two models run through Qualcomm's
+GenieX, faster than on the CPU; and one of 35 billion runs on the DSP's
 vector unit with open tools only. Not yet: llama.cpp's NPU backend
 built here, and a model through Qualcomm's closed runtime. The camera-fed
 end-to-end measurement the plan names needs a camera this bench does not
