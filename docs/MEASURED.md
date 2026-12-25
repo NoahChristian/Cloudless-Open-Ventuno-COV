@@ -249,9 +249,9 @@ board, and whether the board or the drive sets the limit.
 7,250 reading in order and 6,900 writing.** The 7,120 was with two of the
 board's settings changed, from areas of the drive that hold almost nothing
 but zeros. A stored file read at about 6,000 with the same settings. As the
-board ships, the two were about 6,360 and 4,700 to 5,450. The fastest write
-measured was 3,736, as the board ships; what holds writing back was not
-looked for.
+board ships, the two were about 6,360 and 4,700 to 5,450. One writer writes
+1 MiB blocks at 5,650 to 6,080 as the board ships, and held 5,961 over 215
+GB.
 
 **Board:** Ventuno Q, kernel `6.8.0-1093-qcom`. The drive is a 2-terabyte
 Sandisk Optimus 7100M, ext4, which the stock board does not have. Its link
@@ -266,7 +266,7 @@ run it got a heatsink and the board was restarted:
 |---|---|---|---|
 | Read in order, 1 MiB, queue of 8 | 4,906 MB/s | 4,994 MB/s | 4,763 |
 | Read in order, 1 MiB, one at a time | 815 MB/s | 2,207 MB/s | 2,105 |
-| Write in order, 1 MiB, queue of 8 | 3,433 MB/s | 3,736 MB/s | 3,563 |
+| Write in order, 1 MiB, queue of 8, limited by the test (below) | 3,433 MB/s | 3,736 MB/s | 3,563 |
 | Random read, 4 KiB, four readers with a queue of 32 | 1,880 MB/s | 1,717 MB/s | 419,291 |
 | Random read, 4 KiB, one at a time | 20.9 MB/s | 28.7 MB/s | 6,995 |
 | Random write, 4 KiB, four writers with a queue of 32 | not recorded | 1,112 MB/s | 271,576 |
@@ -285,6 +285,28 @@ Since then the board has been moved to run from this drive. A 2 GiB file read
 in order with a queue of 32 gave 5,059 MB/s. The board's own storage, its
 embedded MultiMediaCard (eMMC), gave about 300 MB/s reading and 176 writing
 in 1 MiB blocks with a queue of 8.
+
+**Writing, tested again on 2026-12-25.** The two writing figures in the table
+are the test program's limit, not the drive's: `fio` was told to make new
+random data for every block (`--refill_buffers`), and that took 77% of one
+processor core. With the heatsink, the board running from the drive, no
+setting changed, one run each of 12 to 19 GB into one file:
+
+| Write in order, 1 MiB blocks | MB/s |
+|---|---|
+| New data for every block, one writer, queue of 8 | 3,773 and 3,813 |
+| The same, two writers in separate areas | 5,996 |
+| The same, three writers | 5,324 |
+| Data made beforehand, one writer, queue of 8 | 5,921 and 5,654 |
+| The same, queue of 32 | 6,078 |
+| The same, four writers, queue of 8 each | 4,584 |
+| The same, one writer, 128 KiB blocks, queue of 64 | 5,117 |
+
+Two writers with new data for every block came as fast as one with data made
+beforehand, so the drive gains nothing from the repeated blocks. One write of
+215 GB ran at 5,961 MB/s for 36 s, between 5,552 and 6,193 in every 2 s, and
+took the drive from 64 to 75 C. What keeps writing below the maker's 6,900
+was not looked for; the two settings below were not tried for writing.
 
 **Heat.** Without a heatsink, about two minutes of back-to-back tests took the
 drive from 66 to 88 C, and a read test that had given 5,240 MB/s at the start
@@ -346,7 +368,7 @@ errors that it corrected by itself, seven in all by the end of the settings
 tests, and none it could not correct.
 
 **Not shown:** the drive's speed in another computer, its speed when nearly
-full, writing for longer than a few seconds, and any other drive.
+full, writing more than 215 GB at once, and any other drive.
 
 ## 2026-12-24, the 9B on the NPU after a restart: eight loads of eight
 

@@ -63,6 +63,7 @@ python tools/acrocheck.py --staged || exit 1
 | `FFT` | fast Fourier transform |
 | `FIFO` | first in, first out: a buffer read in the order it was written, such as a USB controller's packet buffers |
 | `FIR` | finite impulse response, a filter type |
+| `GB` | gigabyte, a billion bytes |
 | `GCC` | the GNU Compiler Collection |
 | `GFLOP` | a billion floating-point operations; `GFLOP/s`, a billion a second |
 | `GGUF` | the model file format llama.cpp reads, holding the weights and the settings that go with them |
