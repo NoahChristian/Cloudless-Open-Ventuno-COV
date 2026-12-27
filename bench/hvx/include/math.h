@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * shared/dspref.c includes <math.h> for the FFT twiddles, and the compute
  * DSP build has no C library. These declarations let it compile; the only

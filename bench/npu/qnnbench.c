@@ -4,6 +4,7 @@
  * on the central processing unit (CPU), timed, and the two outputs compared.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * No model file and no converter: fixed-seed weights and a fixed-seed
  * synthetic dataset. Builds against Qualcomm's `qairt-headers`, which

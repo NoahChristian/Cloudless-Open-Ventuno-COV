@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * The four dspref kernels on the compute digital signal processor (DSP),
  * twice: as shared/dspref.c compiled for the DSP's scalar core, and written

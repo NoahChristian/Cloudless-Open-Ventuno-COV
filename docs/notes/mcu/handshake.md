@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # The handshake lines
 
 How the microcontroller unit (MCU) and the Linux processor tell each other

@@ -2,6 +2,7 @@
  * linkverb - a table of the things this device will do when asked.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * A TABLE, NOT A CHAIN OF COMPARISONS, and each row declares its
  * authorization requirement beside the verb, so a verb cannot be added

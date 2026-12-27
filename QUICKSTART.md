@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # Quickstart
 
 ## Host tools and selftests (no board)

@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 """`cov NAME ARGS`: run one of the package's tools.
 
     cov                      the tools, one line each

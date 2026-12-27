@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 """Run covlink, the link reader in C (host/covlink.c), from this package.
 
     cov covlink acq --rate 400000 --seconds 5 --record run.cap

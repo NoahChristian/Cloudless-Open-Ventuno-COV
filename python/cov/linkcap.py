@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 """Read the link recordings covlink writes (host/covlink.c --record).
 
 A recording is every transfer that crossed the link, both ways, with the

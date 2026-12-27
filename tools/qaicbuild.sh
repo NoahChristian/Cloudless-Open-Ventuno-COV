@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 #
 # Build QAIC, Qualcomm's open interface definition language (IDL) compiler
 # for FastRPC, at the commit vendor/qaic/VENDORED pins. Run inside Linux:

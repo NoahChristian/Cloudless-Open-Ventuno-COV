@@ -2,6 +2,7 @@
 """Write the Ventuno Q microcontroller from Linux: signed, read back, health-gated, kept or reverted.
 
 SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
 
 Run ON the board, beside tools/mcuimg.py and tools/bridgebench.py:
 

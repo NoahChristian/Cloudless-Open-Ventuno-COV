@@ -1,6 +1,7 @@
 # The Arduino Ventuno Q's STM32H5F5 microcontroller, as this project runs it.
 #
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 
 board:
   name: ventunoq_mcu

@@ -2,6 +2,7 @@
  * whoami_app - implementation. See whoami_app.h for the rules.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  */
 
 #include "whoami_app.h"

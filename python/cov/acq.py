@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 """acq - the host and Linux-side reader for acquisition blocks.
 
 MIRROR, NOT REFERENCE. shared/acq.{c,h} is the reference and compiles for the

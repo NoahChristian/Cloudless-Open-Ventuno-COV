@@ -2,6 +2,7 @@
  * Emit encoded frames and acquisition blocks as text, from the C reference.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * The Python mirrors (python/cov/linkframe.py, acq.py) are checked against
  * this output, committed as tests/linkframe/vectors.txt and blocks.txt, so a

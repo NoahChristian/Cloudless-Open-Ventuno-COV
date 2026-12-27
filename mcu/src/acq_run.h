@@ -3,6 +3,7 @@
  * acq_run.c and docs/notes/mcu/acq_run.md.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  */
 
 #ifndef ACQ_RUN_H

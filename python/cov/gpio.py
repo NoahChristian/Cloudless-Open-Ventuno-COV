@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 """The header pins, read and driven over the bulk link (image 0.6.14).
 
     cov gpio list                    every pin the image drives, and its state

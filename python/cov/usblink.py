@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 """The MCU's own USB bulk interface, from Linux user space.
 
 Phase 4 in docs/PLAN.md. No kernel module and no library: the interface is

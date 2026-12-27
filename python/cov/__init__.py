@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 """Linux side of the Ventuno Q's open link to its microcontroller.
 
 `cov` is Cloudless Open Ventuno, this project's initials, the prefix its

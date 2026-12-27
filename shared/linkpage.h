@@ -3,6 +3,7 @@
  * this device's live values and read out in chunks.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * Each `<!--#echo var="NAME" -->` in an HTML template is replaced by NAME's
  * value, escaped for HTML. A page is rendered ONCE into a snapshot and read

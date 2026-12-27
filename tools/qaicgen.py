@@ -2,6 +2,7 @@
 """Generate a FastRPC interface's stub and skel with QAIC, and build them.
 
 SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
 
     python tools/qaicgen.py --qaic QAIC [--qaic-wsl DISTRO] IDL OUTDIR
     python tools/qaicgen.py --selftest

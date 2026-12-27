@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # Notes on `bench/dsp/` and `tools/dspcheck.py`
 
 The reasoning behind the compute digital signal processor (DSP) check. Each

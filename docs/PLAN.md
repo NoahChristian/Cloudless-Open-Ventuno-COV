@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # Plan
 
 The phases, in order, each with a gate. A phase does not start until the

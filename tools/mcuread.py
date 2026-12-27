@@ -2,6 +2,7 @@
 """Read the microcontroller's whole flash back over SWD, with the board's own OpenOCD.
 
 SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
 
     python tools/mcuread.py --out DIR
 

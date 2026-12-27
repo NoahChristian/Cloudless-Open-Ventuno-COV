@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # Notes on `shared/dspref.c`
 
 The reasoning behind the reference kernels. The source keeps what each

@@ -2,6 +2,7 @@
 """Run the four reference kernels on each compute engine of the board.
 
 SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
 
     python tools/enginebench.py --wsl Ubuntu-22.04 --hexagon-wsl Ubuntu \\
         --cl-include <dir holding CL/cl.h> --hold 10 --out run.txt

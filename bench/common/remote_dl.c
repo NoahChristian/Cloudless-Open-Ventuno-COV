@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * The FastRPC calls a QAIC-generated stub makes, served from the board's
  * libcdsprpc.so.1 through dlopen, so a build needs no import library.

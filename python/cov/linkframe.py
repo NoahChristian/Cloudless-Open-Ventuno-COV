@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 """linkframe - the host and Linux-side mirror of shared/linkframe.{c,h}.
 
 THIS IS NOT THE REFERENCE. shared/linkframe.c is, and it compiles for the

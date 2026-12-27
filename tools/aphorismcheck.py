@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 r"""Refuse comments that compare two bad outcomes instead of naming a consequence.
 
 RAW, AND IT HAS TO STAY RAW. This docstring quotes regular expressions, and

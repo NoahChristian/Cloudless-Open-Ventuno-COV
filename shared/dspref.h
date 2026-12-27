@@ -2,6 +2,7 @@
  * dspref - the four reference kernels every compute engine is checked against.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * A 64-tap finite impulse response (FIR) filter, a 4096-point fast Fourier
  * transform (FFT), decimate-by-16, and 24-bit converter samples to 32-bit

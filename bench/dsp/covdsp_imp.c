@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * A compute digital signal processor (DSP) module with no imports, built
  * with upstream clang for Hexagon and never signed. tools/dspcheck.py loads

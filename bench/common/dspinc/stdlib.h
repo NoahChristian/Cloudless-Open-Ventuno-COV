@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * Declarations only, for DSP builds with no C library; see stdio.h here.
  */

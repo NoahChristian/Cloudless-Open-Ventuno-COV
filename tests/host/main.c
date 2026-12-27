@@ -2,6 +2,7 @@
  * Run every shared library's selftest on the build machine.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * Built and run by tools/test_shared_c.py with the host C compiler. The same
  * selftest functions will also run on the microcontroller in Phase 3; this

@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 """Sweep the bulk link's transfer sizes and split each transfer's cost.
 
     cov linksweep stream --sizes 64,499,1011 --xfers 1024,2048,4096

@@ -2,6 +2,7 @@
 """Ask the Ventuno Q microcontroller's own image `whoami`, over its USB serial port.
 
 SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
 
 Run ON the board, with this package installed; it carries the whoami
 specification's reference parser (vendor/whoami-spec/ref/python/whoami.py):

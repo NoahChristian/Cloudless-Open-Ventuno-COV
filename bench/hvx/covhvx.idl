@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * The DSP benchmark's interface. tools/enginebench.py generates covhvx.h,
  * covhvx_stub.c and covhvx_skel.c from it with QAIC on every build; the

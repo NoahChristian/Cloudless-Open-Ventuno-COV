@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 """Runs cov.dac from this checkout: python/cov/dac.py.
 
 So `python3 tools/dac.py ARGS` works as the other tools here do;

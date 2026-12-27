@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 """Runs cov.handshake from this checkout: python/cov/handshake.py.
 
 Kept so `python3 tools/handshake.py ARGS` still works; installed, the same

@@ -2,6 +2,7 @@
  * Reference vectors from the C implementation, for the Python mirrors.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  */
 
 #ifndef HOST_VECTORS_H

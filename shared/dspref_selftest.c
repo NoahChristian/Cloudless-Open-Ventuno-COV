@@ -2,6 +2,7 @@
  * dspref selftest - each kernel against an answer it did not compute.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * The FIR and the FFT are checked against direct sums in double precision,
  * the FFT also against closed forms (a single tone, Parseval's theorem),

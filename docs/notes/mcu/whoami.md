@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # The own image: `whoami` over USB
 
 `mcu/src/main.c`. Phase 3's first image: one verb, served over one USB

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 """The handshake lines between the MCU and Linux, from Linux user space.
 
 Phase 5 in docs/PLAN.md. Runs on the board as a member of groups `gpiod`

@@ -2,6 +2,7 @@
  * The Arduino Ventuno Q's STM32H5F5 microcontroller, as this project runs it.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * ONLY WHAT THE IMAGES USE: the clock tree, the USB high-speed port wired
  * to the Linux processor, the three CAN controllers with the board's one

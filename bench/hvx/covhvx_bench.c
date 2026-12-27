@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * Linux side of the compute digital signal processor (DSP) benchmark: run
  * each dspref kernel on the DSP, as dspref compiled for its scalar core and

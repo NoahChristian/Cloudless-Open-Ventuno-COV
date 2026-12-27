@@ -2,6 +2,7 @@
 """Serve the Ventuno Q microcontroller's pages over HTTP, read with the `page` verb.
 
 SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
 
 Run ON the board, with this package installed:
 

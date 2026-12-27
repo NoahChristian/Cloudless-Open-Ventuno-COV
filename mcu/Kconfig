@@ -1,6 +1,7 @@
 # The microcontroller image's own options.
 #
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 
 config COV_USB_DMA
 	bool "USB controller moves its packets with its own DMA engine"

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 """Runs cov.gpio from this checkout: python/cov/gpio.py.
 
 So `python3 tools/gpio.py ARGS` works as the other tools here do;

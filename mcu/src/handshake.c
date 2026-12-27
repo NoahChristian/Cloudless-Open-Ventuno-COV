@@ -2,6 +2,7 @@
  * The handshake lines to the Linux processor (Phase 5, docs/PLAN.md).
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * ready  PG14, out: high while the host has the bulk link configured.
  *                   Linux reads it by level: its GPIO 96 raises no

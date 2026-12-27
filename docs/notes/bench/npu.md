@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # The neural processing unit, through Qualcomm's C API
 
 `bench/npu/qnnbench.c` builds a synthetic network at run time through the

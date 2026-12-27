@@ -2,6 +2,7 @@
  * linkverb - implementation. See linkverb.h for the shape and the reasoning.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  */
 
 #include "linkverb.h"

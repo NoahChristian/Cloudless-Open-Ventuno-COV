@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # Why the matrix unit is not measured yet
 
 The Ventuno Q's compute digital signal processor (DSP) has a matrix unit,

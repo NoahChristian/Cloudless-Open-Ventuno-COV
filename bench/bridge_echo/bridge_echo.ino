@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Noah Christian
 //
 // Stock Bridge, measured to the microcontroller (MCU): an Arduino sketch
 // for the Ventuno Q, built with the board's own Arduino core and Bridge

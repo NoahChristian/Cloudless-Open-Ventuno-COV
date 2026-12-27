@@ -6,13 +6,12 @@
  * The button takes the MCU's interrupt line 13, so no other pin 13 can
  * interrupt while this image runs.
  *
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: Apache-2.0
+ * Copyright (c) Arduino s.r.l. and/or its affiliated companies
  *
- * Written for this project from what Arduino's loader does, read in
- * loader/fixups.c of arduino/ArduinoCore-zephyr (Apache-2.0) at commit
- * a704d56: the pins, the register numbers, the timings and the order of
- * start-up are its; the code is not (docs/PROVENANCE.md, "Stock MCU firmware
- * facts").
+ * Adapted from loader/fixups.c of arduino/ArduinoCore-zephyr at commit
+ * a704d56, and changed for this project. The changes are listed in
+ * docs/PROVENANCE.md, "Code copied in".
  */
 
 #include <stdint.h>

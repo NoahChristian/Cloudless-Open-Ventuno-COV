@@ -1,7 +1,10 @@
 /*
- * Time the dspref reference kernels on the CPU of the machine it runs on.
- *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
+ */
+
+/*
+ * Time the dspref reference kernels on the CPU of the machine it runs on.
  *
  *     kernels [--iters N] [--block N] [--cpu K] [--hold SECONDS]
  *

@@ -2,6 +2,7 @@
  * linkverb selftest - its own translation unit, so firmware can leave it out.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * THE CASES THAT MATTER ARE THE REFUSALS. A dispatcher tested only with verbs
  * it knows, from a caller it trusts, has been tested with the one combination

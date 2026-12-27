@@ -3,6 +3,7 @@
  *           side, in C.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  *     covlink whoami
  *     covlink stream [--count N] [--size BYTES] [--no-wait]

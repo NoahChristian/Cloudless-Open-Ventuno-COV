@@ -6,6 +6,7 @@
  * image with it on did not enumerate.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * Zephyr's STM32 driver zeroes ST's handle and never sets Init.dma_enable.
  * ST's HAL_PCD_Init() calls this weak hook before USB_CoreInit() reads the

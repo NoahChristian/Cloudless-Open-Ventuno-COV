@@ -2,6 +2,7 @@
 """Run every host test this tree has, and say which ran.
 
 SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
 
     python tools/selftests.py
 

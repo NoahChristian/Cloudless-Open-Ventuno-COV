@@ -1,7 +1,10 @@
 /*
- * acq selftest - one case per invariant, and the refusals are the point.
- *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
+ */
+
+/*
+ * acq selftest - one case per invariant, and the refusals are the point.
  *
  * The four invariants in acq.h are each checked by a case that FAILS if the
  * obvious shortcut were taken instead:

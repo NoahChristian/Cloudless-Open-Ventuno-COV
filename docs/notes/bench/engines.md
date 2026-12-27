@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # Notes on `tools/enginebench.py`
 
 How to read what the Phase 8 benchmark prints. Each heading is a name a

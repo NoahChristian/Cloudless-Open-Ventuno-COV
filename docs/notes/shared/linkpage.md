@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # linkpage: the `page` verb
 
 `shared/linkpage.h`. The microcontroller unit (MCU) renders a Hypertext

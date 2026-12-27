@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # Notes on `shared/acqframe.h`
 
 Design reasoning moved out of the source's comments; each heading here is

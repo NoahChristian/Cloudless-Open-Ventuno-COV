@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 """The test signal on A0 and A1, started and stopped over the bulk link
 (image 0.6.14).
 

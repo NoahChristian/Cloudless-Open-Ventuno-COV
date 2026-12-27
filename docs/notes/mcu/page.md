@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # The own image's pages, served from Linux
 
 Phase 3's second item in [`docs/PLAN.md`](../../PLAN.md): the

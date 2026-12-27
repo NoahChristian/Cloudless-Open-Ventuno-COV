@@ -2,6 +2,7 @@
 """Claims this project makes and has NOT exercised, named on every gate run.
 
 SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
 
     python tools/linkgaps.py              the full list
     python tools/linkgaps.py --quiet      one line, still naming each key

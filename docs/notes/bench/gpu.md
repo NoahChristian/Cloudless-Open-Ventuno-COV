@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # Notes on `bench/gpu/`
 
 The reasoning behind the graphics processing unit (GPU) benchmark for

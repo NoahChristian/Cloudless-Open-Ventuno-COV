@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # covlink: the link read in C
 
 `host/covlink` is the Linux end of the microcontroller unit's (MCU's) bulk

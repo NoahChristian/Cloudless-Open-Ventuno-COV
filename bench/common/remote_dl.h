@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * The board's FastRPC library, libcdsprpc.so.1, opened with dlopen for the
  * Linux side of a QAIC-generated interface. See remote_dl.c.

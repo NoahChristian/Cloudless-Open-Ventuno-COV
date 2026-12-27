@@ -1,8 +1,11 @@
 /*
+ * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
+ */
+
+/*
  * linkframe - self-delimiting frames for a byte pipe that has no message
  *             boundaries of its own.
- *
- * SPDX-License-Identifier: MIT
  *
  * PLATFORM-FREE: standard C only - no operating system, vendor library,
  * allocation, input or output, or clock. The same file builds for the

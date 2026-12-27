@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # Terms used in this repository
 
 **Abbreviations are expanded on first use in each file and then used in short

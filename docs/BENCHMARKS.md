@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # Benchmarks on the Ventuno Q
 
 A summary of the Phase 8 measurements: the same four signal-processing

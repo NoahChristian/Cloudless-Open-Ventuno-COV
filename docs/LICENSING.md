@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # Licensing
 
 Not legal advice. This records what this repository does and why; anything
@@ -7,6 +12,13 @@ unclear is raised with the owner, not settled here.
 
 - **Everything written for this repository is MIT.** Code, tools and
   documents, unless a file says otherwise.
+- **Two files are adapted from Arduino's Apache-2.0 code**, and stay under
+  that license with Arduino's copyright line: `mcu/src/sysutil.c` and
+  `bench/bridge_echo/sketchflash.cfg`. The microcontroller image contains
+  the first, so a release of the image carries the Apache-2.0 text in
+  [`LICENSES/Apache-2.0.txt`](../LICENSES/Apache-2.0.txt) too. What was
+  changed is in [`PROVENANCE.md`](PROVENANCE.md).
+- **`zephyr/patches/` is Apache-2.0**, as the Zephyr code it changes is.
 - **`vendor/` keeps each upstream's license file.** Today that is the whoami
   specification, also MIT; Qualcomm's FastRPC headers, BSD-3-Clause; and
   the base interface file of Qualcomm's QAIC, BSD-3-Clause-Clear.
@@ -18,7 +30,7 @@ unclear is raised with the owner, not settled here.
 - **Apache-2.0 and MPL-2.0 sources may be read for facts.** A pin
   assignment, a vendor ID, a device-tree property. Each fact is logged in
   [`PROVENANCE.md`](PROVENANCE.md) with its source, license and date.
-  Nothing is copied from them.
+  Nothing else is copied from them.
 - **The Linux side runs in user space.** The transport client,
   `python/cov/usblink.py`, claims the bulk link through usbfs, so this
   project ships no kernel module and no GPL-2.0 driver.

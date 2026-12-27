@@ -2,6 +2,7 @@
  * linkstatus selftest - and most of these cases exist to show a refusal.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * The property this format is bought for is that an end can add a key
  * without the other end being rebuilt. That property is worth nothing if the

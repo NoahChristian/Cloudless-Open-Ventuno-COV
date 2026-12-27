@@ -2,6 +2,7 @@
 """Does the stock image run unsigned user code on the compute DSP?
 
 SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
 
     python tools/dspcheck.py --wsl Ubuntu-22.04 --hexagon-wsl Ubuntu \\
         --qaic /home/USER/cov-qaic/build/qaic --qaic-wsl Ubuntu-22.04

@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # Notes on profiling with `perf`
 
 How to count what the board's processor cores do, and see where a program

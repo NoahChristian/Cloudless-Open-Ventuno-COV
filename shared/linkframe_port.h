@@ -3,6 +3,7 @@
  * its hardware computes the frame check.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * linkframe.c tags its CRC table LINKF_HOT_RODATA and its encode/decode
  * functions LINKF_HOT_TEXT. Both are empty unless a target defines them

@@ -3,6 +3,7 @@
 recording back with cov.linkcap and its blocks stream with cov.blocks.
 
 SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
 
     python tools/test_host_c.py
     python tools/test_host_c.py --wsl Ubuntu       on Windows, pick the distribution

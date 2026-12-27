@@ -3,6 +3,7 @@
  *         transfers queued at once.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * No kernel module and no library: the interface is claimed through usbfs
  * (/dev/bus/usb), as python/cov/usblink.py does. The difference is the receive

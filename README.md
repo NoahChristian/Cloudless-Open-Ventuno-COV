@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # Cloudless Open Ventuno
 
 Open firmware and a faster, cloud-free link for the Arduino Ventuno Q
@@ -193,5 +198,7 @@ reading.
 
 ## License
 
-MIT, see [`LICENSE`](LICENSE). Files under `vendor/` keep their own license
-file. The boundary is in [`docs/LICENSING.md`](docs/LICENSING.md).
+MIT, see [`LICENSE`](LICENSE), except two files adapted from Arduino's code
+and the patches to Zephyr, which are Apache-2.0
+([`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt)). Files under `vendor/`
+keep their own license file. The boundary is in [`docs/LICENSING.md`](docs/LICENSING.md).

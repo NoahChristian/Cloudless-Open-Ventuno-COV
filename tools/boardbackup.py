@@ -2,6 +2,7 @@
 """Raw image of a board's storage over adb, verified at both ends.
 
 SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
 
     python tools/boardbackup.py --out DIR                  boot0, boot1, whole eMMC
     python tools/boardbackup.py --out DIR --device mmcblk0boot0

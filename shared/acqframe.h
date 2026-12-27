@@ -2,6 +2,7 @@
  * acqframe - a block written straight into the frame it travels in.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * For a converter whose direct memory access (DMA) buffer already holds its
  * samples as the wire carries them. acqf_open() writes every byte of the

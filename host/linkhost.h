@@ -3,6 +3,7 @@
  *            a recording of every transfer, over a transport it is handed.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * STANDARD C ONLY. No operating-system call: the transport moves bytes and
  * reads the clock (host/usbfs.c on the board, a script in the selftest), and

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * Linux side of the compute DSP check: open libcovdsp_skel.so on the
  * compute DSP through the stock libcdsprpc, call it through the stub QAIC

@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # Bridge to the microcontroller: how the stock numbers were taken
 
 The 2026-12-18 entry in [`MEASURED.md`](../../MEASURED.md) times stock

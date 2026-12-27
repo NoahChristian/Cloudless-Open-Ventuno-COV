@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # Provenance
 
 Where every piece of this repository, and every fact it relies on, came
@@ -77,9 +82,20 @@ Both manifests are checked by `tools/vendorcheck.py` like whoami-spec's. On
 2026-12-19 it was run with `--upstream` against checkouts at both commits,
 and all 8 files matched.
 
+### From `arduino/ArduinoCore-zephyr`, Apache-2.0
+
+Adapted, not copied line for line. Both files carry Arduino's copyright
+line and the Apache-2.0 tag; the license text is
+[`LICENSES/Apache-2.0.txt`](../LICENSES/Apache-2.0.txt).
+
+| Here | Source path | Adaptation |
+|---|---|---|
+| `mcu/src/sysutil.c` | `loader/fixups.c`, commit `a704d56`, the Ventuno Q's board duties | The backup memory layout, the register handling, the button and fault logic and the order of start-up follow the source. Changed: the pins come from this project's own devicetree names; the lights go through an index table; the output pins are set from the system work queue, not the callback; the tach thread writes only its two registers |
+| `bench/bridge_echo/sketchflash.cfg` | `variants/arduino_ventuno_q_stm32h5f5xx/flash_sketch.cfg`, from the copy in the board's Arduino core `0.56.3-0.head.monza-1.0.1.62+fcf3e1ab` | The reset configuration, the sketch address and the restart write follow the source. Changed: a failed bootloader verify stops the run instead of writing the bootloader; the sketch is always written, then verified; progress messages added |
+
 ### Written fresh for this repository
 
-`mcu/` (the own image and its page templates), `boards/cov/ventunoq_mcu/`
+`mcu/` (the own image and its page templates) except `mcu/src/sysutil.c`, `boards/cov/ventunoq_mcu/`
 (its board definition), `python/cov/mcuwhoami.py`, `shared/linkpage.*`,
 `python/cov/pageproxy.py`,
 `mcu/src/usb_link.*` (the bulk link class), `shared/linkstream.*`,
@@ -89,7 +105,7 @@ and all 8 files matched.
 `tools/enginebench.py`, `bench/dsp/`,
 `bench/common/`, `tools/dspcheck.py`, `tools/qaicgen.py`,
 `tools/qaicbuild.sh`,
-`bench/bridge_echo/` (the sketch and `sketchflash.cfg`),
+`bench/bridge_echo/bridge_echo.ino`,
 `tools/mcuimg.py`, `tools/mcuflash.py`, `keys/mcu-sketch-p256.pub.pem`
 (this project's own key, made with `mcuimg.py keygen`),
 `board/systemd/cov-mcu-resync.service`, `board/logind/60-cov-ignore-sleep-key.conf`,
@@ -225,8 +241,8 @@ have formed an SPI. That phase found they cannot
 The copies installed on the Ventuno Q: the core `arduino:zephyr`
 `0.56.3-0.head.monza-1.0.1.62+fcf3e1ab` (Apache-2.0), `Arduino_RPClite`
 0.3.0 and `Arduino_RouterBridge` 0.4.3 (MPL-2.0) and `MsgPack` 0.4.2 (MIT).
-Read for facts only; nothing copied. `bench/bridge_echo/sketchflash.cfg`
-was written from the first three facts.
+Read for facts only, except the core's `flash_sketch.cfg`, from which
+`bench/bridge_echo/sketchflash.cfg` is adapted ("Code copied in", above).
 
 | Fact | File |
 |---|---|
@@ -246,7 +262,8 @@ fixint arguments.
 ### Board definition facts, read 2026-12-18
 
 The values in `boards/cov/ventunoq_mcu/` and where each came from. Read
-for facts only; the board definition and `mcu/` were written fresh.
+for facts only; the board definition and `mcu/`, except
+`mcu/src/sysutil.c`, were written fresh.
 
 | Fact | Source |
 |---|---|
@@ -324,6 +341,9 @@ The built binary is not committed (`build/` is ignored).
 | A usbfs file reports completed queued transfers as writable to `poll`, and `USBDEVFS_REAPURBNDELAY` then returns them one at a time until it fails with `EAGAIN` | `kevinmehall/nusb` commit `bdc1174`, MIT or Apache-2.0, `src/platform/linux_usbfs/device.rs` (it waits for `EventFlags::OUT` and reaps until `EAGAIN`) |
 
 ### Stock MCU firmware facts, read 2026-12-19
+
+`mcu/src/sysutil.c` is adapted from `loader/fixups.c`, not only informed by
+it; see "Code copied in", above.
 
 | Fact | Source |
 |---|---|
@@ -506,8 +526,8 @@ marked. These feed [`LEDGER.md`](../LEDGER.md).
 |---|---|
 | `arduino/ArduinoCore-zephyr` | Apache-2.0 |
 | `arduino-libraries/Arduino_RouterBridge` | MPL-2.0 |
-| `arduino/arduino-router` | GPL-3.0 |
-| `arduino/arduino-app-cli` | GPL-3.0 |
+| `arduino/arduino-router` | GPL-3.0; GPL-3.0-or-later by its README, read 2026-12-27 |
+| `arduino/arduino-app-cli` | GPL-3.0; GPL-3.0-or-later by its README, read 2026-12-27 |
 | `arduino/app-bricks-py` | MPL-2.0 |
 | `quic/fastrpc`, now `qualcomm/fastrpc` | BSD-3-Clause (`LICENSE.txt`; GitHub reports no identifier) |
 | `qualcomm/toolchain_for_hexagon` | BSD-3-Clause (as GitHub reports it) |

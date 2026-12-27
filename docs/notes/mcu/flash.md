@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # Writing the microcontroller from Linux
 
 Phases 2 and 3 of [`docs/PLAN.md`](../../PLAN.md): Linux writes the Ventuno Q's

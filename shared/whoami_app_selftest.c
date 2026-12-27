@@ -2,6 +2,7 @@
  * whoami_app selftest.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * THE CASE THAT MATTERS MOST IS THE REFUSAL. Asked for a major this device
  * does not speak, it must emit the two preamble lines and NOTHING ELSE. A

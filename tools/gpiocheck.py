@@ -2,6 +2,7 @@
 """Check that the gpio verb's pins are used by nothing else in this image.
 
 SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
 
     python tools/gpiocheck.py              the board file, checked
     python tools/gpiocheck.py --selftest   planted faults, then the board file

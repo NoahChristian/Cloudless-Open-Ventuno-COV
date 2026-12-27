@@ -1,7 +1,10 @@
 /*
- * The MCU's analog-to-digital converters through the acq seam (Phase 6).
- *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
+ */
+
+/*
+ * The MCU's analog-to-digital converters through the acq seam (Phase 6).
  *
  * TIM6 triggers the analog-to-digital converter (ADC) ADC1 on A0 and, for a
  * second channel, ADC2 on A1 at the same instants; from image 0.6.14 on

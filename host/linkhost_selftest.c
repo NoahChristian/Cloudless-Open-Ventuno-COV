@@ -2,6 +2,7 @@
  * linkhost selftest, against a scripted transport.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * The transport here answers requests the way the MCU's verb table does,
  * delivers queued transfers on each pump and keeps a clock that moves only

@@ -2,6 +2,7 @@
  * acq - the acquisition seam: blocks of samples, and what is true about them.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * A block says enough about itself that a consumer never asks the producer.
  * 1. THE INTERVAL IS MEASURED, NOT NOMINAL: the span taken from a counter.

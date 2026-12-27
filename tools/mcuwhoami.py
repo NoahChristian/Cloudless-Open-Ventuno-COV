@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 """Runs cov.mcuwhoami from this checkout: python/cov/mcuwhoami.py.
 
 Kept so `python3 tools/mcuwhoami.py ARGS` still works; installed, the same

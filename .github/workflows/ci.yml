@@ -3,6 +3,7 @@
 # against the versions QUICKSTART.md names.
 #
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 #
 # Actions are pinned to a commit, with the tag beside it, so a moved tag
 # cannot change what runs here.

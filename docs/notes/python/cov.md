@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # cov: the link's Linux side as one Python package
 
 `python/cov/` is the Linux end of the microcontroller unit's (MCU's) link

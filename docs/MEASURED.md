@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # Measured
 
 Dated entries, newest first. Each says what was run, on what, with which

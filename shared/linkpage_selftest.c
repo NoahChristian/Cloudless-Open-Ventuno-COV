@@ -2,6 +2,7 @@
  * linkpage selftest - most of these cases exist to show a refusal.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * What has to hold for a page read out in chunks to be one page:
  *

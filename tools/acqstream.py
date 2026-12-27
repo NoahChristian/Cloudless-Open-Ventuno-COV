@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 """Runs cov.acqstream from this checkout: python/cov/acqstream.py.
 
 Kept so `python3 tools/acqstream.py ARGS` still works; installed, the same

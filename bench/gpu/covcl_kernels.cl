@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * The four dspref kernels in OpenCL C, for the Adreno graphics processing
  * unit (GPU) through Mesa's Rusticl. Each performs the reference's IEEE

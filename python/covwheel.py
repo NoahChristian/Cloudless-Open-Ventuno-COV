@@ -2,6 +2,7 @@
 """Build the `cov` package's wheel and source archive, with nothing else installed.
 
 SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
 
 pyproject.toml names this file as the build backend, so `pip install .`,
 `pip wheel .` and `pip install -e .` work offline: the backend needs only

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 """Stream the MCU's analog-to-digital converter (ADC) over the bulk link.
 
 Phase 6 in docs/PLAN.md. The MCU's image samples A0 (PA4), or the pins

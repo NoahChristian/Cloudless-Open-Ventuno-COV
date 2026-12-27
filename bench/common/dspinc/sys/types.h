@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * For DSP builds with no C library; see ../stdio.h. remote.h includes this
  * header and needs only size_t from it.

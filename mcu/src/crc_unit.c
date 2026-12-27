@@ -2,6 +2,7 @@
  * The frame check computed by the MCU's CRC unit instead of the table.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * shared/linkframe.c calls linkf_port_crc16_update() because this image's
  * CMakeLists.txt defines LINKF_CRC16_PORT. The unit is set to the frame

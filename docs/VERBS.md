@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # Adding a verb of your own
 
 A verb is a numbered request that Linux sends the microcontroller unit

@@ -2,6 +2,7 @@
 """Check every folder under vendor/ against the commit it was copied from.
 
 SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
 
     python tools/vendorcheck.py                        every vendor/NAME
     python tools/vendorcheck.py --upstream NAME DIR    also a checkout of

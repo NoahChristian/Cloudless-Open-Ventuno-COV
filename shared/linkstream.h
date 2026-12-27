@@ -2,6 +2,7 @@
  * linkstream - numbered chunks, so a reader can count what never arrived.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * A stream is a run of frames of one type, each payload starting with
  *

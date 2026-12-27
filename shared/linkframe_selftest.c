@@ -3,6 +3,7 @@
  * want it simply does not link it.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * HALF OF THESE CASES EXIST TO SHOW THE PARSER STILL REFUSES THINGS. A frame
  * library tested only with good frames is a library tested with the one input

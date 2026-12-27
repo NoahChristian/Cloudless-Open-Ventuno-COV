@@ -2,6 +2,7 @@
  * linkstatus - the transport describing itself, in keys and values.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * Each end says what it is, with a restart epoch, so the other can notice a
  * restart. Text, one `key value` per line, and that is the whole design: a

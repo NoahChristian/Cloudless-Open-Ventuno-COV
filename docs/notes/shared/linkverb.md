@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # Notes on `shared/linkverb.h`
 
 Design reasoning and history moved out of the source's comments. The source

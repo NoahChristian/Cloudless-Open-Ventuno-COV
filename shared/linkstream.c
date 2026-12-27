@@ -3,6 +3,7 @@
  * docs/notes/shared/linkstream.md.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  */
 
 #include "linkstream.h"

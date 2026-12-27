@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # Acquisition: the microcontroller's converters to Linux
 
 How samples from the microcontroller unit's (MCU's) analog-to-digital

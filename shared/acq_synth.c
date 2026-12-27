@@ -2,6 +2,7 @@
  * acq_synth - a source with no hardware behind it.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * A KNOWN ANSWER: the signal is a triangle with an exact closed form - no
  * floating point, no table - so a consumer's arithmetic can be checked

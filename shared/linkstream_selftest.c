@@ -3,6 +3,7 @@
  * producer did.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  *   a dropped chunk is a gap the reader counts as lost
  *   a repeated or reordered chunk is late, never lost and never negative

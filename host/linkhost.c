@@ -2,6 +2,7 @@
  * linkhost - the Linux end of the link. See linkhost.h.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  */
 
 #include "linkhost.h"

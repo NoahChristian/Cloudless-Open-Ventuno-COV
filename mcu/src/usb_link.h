@@ -2,6 +2,7 @@
  * The link's own USB interface. See usb_link.c and docs/notes/mcu/usb_link.md.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  */
 
 #ifndef USB_LINK_H

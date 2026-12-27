@@ -2,6 +2,7 @@
 """Cross-compile bench/kernels.c and time it on each CPU core of a board.
 
 SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
 
     python tools/kernelbench.py                         every core, -O2
     python tools/kernelbench.py --wsl Ubuntu-22.04      compiler inside WSL

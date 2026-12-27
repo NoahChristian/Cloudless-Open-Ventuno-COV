@@ -2,6 +2,7 @@
  * linkstatus - see linkstatus.h for what this is and why it is text.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * Nothing here calls a clock, allocates, or reads anything. The two halves
  * are a builder that refuses what it cannot write and a reader that counts

@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # The board duties: `mcu/src/sysutil.c`
 
 Besides running sketches, the stock microcontroller unit (MCU) firmware
@@ -5,9 +10,9 @@ does four jobs for the board. It answers as the fan controller and the
 light controller that Linux's device tree expects, it passes the power
 button on to Linux, and it reboots the board when the button is held. This
 project's image does all four the same way, from MCU image 0.6.1. The code
-was written for this project from what Arduino's loader does; the source it
-was read from is in [`docs/PROVENANCE.md`](../../PROVENANCE.md), "Stock MCU
-firmware facts". The measurements are in
+is adapted from Arduino's loader, under Apache-2.0; the source file and what
+was changed are in [`docs/PROVENANCE.md`](../../PROVENANCE.md), "Code copied
+in". The measurements are in
 [`docs/MEASURED.md`](../../MEASURED.md), "MCU image 0.6.1".
 
 ## What Linux sees

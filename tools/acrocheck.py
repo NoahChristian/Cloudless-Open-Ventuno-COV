@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 """Abbreviations used in the documentation must be defined somewhere.
 
     python tools/acrocheck.py                 # report, exit 1 if anything found

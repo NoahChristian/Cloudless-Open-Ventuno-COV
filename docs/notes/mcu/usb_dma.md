@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # The Universal Serial Bus (USB) controller's own direct memory access engine
 
 Code: `mcu/src/usb_dma.c`, `mcu/Kconfig` (`COV_USB_DMA`, off unless set),

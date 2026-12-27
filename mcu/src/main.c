@@ -2,6 +2,7 @@
  * The Ventuno Q microcontroller's own image.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * One USB device to the Linux processor with three interfaces: a serial
  * port and this project's own bulk interface (usb_link.c), each carrying

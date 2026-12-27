@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 """Send CAN frames through each of the MCU's CAN channels in loopback mode.
 
 Phase 4 in docs/PLAN.md. Each channel's controller is put in internal

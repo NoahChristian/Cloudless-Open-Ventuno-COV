@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * Linux side of the graphics processing unit (GPU) benchmark: run each
  * dspref kernel through OpenCL on the GPU, check every output against

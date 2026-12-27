@@ -2,6 +2,7 @@
 """Cross-compile host/covlink for the board and, with --push, copy it there.
 
 SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
 
     python tools/covlinkbuild.py --wsl Ubuntu-22.04             build only
     python tools/covlinkbuild.py --wsl Ubuntu-22.04 --push      and copy it over

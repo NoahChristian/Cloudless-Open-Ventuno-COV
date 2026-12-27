@@ -2,6 +2,7 @@
  * whoami_app - this project's identity report, served over the link.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * GLUE ONLY. The report format is vendor/whoami-spec/ref/c/whoami_core.{c,h},
  * vendored byte-identical and never edited here (tools/vendorcheck.py). This

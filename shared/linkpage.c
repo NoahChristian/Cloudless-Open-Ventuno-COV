@@ -2,6 +2,7 @@
  * linkpage - the `page` verb. See linkpage.h and docs/notes/shared/linkpage.md.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  */
 
 #include "linkpage.h"

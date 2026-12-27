@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * Board input power from the Ventuno Q's INA232 monitor, for the Phase 8
  * benchmarks. Linux only: it reads the monitor's hwmon power1_input, in

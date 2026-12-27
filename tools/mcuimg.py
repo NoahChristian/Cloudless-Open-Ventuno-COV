@@ -2,6 +2,7 @@
 """Signed images for the Ventuno Q microcontroller: sketches, and this project's own image.
 
 SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
 
     python tools/mcuimg.py keygen --key PRIVATE.pem --pub keys/mcu-sketch-p256.pub.pem
     python tools/mcuimg.py sign --key PRIVATE.pem --name NAME [--target app] [--health H] IN.bin OUT.covimg

@@ -2,6 +2,7 @@
  * dspref - reference kernels. See dspref.h.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  */
 
 #include "dspref.h"

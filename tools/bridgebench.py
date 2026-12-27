@@ -2,6 +2,7 @@
 """Latency and throughput of the stock Bridge, through arduino-router's socket.
 
 SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
 
     python3 tools/bridgebench.py                        loopback through the router
     python3 tools/bridgebench.py --method NAME          call a method someone provides

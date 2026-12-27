@@ -2,6 +2,7 @@
 """Check that the versions QUICKSTART.md names are the ones the build uses.
 
 SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
 
     python tools/buildpins.py             QUICKSTART.md against west.yml and
                                           the workflow's software development

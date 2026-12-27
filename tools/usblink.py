@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 """Runs cov.usblink from this checkout: python/cov/usblink.py.
 
 Kept so `python3 tools/usblink.py ARGS` still works; installed, the same tool

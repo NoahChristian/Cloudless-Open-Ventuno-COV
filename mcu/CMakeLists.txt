@@ -1,6 +1,7 @@
 # The Ventuno Q microcontroller's own image: whoami and page over USB.
 #
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 #
 # Build with: west build -b ventunoq_mcu mcu   (see QUICKSTART.md)
 

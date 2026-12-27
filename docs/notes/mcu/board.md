@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # The board definition: `boards/cov/ventunoq_mcu`
 
 The Ventuno Q's STM32H5F5 microcontroller unit (MCU), as this project runs

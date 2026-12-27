@@ -2,6 +2,7 @@
 """Build and run the shared C libraries' selftests, and the whoami corpus.
 
 SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
 
     python tools/test_shared_c.py           build, run, compare
     python tools/test_shared_c.py --write   also rewrite the committed vectors

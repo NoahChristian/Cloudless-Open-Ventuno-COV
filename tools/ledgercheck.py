@@ -2,6 +2,7 @@
 """Refuse a LEDGER.md row that does not say what it is and when it was read.
 
 SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
 
     python tools/ledgercheck.py              check LEDGER.md
     python tools/ledgercheck.py --selftest   planted bad rows, each refused

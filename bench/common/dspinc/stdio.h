@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * The DSP modules are built with no C library, and QAIC-generated code and
  * vendor/fastrpc/inc include these headers. Declarations only: a module

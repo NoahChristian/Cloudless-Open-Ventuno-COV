@@ -3,6 +3,7 @@
  * (DMA) engine. See usb_dma.c.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  */
 
 #ifndef USB_DMA_H

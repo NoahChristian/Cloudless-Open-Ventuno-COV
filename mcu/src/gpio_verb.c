@@ -3,6 +3,7 @@
  * (image 0.6.14).
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * ONLY THE PINS THE BOARD DEFINITION LISTS. The table below is built from
  * header-gpios and header-pins under zephyr,user in

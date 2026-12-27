@@ -3,6 +3,7 @@
  * docs/notes/shared/linkframe.md, "The CRC unit on the MCU".
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  */
 
 #ifndef CRC_UNIT_H

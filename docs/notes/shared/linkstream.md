@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # linkstream: numbered chunks
 
 `shared/linkstream.h`. A stream is a run of frames of one type whose

@@ -3,6 +3,7 @@
  * docs/notes/mcu/handshake.md.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  */
 
 #ifndef HANDSHAKE_H

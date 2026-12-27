@@ -2,6 +2,7 @@
  * usbfs - the link's USB interface from Linux user space. See usbfs.h.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  */
 
 #define _GNU_SOURCE

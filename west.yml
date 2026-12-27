@@ -1,6 +1,7 @@
 # The Zephyr workspace this tree will build against.
 #
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 #
 # The Zephyr revision is the one QUICKSTART.md names, and the modules take the
 # revisions Zephyr's own manifest pins at that commit. tools/buildpins.py

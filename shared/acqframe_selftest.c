@@ -2,6 +2,7 @@
  * acqframe selftest - every shape a frame carries, read back the ordinary way.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * For every channel count, width and signedness, and every set count from
  * one to the most a frame carries, a frame is written the way the MCU writes

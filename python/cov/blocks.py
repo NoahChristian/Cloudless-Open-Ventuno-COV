@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 """The converter's blocks in Python, as they arrive, read off the link in C.
 
     cov blocks run --rate 400000 --seconds 5

@@ -3,6 +3,7 @@
  * way, carrying linkframe frames as a byte stream.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  *
  * Phase 4 in docs/PLAN.md. OUT: receive buffers of eight packets stay
  * queued with the controller. One completes when it fills or when a packet

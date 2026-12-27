@@ -2,6 +2,7 @@
  * linkframe - implementation. See linkframe.h for the format and the rules.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  */
 
 #include "linkframe.h"

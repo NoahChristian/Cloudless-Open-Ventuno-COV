@@ -10,6 +10,7 @@
 # in docs/notes/mcu/usb_link.md.
 #
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
 
 patches:
   - path: zephyr/0001-udc_stm32-busy-during-zero-length-packet.patch

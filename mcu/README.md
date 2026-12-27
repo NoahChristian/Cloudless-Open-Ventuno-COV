@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # Microcontroller firmware
 
 The Ventuno Q microcontroller's own image: one Zephyr application for the

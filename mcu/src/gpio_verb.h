@@ -3,6 +3,7 @@
  * gpio_verb.c and docs/PROTOCOL.md, "GPIO verb".
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  */
 
 #ifndef GPIO_VERB_H

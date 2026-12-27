@@ -2,6 +2,7 @@
  * acqframe - implementation. See acqframe.h.
  *
  * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Noah Christian
  */
 
 #include "acqframe.h"

@@ -2,6 +2,7 @@
 """Keep the firmware's comments short, and their pointers into docs/ live.
 
 SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
 
     python tools/commentcheck.py              check the tree
     python tools/commentcheck.py FILE...      check these files

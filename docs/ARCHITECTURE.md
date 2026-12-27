@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
 # Architecture
 
 Two processors on the Ventuno Q: a Qualcomm QCS8275 system on chip (SoC)
