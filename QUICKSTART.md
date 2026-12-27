@@ -141,8 +141,9 @@ python cloudless-open-ventuno/tools/mcuimg.py verify \
 The two SHA-256 values match when the build is the same: `verify` prints
 the hash of the image the signature covers. The signature itself differs
 on every signing, so compare that hash, not the `.covimg` file's. Two
-clean builds on the computer that made the release matched; a build on
-another computer, with the same SDK, has not yet been compared. The wheel
+clean builds on the computer that made the release matched, and so did one
+on another computer, an Apple silicon Mac with the same SDK
+([`docs/MEASURED.md`](docs/MEASURED.md), 2026-12-27). The wheel
 needs no epoch: `python/covwheel.py` fixes every time stamp in it. The
 `covlink` inside it depends on the aarch64 gcc that builds it, so a wheel
 built with another version can differ there.

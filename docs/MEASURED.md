@@ -21,6 +21,36 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-27, release v0.6.14 rebuilt on another computer
+
+**Asked:** whether the v0.6.14 image can be rebuilt byte for byte on a
+computer other than the one that made the release.
+
+**It can.** **Board:** none. **Computer:** an Apple silicon Mac, macOS
+27.2.1, with every build tool native arm64. Zephyr software development kit
+(SDK) 1.0.1 with its `arm-zephyr-eabi` GCC 14.3.0, Python 3.13.18, west
+1.5.0, and Homebrew's `cmake`, `ninja` and `dtc` 1.8.1.
+
+**Command,** in an empty folder, the steps in
+[`QUICKSTART.md`](../QUICKSTART.md), "To check a release image against its
+source"; Zephyr's Python packages were already installed, and `west update`
+fetched one commit deep:
+
+```sh
+west init -m https://github.com/NoahChristian/Cloudless-Open-Ventuno-COV --mr v0.6.14 .
+west update -n -o=--depth=1
+west patch apply
+SOURCE_DATE_EPOCH=1797900074 west build -b ventunoq_mcu -d build/mcu cloudless-open-ventuno/mcu
+```
+
+`zephyr.bin` is 118756 bytes, SHA-256
+`1980615ec32061a03b35a21ba252a2b14842bcc2de4ae1cd1e85952af1bf2c7a`: the
+value in the release notes, and the one `mcuimg.py verify` prints for the
+published `cov-mcu-0.6.14.covimg`.
+
+**Not shown:** the `cov` wheel rebuilt on another computer, and this build
+flashed to a board.
+
 ## 2026-12-25, the processor's event counters through `perf`
 
 **Asked:** whether an open profiler can read the performance monitoring unit
