@@ -9,9 +9,9 @@
  * SPDX-License-Identifier: Apache-2.0
  * Copyright (c) Arduino s.r.l. and/or its affiliated companies
  *
- * Adapted from loader/fixups.c of arduino/ArduinoCore-zephyr at commit
- * a704d56, and changed for this project. The changes are listed in
- * docs/PROVENANCE.md, "Code copied in".
+ * Written for this project after reading loader/fixups.c of
+ * arduino/ArduinoCore-zephyr at commit a704d56, and follows it closely. What
+ * is shared and what differs: docs/PROVENANCE.md, "Code copied in".
  */
 
 #include <stdint.h>

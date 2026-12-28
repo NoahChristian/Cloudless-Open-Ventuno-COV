@@ -17,7 +17,7 @@ What the release holds, and so what this file covers:
   STM32H5 drivers from hal_stm32 (BSD-3-Clause; that module's ST SLA0044
   applies only to STM32WBA radio blobs this image does not use); picolibc
   from the Zephyr SDK (BSD-family terms, in its own copyright file); this
-  project's code (MIT), except mcu/src/sysutil.c, adapted from Arduino's
+  project's code (MIT), except mcu/src/sysutil.c, which follows Arduino's
   ArduinoCore-zephyr (Apache-2.0).
 - the `cov` wheel: this project's code (MIT) and the whoami specification's
   parser (MIT). `covlink` is linked dynamically against the board's own
@@ -65,7 +65,7 @@ def main():
          read(os.path.join(HERE, "LICENSE"))),
         ("The whoami specification's parser, in the `cov` wheel", "MIT",
          read(os.path.join(HERE, "vendor", "whoami-spec", "LICENSE.md"))),
-        ("mcu/src/sysutil.c, in the MCU image, adapted from Arduino's "
+        ("mcu/src/sysutil.c, in the MCU image, which follows Arduino's "
          "ArduinoCore-zephyr\n%s"
          % "Copyright (c) Arduino s.r.l. and/or its affiliated companies",
          "Apache-2.0, text as for Zephyr below", None),

@@ -114,10 +114,10 @@ they come from the repository at the release's tag. So in an empty folder,
 instead of steps 1 and 2:
 
 ```sh
-git clone --branch v0.6.14 https://github.com/NoahChristian/Cloudless-Open-Ventuno-COV cloudless-open-ventuno
-gh release download v0.6.14 -R NoahChristian/Cloudless-Open-Ventuno-COV
+git clone --branch v0.6.15 https://github.com/NoahChristian/Cloudless-Open-Ventuno-COV cloudless-open-ventuno
+gh release download v0.6.15 -R NoahChristian/Cloudless-Open-Ventuno-COV
 sha256sum -c SHA256SUMS
-cp cov-mcu-0.6.14.covimg cov-mcu.covimg
+cp cov-mcu-0.6.15.covimg cov-mcu.covimg
 ```
 
 Then steps 3 to 5 as written, with the wheel from the release in place of
@@ -130,19 +130,19 @@ give. That value is what the image's whoami `built` field reports, and the
 only part of the build the source does not fix:
 
 ```sh
-west init -m https://github.com/NoahChristian/Cloudless-Open-Ventuno-COV --mr v0.6.14 .
+west init -m https://github.com/NoahChristian/Cloudless-Open-Ventuno-COV --mr v0.6.15 .
 west update && west packages pip --install && west patch apply
-SOURCE_DATE_EPOCH=1797900074 west build -b ventunoq_mcu -d build/mcu cloudless-open-ventuno/mcu
+SOURCE_DATE_EPOCH=1798431060 west build -b ventunoq_mcu -d build/mcu cloudless-open-ventuno/mcu
 sha256sum build/mcu/zephyr/zephyr.bin
 python cloudless-open-ventuno/tools/mcuimg.py verify \
-    --pub cloudless-open-ventuno/keys/mcu-sketch-p256.pub.pem cov-mcu-0.6.14.covimg
+    --pub cloudless-open-ventuno/keys/mcu-sketch-p256.pub.pem cov-mcu-0.6.15.covimg
 ```
 
 The two SHA-256 values match when the build is the same: `verify` prints
 the hash of the image the signature covers. The signature itself differs
 on every signing, so compare that hash, not the `.covimg` file's. Two
-clean builds on the computer that made the release matched, and so did one
-on another computer, an Apple silicon Mac with the same SDK
+clean builds of v0.6.15 on the computer that made it matched. v0.6.14 was
+also rebuilt on a second computer, with the same SDK, and matched
 ([`docs/MEASURED.md`](docs/MEASURED.md), 2026-12-27). The wheel
 needs no epoch: `python/covwheel.py` fixes every time stamp in it. The
 `covlink` inside it depends on the aarch64 gcc that builds it, so a wheel
@@ -402,7 +402,7 @@ Every tool in one table; the steps above use some of them.
 | `cov gpio` | From image 0.6.14, the header pins: `list`, `mode D25 output --level 1`, `read A2`, `write D25 0`; refuses a pin a live collect samples | the `cov` package on the board; group `plugdev`; check what a pin is connected to before making it an output |
 | `tools/covlinkbuild.py --push` | Builds `host/covlink`, the link's reader in C, as one static aarch64 binary, copies it to `/tmp/cov-host/covlink` on the board and checks its SHA-256 there; `--dynamic` builds the one the `cov` wheel carries instead, linked against the board's C library | the aarch64 gcc (`--cc`; `--wsl DISTRO` on Windows) and adb |
 | `python/covwheel.py wheel` | Builds the `cov` package's wheel; with `--covlink FILE`, for the board, carrying that reader. `pip wheel .` does the same through pip, with `-C covlink=FILE` | Python alone |
-| `cov covlink`, or `covlink` | `whoami`, `stream`, `sink`, and `acq --rate HZ` or `--rates A,B,...`, with `--channels 2` for A0 and A1, or from image 0.6.14 `--pins A3` for a collect; `--record FILE` keeps every transfer for `cov acqstream check` and `cov linkcap summary`, written through a buffer `--record-kib` long (1024 unless set); `--blocks FILE` or `-` hands each block to another process as it arrives | the `cov` package on the board, or `covlinkbuild.py --push`; group `plugdev`, or root for `--idle-off`; [`docs/notes/host/covlink.md`](docs/notes/host/covlink.md) |
+| `cov covlink`, or `/tmp/cov-host/covlink` after `covlinkbuild.py --push` | `whoami`, `stream`, `sink`, and `acq --rate HZ` or `--rates A,B,...`, with `--channels 2` for A0 and A1, or from image 0.6.14 `--pins A3` for a collect; `--record FILE` keeps every transfer for `cov acqstream check` and `cov linkcap summary`, written through a buffer `--record-kib` long (1024 unless set); `--blocks FILE` or `-` hands each block to another process as it arrives | the `cov` package on the board, or `covlinkbuild.py --push`; group `plugdev`, or root for `--idle-off`; [`docs/notes/host/covlink.md`](docs/notes/host/covlink.md) |
 
 Keep `--out` folders outside the repository: a backup is the board's whole
 storage, credentials and all.

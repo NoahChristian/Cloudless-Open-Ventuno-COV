@@ -332,6 +332,11 @@ Not yet shown: a test signal for the converters taking turns that no
 sample catches mid-step; the source resistance the DAC presents; a fast
 channel, on D41, D44 or D46.
 
+**Image 0.6.15, 2026-12-27, is 0.6.14's code** under a new version number,
+with a license comment added to its status page. The 0.6.14 rows below hold
+for it, and the checks repeated on it are in
+[`docs/MEASURED.md`](docs/MEASURED.md#2026-12-27-release-v0615-built-flashed-and-checked).
+
 **Image 0.6.14, 2026-12-21: the test signal its own call, a collect on the
 pins asked for, and the `gpio` verb.** The triangle on A0 and A1 starts and
 stops by its own request, a collect names the pins it samples and leaves

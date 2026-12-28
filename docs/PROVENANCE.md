@@ -84,13 +84,16 @@ and all 8 files matched.
 
 ### From `arduino/ArduinoCore-zephyr`, Apache-2.0
 
-Adapted, not copied line for line. Both files carry Arduino's copyright
-line and the Apache-2.0 tag; the license text is
-[`LICENSES/Apache-2.0.txt`](../LICENSES/Apache-2.0.txt).
+Two files written for this project after reading Arduino's, to do what
+Arduino's do. They were not pasted: compared on 2026-12-27 with comments
+removed, 12 of 167 lines of the first match Arduino's, most of them common
+Zephyr calls, and 5 of 23 of the second. They follow the source closely
+enough that both carry Arduino's copyright line and the Apache-2.0 tag; the
+license text is [`LICENSES/Apache-2.0.txt`](../LICENSES/Apache-2.0.txt).
 
-| Here | Source path | Adaptation |
+| Here | Source path | Shared, and different |
 |---|---|---|
-| `mcu/src/sysutil.c` | `loader/fixups.c`, commit `a704d56`, the Ventuno Q's board duties | The backup memory layout, the register handling, the button and fault logic and the order of start-up follow the source. Changed: the pins come from this project's own devicetree names; the lights go through an index table; the output pins are set from the system work queue, not the callback; the tach thread writes only its two registers |
+| `mcu/src/sysutil.c` | `loader/fixups.c`, commit `a704d56`, the Ventuno Q's board duties | The backup memory layout, with the structure's name and two of its field names, the register handling, the button and fault logic and the order of start-up follow the source. Changed: the pins come from this project's own devicetree names; the lights go through an index table; the output pins are set from the system work queue, not the callback; the tach thread writes only its two registers |
 | `bench/bridge_echo/sketchflash.cfg` | `variants/arduino_ventuno_q_stm32h5f5xx/flash_sketch.cfg`, from the copy in the board's Arduino core `0.56.3-0.head.monza-1.0.1.62+fcf3e1ab` | The reset configuration, the sketch address and the restart write follow the source. Changed: a failed bootloader verify stops the run instead of writing the bootloader; the sketch is always written, then verified; progress messages added |
 
 ### Written fresh for this repository
@@ -241,8 +244,8 @@ have formed an SPI. That phase found they cannot
 The copies installed on the Ventuno Q: the core `arduino:zephyr`
 `0.56.3-0.head.monza-1.0.1.62+fcf3e1ab` (Apache-2.0), `Arduino_RPClite`
 0.3.0 and `Arduino_RouterBridge` 0.4.3 (MPL-2.0) and `MsgPack` 0.4.2 (MIT).
-Read for facts only, except the core's `flash_sketch.cfg`, from which
-`bench/bridge_echo/sketchflash.cfg` is adapted ("Code copied in", above).
+Read for facts only, except the core's `flash_sketch.cfg`, which
+`bench/bridge_echo/sketchflash.cfg` follows ("Code copied in", above).
 
 | Fact | File |
 |---|---|
@@ -346,8 +349,8 @@ The built binary is not committed (`build/` is ignored).
 
 ### Stock MCU firmware facts, read 2026-12-19
 
-`mcu/src/sysutil.c` is adapted from `loader/fixups.c`, not only informed by
-it; see "Code copied in", above.
+`mcu/src/sysutil.c` follows `loader/fixups.c` closely, beyond these facts;
+see "Code copied in", above.
 
 | Fact | Source |
 |---|---|

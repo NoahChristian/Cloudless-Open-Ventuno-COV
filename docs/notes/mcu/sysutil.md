@@ -10,8 +10,8 @@ does four jobs for the board. It answers as the fan controller and the
 light controller that Linux's device tree expects, it passes the power
 button on to Linux, and it reboots the board when the button is held. This
 project's image does all four the same way, from MCU image 0.6.1. The code
-is adapted from Arduino's loader, under Apache-2.0; the source file and what
-was changed are in [`docs/PROVENANCE.md`](../../PROVENANCE.md), "Code copied
+was written for this project after reading Arduino's loader, follows it
+closely, and is under Apache-2.0; the source file and what differs are in [`docs/PROVENANCE.md`](../../PROVENANCE.md), "Code copied
 in". The measurements are in
 [`docs/MEASURED.md`](../../MEASURED.md), "MCU image 0.6.1".
 

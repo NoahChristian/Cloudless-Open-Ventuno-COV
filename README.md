@@ -148,13 +148,14 @@ llama.cpp, the NPU is faster at both
   own pair with `python tools/mcuimg.py keygen` and replace the public key
   there, as the same section shows; release images then stop being
   accepted until the project's key is put back.
-- **Inputs are 0 to 3.3 V, and the wheel in release v0.6.14 drives A0.**
-  With that wheel, `cov` 0.2.5, a converter run given no `--pins` puts the
+- **Inputs are 0 to 3.3 V, and a run given `--drive-a0` drives A0.** From
+  release v0.6.15, which carries `cov` 0.2.6, a converter run drives nothing
+  without it. The wheel in release v0.6.14, `cov` 0.2.5, does by default:
+  there a run given no `--pins` puts the
   digital-to-analog converter's (DAC) test triangle on A0, and on A1 with
   two channels, and leaves the DAC driving there until `cov acqstream
   release`: connect nothing to those pins, or name your pin with `--pins`.
-  From `cov` 0.2.6, built from this repository, a run drives nothing unless
-  given `--drive-a0`. A 1 MHz sine on A3 came through at its own frequency.
+  A 1 MHz sine on A3 came through at its own frequency.
 - **Closed parts remain.** The DSP's runtime, the NPU libraries and the
   GPU's microcode are Qualcomm's; [`LEDGER.md`](LEDGER.md) names each one
   and what it costs.
@@ -198,7 +199,7 @@ reading.
 
 ## License
 
-MIT, see [`LICENSE`](LICENSE), except two files adapted from Arduino's code
-and the patches to Zephyr, which are Apache-2.0
+MIT, see [`LICENSE`](LICENSE), except two files that closely follow Arduino's
+code and the patches to Zephyr, which are Apache-2.0
 ([`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt)). Files under `vendor/`
 keep their own license file. The boundary is in [`docs/LICENSING.md`](docs/LICENSING.md).

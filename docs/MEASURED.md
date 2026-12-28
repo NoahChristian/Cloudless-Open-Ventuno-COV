@@ -21,6 +21,55 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-27, release v0.6.15: built, flashed and checked
+
+**Asked:** whether the image and wheel of release v0.6.15 build the same
+twice, and work on the board.
+
+**Both do.** The image is 0.6.14's code: with comments removed, no C source,
+header or devicetree file it is built from differs from the v0.6.14 tag. What
+changed is the version number and a license comment in the status page. The
+wheel is `cov` 0.2.6, whose change is in the 2026-12-24 entry below.
+
+**The image.** Built from commit `a726b36` with
+`SOURCE_DATE_EPOCH=1798431060`, that commit's time, on an Apple silicon Mac
+with Zephyr software development kit (SDK) 1.0.1. `west build -p always` into
+two folders: both `zephyr.bin` 118828 bytes, SHA-256
+`57a94893846afd30646949808de5d3708613140ad9767ce5626871d1157e9b87`.
+
+**The wheel.** `covlinkbuild.py --dynamic`, twice, in Ubuntu 22.04 on aarch64
+with GCC 11.4.0: `covlink` 78856 bytes, SHA-256
+`b91d8ccf400f6a04da395e7c8b0bc14cd2c6fc5eebc4a29fb5fd258db660adcc` both
+times. The wheel that carries it is
+`b61824db89cd4b5f9b729fc4959ddfccc808bf1a9c3d27ab467017399dd57b4f`.
+
+**Board:** Ventuno Q, kernel `6.8.0-1096-qcom`, on image 0.6.14, nothing
+connected to A0. The wheel was installed, then `cov-mcu-0.6.15.covimg` was
+flashed with this commit's `mcuflash.py`: read back matching, `whoami` after
+1.1 s, kept, Linux's session unbroken. Then:
+
+| Check | Result |
+|---|---|
+| `cov mcuwhoami --count 20` | 20 of 20 parsed, firmware 0.6.15 |
+| `cov usblink whoami` | the report, over the bulk link |
+| `cov pageproxy --count 20` | 20 of 20 whole, 0 stale restarts |
+| `cov handshake blocks`, `cov handshake idle --sec 5` | both pass |
+| `cov covlink --selftest` | pass |
+| `cov covlink acq --rate 1000000 --seconds 5` | LOSSLESS, 15156 blocks |
+| `cov covlink acq --pins A3 --rate 3158000 --seconds 5` | LOSSLESS, 47851 blocks |
+| `cov covlink acq --pins A0,D2 --rate 3158000 --seconds 3` | LOSSLESS, 47858 blocks |
+| `cov blocks run --pins A3 --rate 3158000 --seconds 5` | LOSSLESS, 47853 blocks |
+| triangle on A0 at 500 kHz, `cov blocks run --pins A0 --rate 1000000 --seconds 3` | LOSSLESS, 9094 blocks, `shape=checked`, `bad_shape=0`; the triangle still on afterwards |
+| `cov covlink acq --drive-a0 --rate 1000000 --seconds 3` | LOSSLESS, 9093 blocks |
+| `cov covlink acq --drive-a0 --rate 3158000 --seconds 3` | LOSSLESS, 28712 blocks |
+| `cov covlink acq --pins A3 --drive-a0` | refused |
+| `cov acqstream release`, then a run with neither option | LOSSLESS, 6064 blocks, `test=off` |
+
+`can0` to `can2`, the fan controller and the lights were present to Linux.
+
+**Not shown:** traffic on CAN, a header pin written with `cov gpio`, round-trip
+times, and this image rebuilt on another computer.
+
 ## 2026-12-27, release v0.6.14 rebuilt on another computer
 
 **Asked:** whether the v0.6.14 image can be rebuilt byte for byte on a
