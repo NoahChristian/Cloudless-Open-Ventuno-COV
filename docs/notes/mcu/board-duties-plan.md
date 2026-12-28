@@ -18,6 +18,8 @@ are the ones defined there.
 | The speed Linux reports agrees with the pulses the microcontroller unit (MCU) counted | no |
 | The cooling test below | no, but someone has to note the room's temperature and the sound |
 | Fan and light settings survive an MCU reset and a flash | no |
+| Linux has the fan at 0; reset the MCU, then flash it: the fan stops again by itself, and the measured speed is 0, not only Linux's setting | **yes**, to hear it |
+| Linux sets the fan to 0 for 10 minutes: it stays stopped | no |
 | Each of the 12 light lines, one at a time | **yes**, or a camera: Linux cannot see them |
 | Each line faded from 0 to 255 and back; white, orange and purple mixed; a group fade and a group blink | **yes**: smooth, and no flicker |
 | Converter rates and analog noise with all lines dimmed, against all off | no |
