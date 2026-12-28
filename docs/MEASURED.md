@@ -68,6 +68,21 @@ Linux's devicetree gives this sensor no regular check, so Linux acts only when
 an alarm comes. In the first round several alarms near 35 °C passed before one
 turned the fan off.
 
+**The same with the finished script,** `fancooltest.py cycles`, once a second. The
+room was last read at 18.9 °C, about four hours before:
+
+| Round | Fan on at | Hottest | Fan off at | Off after the load ended |
+|---|---|---|---|---|
+| 1 | 39.0 °C | 39.0 °C | 35.3 °C | 23 s |
+| 2 | 37.9 °C | 37.9 °C | 35.7 °C | 6 s |
+| 3 | 37.5 °C | 38.6 °C | 34.9 °C | 2 s |
+| 4 | 37.5 °C | 38.3 °C | 35.3 °C | 1 s |
+| 5 | 37.9 °C | 37.9 °C | 34.5 °C | 0 s |
+| 6 | 37.5 °C | 37.9 °C | 34.5 °C | 0 s |
+
+On and off in 6 of 6 rounds; the step and the drive never disagreed; with the
+drive at 0 the fan was read as turning for 3 s at most.
+
 **Two faults in the test, not in the board,** both found here:
 
 - An earlier version switched the sensor off to hold the fan. Above 38 °C its
@@ -80,8 +95,7 @@ turned the fan off.
   therefore tested by itself, with `fancooltest.py cycles`.
 
 **Not shown:** cooling under a heavy load, such as a large model on the neural
-processing unit; the true speed, by a tachometer; and `fancooltest.py cycles` on
-the board, because the rounds above ran from its first draft.
+processing unit; and the true speed, by a tachometer.
 
 ## 2026-12-27, release v0.6.15: built, flashed and checked
 

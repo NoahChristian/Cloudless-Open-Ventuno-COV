@@ -45,10 +45,10 @@ signing. These come before it:
 |---|---|
 | The "before" results on image 0.6.15: speed, cooling, and Linux in charge | done |
 | Why Linux left the fan on: the board, or the test | the test's hand-back; Linux and image 0.6.15 agree in normal use |
-| `fancooltest.py cycles` run once on image 0.6.15, so both images get the same test | **to do** |
+| `fancooltest.py cycles` run once on image 0.6.15, so both images get the same test | done: 6 of 6 rounds |
 | The new code's own tests, and every deliberate fault in it caught | done |
-| The image built twice from one commit, both the same, with no warnings | done for `f6f8ccc`; **repeat** for the commit that is signed |
-| The built image cannot raise `PK11`, shown from its machine code | done for `d991b59`; **repeat** for the image that is signed |
+| The image built twice from one commit, both the same, with no warnings | done for the firmware of `f6f8ccc`, unchanged up to `ae4f84e`: 119192 bytes, SHA-256 `60ee91422b8853b20ba19707546cbf46b9f6537412621d5eea5c5c2b35174c93`, with `SOURCE_DATE_EPOCH=1798448507` |
+| The built image cannot raise `PK11`, shown from its machine code | done for that same image: only the start-up code that holds `PK11` low names it. A control build that can cut the power showed the extra code |
 | A way back: the flasher keeps image 0.6.15, to be written again if this one is silent | in place since image 0.6.15 was flashed the same way |
 | The owner's yes to signing, and a separate one to flashing | **to do** |
 
