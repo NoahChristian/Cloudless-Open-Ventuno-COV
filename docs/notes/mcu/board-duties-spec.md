@@ -36,6 +36,7 @@ nothing about how any existing firmware does it.
 | F | Microchip's EMC2301/2/3/5 data sheet, DS20006532A |
 | L | NXP's PCA9635 data sheet, revision 7.1, 27 July 2021 |
 | H | ST's STM32H5F5 header files in `hal_stm32`, as Zephyr pins it |
+| M | ST's data sheet for the STM32H5F5, DS14972 Rev 1 |
 | O | Seen on the board by its owner |
 | B | Read on the board from Linux, kernel `6.8.0-1096-qcom`: the device tree and `/sys` |
 | Z | Zephyr v4.5.0 |
@@ -95,7 +96,8 @@ bytes; a read continues from the number last given.
 
 **Registers the chip does not have** read 0x00, and writes to them are ignored
 (F, section 6.1). Status registers 0x24 to 0x27 read 0. The lock register and
-the ones for closed-loop control are kept and returned, and do nothing (D).
+the ones for closed-loop control, polarity, output type and frequency are kept
+and returned, and do nothing (D).
 
 **Drive.** The duty cycle on `PG15` is register 0x30 over 255, at 26 kHz, the
 chip's default (F).
@@ -136,7 +138,7 @@ writes to them and return 0.
 | 0x12 | group brightness, or the part of each blink that is lit, out of 256 | 0xFF |
 | 0x13 | group blink period: (value + 1) / 24 s, from 41 ms to 10.7 s | 0 |
 | 0x14 to 0x17 | two bits a line, four lines a register, lowest line in the lowest bits | 0 |
-| 0x18 to 0x1B | the chip's other addresses. Keep and return what is written; do not answer at them (D) | 0xE2, 0xE4, 0xE8, 0xE0 |
+| 0x18 to 0x1B | the chip's other addresses. Keep and return what is written; do not answer at them, nor at the software-reset address 0x03 (D) | 0xE2, 0xE4, 0xE8, 0xE0 |
 
 The two bits: 0, off; 1, fully on; 2, that line's brightness; 3, that line's
 brightness and the group's dimming or blinking.
@@ -153,6 +155,9 @@ frequencies need not be copied.
   while the converter streams or the link is busy.
 - **Nothing is spent when nothing is dimmed:** with every line off or fully on,
   no timer runs and no interrupt is taken for the lights.
+- Change only the bits of these 12 lines; other pins of the same ports are in use.
+- GPDMA2 and every timer but 6 and 7 are free. If GPDMA2 is used, give it the
+  lowest priority: GPDMA1 carries the converter's data (D).
 - It must not cost the firmware's main job, which is streaming converter data.
   With all 12 lines dimmed to different levels: no interrupt longer than 5 µs,
   and no more than 1% of the processor in all, at 240 MHz (D). Say in the notes
@@ -163,9 +168,18 @@ frequencies need not be copied.
 - Fan drive, all light registers, and whether Linux has written the fan's drive
   since power-on, survive a reset of the MCU. So flashing new firmware changes
   the fan and the lights only while the MCU is stopped (D).
+- All of the fan controller's writable registers are kept the same way, not only
+  the drive (D).
 - At power-on, or when the stored copy fails its check, use the power-on values
   above. The check is a checksum over the stored bytes, in a layout of this
-  project's own (D).
+  project's own (D). A good checksum does not prove the power stayed on, so look
+  at the reset flags as well.
+- **The reset flags** (B): power coming on reads as brown-out and reset pin
+  together; a reset by Linux, or a flash, reads as reset pin alone. So brown-out means the power came on, and
+  any other cause without it means it did not. Nothing runs
+  before this firmware. Its `main()` reads the flags and then clears them, so
+  read them in start-up, before `main()`, and do not clear them.
+- Whether the 5-minute fallback below is running survives a reset too (D).
 - Store them in the backup memory, 4096 bytes at 0x40036400 (Z). **Keep out of
   its first 1024 bytes:** other firmware for this board uses them. This is the
   exception: it is known from reading that firmware.
@@ -214,12 +228,14 @@ the MCU with it. So:
   discharging the gate. That takes the 5.6 MΩ: about 6 s from 3 V to 1 V.
 - **A pulse is enough.** Nothing at start-up, in a reset, or while pins are being
   set up may take `PK11` high for even a moment.
-- Keep the charging current below 10 mA (D).
+- Keep the charging current below 10 mA (D). The pin's own pull-up is suitable:
+  30 to 50 kΩ, 40 kΩ typical (M). A pin may source 20 mA at most (M).
 
 **No restart in the first 120 s (D).** For 120 s after the MCU starts, `PK11`
 stays low whatever happens, and the button's lights do not count down. This
 leaves time to reach a faulty board through Linux and put it right. The button
-still reaches Linux.
+still reaches Linux. A press that began in that time never counts, however long
+it is held.
 
 ## When the fan runs
 
@@ -232,6 +248,10 @@ still reaches Linux.
 - **If Linux never takes over:** when the processor's supply has been present for
   5 minutes and Linux has not written the drive since power-on, run the fan at
   the quiet speed below (D). Linux may be up without its fan driver.
+- During that fallback, register 0x30 still reads what Linux would expect, 0. The
+  true drive is in the state the rest of the firmware reads (D).
+- If the supply goes away before Linux has written, the 5 minutes begin again when
+  it returns (D).
 - A 0 that Linux wrote is obeyed for as long as it stands. The MCU cannot tell a
   cool processor from a stopped Linux; the processor protects itself.
 - The fan's 5 V comes on only when the processor asks for it (S 1, 50), so with
@@ -261,6 +281,8 @@ itself: in the version of ST's library pinned here,
 - Give the supply 2 s to appear after the MCU starts. If it does, carry on as
   normal, with nothing shown.
 - If it does not, blink light 0 red once a second until it does.
+- Once it has been seen, show nothing if it goes away again: Linux may have been
+  shut down on purpose.
 - **Do not restart the board for this.** A limit on restarts needs a count that
   outlasts the loss of power, and whether anything on this board does is not
   known. Without it, a weak supply would restart the board forever.
@@ -273,7 +295,9 @@ readable from Linux. With the option off, it takes the pin high.
 
 ## What the rest of the firmware can read
 
-The state of all of the above, and two counts for testing: pulses seen from the
+One struct, filled by a call, is enough: the rest of the firmware passes it to
+Linux. It holds the state of all of the above, the record of restarts not carried
+out, and two counts for testing: pulses seen from the
 fan, and interrupts taken for dimming. Both only ever count up.
 
 ## What to deliver
