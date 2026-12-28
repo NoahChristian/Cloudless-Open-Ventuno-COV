@@ -36,6 +36,22 @@ are the ones defined there.
 | Linux shut down with the MCU still powered: no restart | **yes** |
 | The full release checks in `docs/MEASURED.md` still pass | no |
 
+## Before the first image is signed
+
+The board takes only a signed image, so most of the tests above come after
+signing. These come before it:
+
+| Needed first | State on 2026-12-28 |
+|---|---|
+| The "before" results on image 0.6.15: speed, cooling, and Linux in charge | done |
+| Why Linux left the fan on: the board, or the test | the test's hand-back; Linux and image 0.6.15 agree in normal use |
+| `fancooltest.py cycles` run once on image 0.6.15, so both images get the same test | **to do** |
+| The new code's own tests, and every deliberate fault in it caught | done |
+| The image built twice from one commit, both the same, with no warnings | done for `f6f8ccc`; **repeat** for the commit that is signed |
+| The built image cannot raise `PK11`, shown from its machine code | done for `d991b59`; **repeat** for the image that is signed |
+| A way back: the flasher keeps image 0.6.15, to be written again if this one is silent | in place since image 0.6.15 was flashed the same way |
+| The owner's yes to signing, and a separate one to flashing | **to do** |
+
 ## The first flash, in two stages
 
 A fault that holds `PK11` high would turn the board off at every start, before
@@ -116,11 +132,16 @@ at 126 °C (B), so this leaves a wide margin.
 room divided by board power, in °C per watt, which allows for a different room
 on the two days.
 
-**Then with Linux in charge,** on each image: 15 minutes idle, 15 under the
-same load, 15 idle. Record how often the fan starts and stops. Linux turns it
-on at 38 °C and off below 35 °C (B), and the processor idles at 36 to 37 °C,
-so at idle it can be either on or off. The fan is not needed at idle, and
-nothing here should make it run more than Linux asks.
+**With Linux in charge,** on each image, and before the steps above:
+`fancooltest.py cycles`. It heats the processor until the fan starts, lets it
+cool, six times, and writes no setting. It passes if the fan goes on and off in
+every round, if the drive is what Linux asks for, and if the measured speed
+falls to 0 when the drive is 0. Linux turns the fan on at 38 °C and off below
+35 °C (B). The fan is not needed at idle, and nothing here should make it run
+more than Linux asks. It comes first because, after the steps, Linux can leave
+the fan on until the processor has next passed 38 °C.
+
+**Results on image 0.6.15:** `docs/MEASURED.md`, 2026-12-28.
 
 Setting the drive by hand needs root on the board and Linux's own control of
 this one fan paused. Restore that control at the end, and if the test stops

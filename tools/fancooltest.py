@@ -6,15 +6,22 @@ Copyright (c) 2026 Noah Christian
 
     sudo python3 fancooltest.py check                       two minutes: do this first
     sudo python3 fancooltest.py run --image 0.6.15 --room 22.5 --out DIR
-    sudo python3 fancooltest.py run ... --phases steps      one part: starts, steps, linux
+    sudo python3 fancooltest.py run ... --phases steps      one part: starts, steps
+    python3 fancooltest.py cycles --image 0.6.15 --room 22.5 --out DIR2
+                                                            Linux in charge; no root
     sudo python3 fancooltest.py restore                     put Linux back in charge
-    python3 fancooltest.py report DIR --room-end 23.0       the table
+    python3 fancooltest.py report DIR --room-end 23.0       the results of run or cycles
     python tools/fancooltest.py --selftest                  no board
 
 Runs ON the board, as root, with Python's standard library. The plan it
 follows is docs/notes/mcu/board-duties-plan.md, "Cooling test".
 
-WHAT IT CHANGES, and puts back however it ends, short of a power cut or
+`cycles` heats the processor and lets it cool, six times, and only watches what
+Linux does with the fan. It writes no setting. Do it BEFORE `run`: once a run
+has handed the fan back, Linux can leave it on until the processor has next
+passed 38 C.
+
+WHAT `run` CHANGES, and puts back however it ends, short of a power cut or
 kill -9 (then use `restore`, or restart the board): the fan's drive; the policy
 of the one temperature sensor that runs the fan; and the lowest and highest
 clock of the cores. To put Linux back in charge it detaches the fan's driver
@@ -45,13 +52,16 @@ START_DRIVES = (10, 20, 40)
 STARTS = 10
 STOP_C, SAFE_C = 90.0, 60.0
 SETTLE_BAND_C, SETTLE_S, SETTLE_MAX_S, RECORD_S = 0.5, 120, 600, 60
-LINUX_PHASE_S = 900
+HOLDS_S = (0, 0, 30, 30, 60, 60)     # cycles: load kept on this long after the fan starts
+HEAT_MAX_S = COOL_MAX_S = 240
+AFTER_OFF_S = 20
 CLOCK_KHZ = 1960000        # the highest clock at or below this, on every core
 FLOOD_PER_S = 1000         # sensor alarms; a sensor that is answered gives a few
 STOP_LOAD_S = 10           # how long the load gets to end
 HANDS_OFF, LINUX_POLICY = "user_space", "step_wise"
 STATE = "/run/fancooltest.json"
 DRIVER = "/sys/bus/i2c/drivers/emc2305"
+CYCLE_FIELDS = ("t", "round", "phase", "zone", "step", "pwm", "rpm", "hottest", "watts")
 FIELDS = ("t", "phase", "asked", "pwm", "rpm", "hottest", "mean", "watts")
 
 
@@ -140,7 +150,7 @@ class Board:
         if len(zone) != 1 or len(steps) != 1 or len(self.temps) < 2:
             raise Refused("found %d sensors that run the fan and %d processor sensors"
                           % (len(zone), len(self.temps)))
-        self.mode, self.policy, self.step = zone[0] + "/mode", zone[0] + "/policy", steps[0]
+        self.zone, self.mode, self.policy, self.step = zone[0] + "/temp", zone[0] + "/mode", zone[0] + "/policy", steps[0]
         self.clocks = sys_.glob("/sys/devices/system/cpu/cpufreq/policy*")
 
     def sample(self):
@@ -151,6 +161,9 @@ class Board:
             rpm = -1
         return {"pwm": int(self.s.read(self.pwm)), "rpm": rpm, "hottest": max(t),
                 "mean": statistics.mean(t), "watts": int(self.s.read(self.power)) / 1e6}
+
+    def linux_has_it(self):
+        return self.s.read(self.policy) != HANDS_OFF and self.s.read(self.mode) == "enabled"
 
     def alarms(self):
         """How many times the temperature sensors have interrupted a core."""
@@ -168,7 +181,7 @@ class Board:
         saved = {"pwm": self.s.read(self.pwm), "policy": self.s.read(self.policy),
                  "clocks": {c: [self.s.read(c + "/scaling_min_freq"),
                                 self.s.read(c + "/scaling_max_freq")] for c in self.clocks}}
-        if saved["policy"] == HANDS_OFF or self.s.read(self.mode) != "enabled":
+        if not self.linux_has_it():
             raise Refused("Linux is not in charge of the fan; run `restore` first")
         if HANDS_OFF not in self.s.read(self.policy.replace("policy", "available_policies")).split():
             raise Refused("this Linux has no %s policy, so the fan cannot be taken" % HANDS_OFF)
@@ -253,10 +266,24 @@ class Board:
             raise Refused("asked for a drive of %d of 255 and it reads %d" % (want, got))
 
 
+class Flood:
+    """Refuses to go on when the sensors' alarms come so fast that they take a core."""
+
+    def __init__(self, board):
+        self.b, self.last = board, None
+
+    def look(self, phase):
+        now, n = self.b.s.now(), self.b.alarms()
+        if self.last and n - self.last[1] > FLOOD_PER_S * max(1.0, now - self.last[0]):
+            raise Refused("%d sensor alarms in %.0f s at %s: a core is busy with them, not with the load"
+                          % (n - self.last[1], now - self.last[0], phase))
+        self.last = now, n
+
+
 class Test:
     def __init__(self, board, out, say=print, ask=None):
         self.b, self.s, self.out, self.say, self.ask = board, board.s, out, say, ask
-        self.last = None
+        self.flood = Flood(board)
         self.f = open(os.path.join(out, "samples.csv"), "a", newline="")
         self.csv = csv.DictWriter(self.f, FIELDS)
         if self.f.tell() == 0:
@@ -270,11 +297,7 @@ class Test:
         self.f.flush()
         if r["hottest"] >= STOP_C:
             raise TooHot("%.1f C at %s" % (r["hottest"], phase))
-        now, n = self.s.now(), self.b.alarms()
-        if self.last and n - self.last[1] > FLOOD_PER_S * max(1.0, now - self.last[0]):
-            raise Refused("%d sensor alarms in %.0f s at %s: a core is busy with them, not with the load"
-                          % (n - self.last[1], now - self.last[0], phase))
-        self.last = now, n
+        self.flood.look(phase)
         return r
 
     def starts(self):
@@ -304,18 +327,6 @@ class Test:
             name = "step-%d-%s" % (i, "steady" if settled else "unsettled")
             for _ in range(RECORD_S):
                 self.second(name, d)
-        self.s.load(False)
-
-    def linux(self):
-        """Linux in charge: idle, the same load, idle."""
-        failed = self.b.give_back()
-        if failed:
-            raise Refused("; ".join(failed))
-        for part, on in (("idle-1", False), ("load", True), ("idle-2", False)):
-            self.s.load(on)
-            self.say("Linux in charge, %s, %d minutes" % (part, LINUX_PHASE_S // 60))
-            for _ in range(LINUX_PHASE_S):
-                self.second("linux-" + part, "")
         self.s.load(False)
 
     def end(self, hot):
@@ -377,7 +388,7 @@ def run(sys_, out, image, room, phases, say=print, ask=None):
     test, code, hot = Test(board, out, say, ask), 0, False
     try:
         for p in phases:
-            if p != "linux" and not board.taken:
+            if not board.taken:
                 board.take()
             getattr(test, p)()
     except TooHot as e:
@@ -397,9 +408,99 @@ def run(sys_, out, image, room, phases, say=print, ask=None):
     return code
 
 
+def cycles(sys_, out, image, room, say=print):
+    """Heat and cool with Linux in charge, writing no setting. Returns 0, or 1 if it stopped itself."""
+    say, code = safely(say), 0
+    try:
+        board = Board(sys_)
+        if not board.linux_has_it():
+            raise Refused("Linux is not in charge of the fan; run `restore` first")
+        os.makedirs(out)
+        with open(os.path.join(out, "about.json"), "w") as f:
+            json.dump({"image": image, "room_start": room, "phases": ["cycles"],
+                       "when": time.strftime("%Y-%m-%d %H:%M:%S%z")}, f, indent=1)
+        flood = Flood(board)
+        with open(os.path.join(out, "cycles.csv"), "x", newline="") as f:
+            table = csv.DictWriter(f, CYCLE_FIELDS)
+            table.writeheader()
+
+            def second(n, phase):
+                sys_.sleep(1)
+                r = board.sample()
+                del r["mean"]
+                r.update(t="%.1f" % sys_.now(), round=n, phase=phase, step=int(sys_.read(board.step + "/cur_state")),
+                         zone=int(sys_.read(board.zone)) / 1000)
+                table.writerow(r)
+                f.flush()
+                if r["hottest"] >= STOP_C:
+                    raise TooHot("%.1f C in round %d" % (r["hottest"], n))
+                flood.look("round %d" % n)
+                return r
+
+            for n, hold in enumerate(HOLDS_S, 1):
+                say("round %d of %d" % (n, len(HOLDS_S)))
+                sys_.load(True)
+                t0, on = sys_.now(), None
+                while sys_.now() - t0 < HEAT_MAX_S and (on is None or sys_.now() - on < hold):
+                    if second(n, "heat")["step"] > 0 and on is None:
+                        on = sys_.now()
+                sys_.load(False)
+                t0, off = sys_.now(), None
+                while sys_.now() - t0 < COOL_MAX_S and (off is None or sys_.now() - off < AFTER_OFF_S):
+                    if second(n, "cool")["step"] == 0 and off is None:
+                        off = sys_.now()
+    except TooHot as e:
+        code = 1
+        say("stopped: %s" % e)
+    except (Refused, OSError) as e:
+        code = 1
+        say("stopped: %s" % e)
+    except KeyboardInterrupt:
+        code = 1
+        say("stopped by hand")
+    finally:
+        try:
+            sys_.load(False)
+        except Refused as e:
+            code = 1
+            say("NOT ENDED: %s" % e)
+    return code
+
+
+def report_cycles(out, about):
+    with open(os.path.join(out, "cycles.csv"), newline="") as f:
+        rows = [{k: v if k == "phase" else float(v) for k, v in r.items()} for r in csv.DictReader(f)]
+    lines = ["Image %s, %s, room %.1f C, Linux in charge of the fan" % (about["image"], about["when"], about["room_start"]), "",
+             "| Round | Fan on at | Hottest | Fan off at | Off after the load ended |", "|---|---|---|---|---|"]
+    good = apart = longest = still = 0
+    for n in range(1, len(HOLDS_S) + 1):
+        heat, cool = ([r for r in rows if r["round"] == n and r["phase"] == p] for p in ("heat", "cool"))
+        on = next((r for r in heat if r["step"] > 0), None)
+        off = next((r for r in cool if r["step"] == 0), None)
+        good += bool(on and off)
+        lines.append("| %d | %s | %s | %s | %s |" % (
+            n, "%.1f C" % on["zone"] if on else "NEVER", "%.1f C" % max(r["zone"] for r in heat + cool) if heat else "-",
+            "%.1f C" % off["zone"] if off else "NEVER", "%.0f s" % (off["t"] - cool[0]["t"]) if off else "-"))
+    top = max([r["step"] for r in rows] + [0])
+    zero = 0
+    for r in rows:
+        differ = (r["step"] > 0) != (r["pwm"] > 0)
+        apart = apart + 1 if differ else 0
+        longest = max(longest, apart)
+        zero = zero + 1 if r["pwm"] == 0 and r["rpm"] != 0 else 0
+        still = max(still, zero)
+    lines += ["", "The fan went on and off in %d of %d rounds%s" % (good, len(HOLDS_S), "" if good == len(HOLDS_S) else ": NOT ALL"),
+              "Highest step Linux asked for: %d" % top,
+              "Linux's step and the drive disagreed for at most %d s in a row: %s" % (longest, "good" if longest <= 3 else "NOT GOOD"),
+              "With the drive at 0 the fan was read as turning for at most %d s in a row: %s" % (still, "good" if still <= 10 else "NOT GOOD")]
+    return "\n".join(lines)
+
+
 def report(out, room_end=None):
     with open(os.path.join(out, "about.json")) as f:
         about = json.load(f)
+    if os.path.exists(os.path.join(out, "cycles.csv")):
+        return report_cycles(out, about)
     groups = {}
     with open(os.path.join(out, "samples.csv"), newline="") as f:
         for r in csv.DictReader(f):
@@ -435,13 +536,6 @@ def report(out, room_end=None):
             a = [x[2] for x in rows if x[0] == str(d)]
             lines.append("Starts from rest at %d%%: %d turned, %d did not, %d not answered"
                          % (d, a.count("yes"), a.count("no"), a.count("not answered")))
-    for part in ("idle-1", "load", "idle-2"):
-        r = groups.get("linux-" + part)
-        if r:
-            on = [v > 0 for v in col(r, "pwm")]
-            lines.append("Linux in charge, %s: %d starts, on %.0f%% of the time, hottest %.1f C"
-                         % (part, sum(b and not a for a, b in zip(on, on[1:])),
-                            100 * sum(on) / len(on), max(col(r, "hottest"))))
     return "\n".join(lines)
 
 
@@ -450,7 +544,7 @@ class Model(Linux):
 
     def __init__(self, ambient=22.0, cooling=1.0, floor=0):
         super().__init__()
-        self.t, self.temp, self.on, self.count, self.storm = 0.0, 36.0, False, 0, False
+        self.t, self.temp, self.on, self.count, self.storm, self.stays, self.writes = 0.0, 36.0, False, 0, False, False, 0
         self.ambient, self.cooling, self.floor = ambient, cooling, floor
         h, z, c = "/sys/class/hwmon/hwmon", "/sys/class/thermal/thermal_zone", "/sys/devices/system/cpu/cpufreq/policy0"
         self.d = {h + "0/name": "emc2305", h + "0/pwm1": "102", h + "1/name": "ina232",
@@ -473,8 +567,15 @@ class Model(Linux):
             end = self.ambient + self.watts() * (3.0 - 1.6 * fan) * self.cooling
             self.temp += (end - self.temp) * 0.05
             self.t += 1
-            off = self.d["/sys/class/thermal/thermal_zone1/mode"] == "disabled"
+            z, step = "/sys/class/thermal/thermal_zone1", "/sys/class/thermal/cooling_device0/cur_state"
+            off = self.d[z + "/mode"] == "disabled"
+            if self.linux and not off and self.d[z + "/policy"] == LINUX_POLICY:
+                want = 4 if self.temp >= 38 else 0 if self.temp < 35 and not self.stays else int(self.d[step])
+                self.d[step], self.d["/sys/class/hwmon/hwmon0/pwm1"] = str(want), str(self.follow(want))
             self.count += 19000 if self.storm or (off and self.temp > 38) else 1
+
+    linux = False                       # whether its Linux moves the fan with the temperature
+    follow = staticmethod(lambda step: round(25.5 * step))
 
     def watts(self):
         return 20.0 if self.on else 5.0
@@ -503,6 +604,7 @@ class Model(Linux):
 
     def write(self, p, v):
         pwm, step = "/sys/class/hwmon/hwmon0/pwm1", "/sys/class/thermal/cooling_device0/cur_state"
+        self.writes += 1
         if p == pwm:
             v = max(int(v), self.floor)
         self.d[p] = str(v)
@@ -523,7 +625,7 @@ def selftest():
         if not ok:
             bad.append(what)
     quiet = lambda *_: None
-    every = ["starts", "steps", "linux"]
+    every = ["starts", "steps"]
     with tempfile.TemporaryDirectory() as d:
         m = Model()
         check(run(m, d + "/a", "x", 22.0, every, quiet) == 0, "a whole run ends well")
@@ -533,7 +635,6 @@ def selftest():
         text = report(d + "/a", 22.0)
         check(text.count("| yes |") == len(STEPS) and "good" in text, "every step is steady and the two 40% steps agree")
         check("| 100% | 5100 (5100 to 5100) | 50.0 C | 20.00 W | 1.40 C/W |" in text, "the table's figures are the model's")
-        check(text.count("Linux in charge") == 3, "all three parts with Linux in charge are reported")
 
         m = Model(cooling=1.6)
         check(run(m, d + "/b", "x", 22.0, every, quiet) == 1, "too hot stops the run")
@@ -587,7 +688,7 @@ def selftest():
 
         m = Model()
         m.d["/sys/class/thermal/thermal_zone1/mode"] = "disabled"
-        check(run(m, d + "/f", "x", 22.0, ["linux"], quiet) == 0 and
+        check(Board(m).give_back() == [] and
               m.d["/sys/class/thermal/thermal_zone1/mode"] == "enabled", "a sensor found switched off is switched on again")
 
         m = Model()
@@ -643,6 +744,46 @@ def selftest():
             m.load = lambda on, m=m: Linux.load(m, False)
             check(run(m, d + "/q%d" % tries, "x", 22.0, ["steps"], quiet) == want and m.restored(), what)
 
+        def linux_model(**k):
+            m = Model(**k)
+            m.linux = True
+            return m
+        m = linux_model()
+        m.d["/sys/class/thermal/cooling_device0/cur_state"] = m.d["/sys/class/hwmon/hwmon0/pwm1"] = "0"
+        check(cycles(m, d + "/r", "x", 22.0, quiet) == 0 and not m.on, "the rounds with Linux in charge end well, with the load off")
+        check(m.writes == 0, "they write no setting")
+        text = report(d + "/r")
+        check("in 6 of 6 rounds" in text and text.count(": good") == 2 and "NEVER" not in text, "every round is reported on and off")
+        check(cycles(linux_model(), d + "/r", "other", 22.0, quiet) == 1 and report(d + "/r") == text, "an earlier result is never written over")
+
+        m = linux_model()
+        m.stays = True
+        cycles(m, d + "/s", "x", 22.0, quiet)
+        check("in 0 of 6 rounds: NOT ALL" in report(d + "/s"), "a fan that Linux never turns off is reported")
+
+        m = linux_model()
+        m.follow = lambda step: 102
+        cycles(m, d + "/t", "x", 22.0, quiet)
+        check("in a row: NOT GOOD" in report(d + "/t"), "a fan that does not do what Linux asks is reported")
+
+        m = linux_model()
+        plain_read = m.read
+        m.read = lambda p: "2000" if p.endswith("fan1_input") else plain_read(p)
+        cycles(m, d + "/u", "x", 22.0, quiet)
+        text = report(d + "/u")
+        check("turning for at most" in text and text.endswith("NOT GOOD"), "a fan that turns with its drive at 0 is reported")
+
+        m = linux_model()
+        m.d["/sys/class/thermal/thermal_zone1/policy"] = HANDS_OFF
+        check(cycles(m, d + "/v", "x", 22.0, quiet) == 1 and not os.path.exists(d + "/v"), "the rounds refuse a fan that Linux does not have")
+
+        m = linux_model(cooling=3.0)
+        check(cycles(m, d + "/w", "x", 22.0, quiet) == 1 and not m.on, "too hot ends the load in the rounds too")
+
+        m = linux_model()
+        m.storm = True
+        check(cycles(m, d + "/x", "x", 22.0, quiet) == 1 and not m.on, "a flood of alarms ends the rounds")
+
         m = Model(ambient=22.0)
         slow = m.sleep
 
@@ -656,16 +797,25 @@ def selftest():
     return 1 if bad else 0
 
 
+def leave(board, code):
+    if board.workers:           # an ordinary exit would wait for them for ever
+        sys.stdout.flush()
+        os._exit(code)
+    return code
+
+
 def main():
     if "--selftest" in sys.argv[1:]:
         return selftest()
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    r = sub.add_parser("run")
-    r.add_argument("--image", required=True, help="the firmware on the microcontroller, such as 0.6.15")
-    r.add_argument("--room", type=float, required=True, help="the room's temperature now, in C")
-    r.add_argument("--out", required=True)
-    r.add_argument("--phases", default="starts,steps,linux")
+    for name in ("run", "cycles"):
+        r = sub.add_parser(name)
+        r.add_argument("--image", required=True, help="the firmware on the microcontroller, such as 0.6.15")
+        r.add_argument("--room", type=float, required=True, help="the room's temperature now, in C")
+        r.add_argument("--out", required=True)
+        if name == "run":
+            r.add_argument("--phases", default="starts,steps")
     sub.add_parser("restore")
     sub.add_parser("check")
     p = sub.add_parser("report")
@@ -675,6 +825,17 @@ def main():
     if a.cmd == "report":
         print(report(a.dir, a.room_end))
         return 0
+
+    def stop(*_):
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGHUP, stop)
+    if a.cmd == "cycles":
+        board = Linux()
+        code = cycles(board, a.out, a.image, a.room)
+        if os.path.exists(os.path.join(a.out, "cycles.csv")):
+            print(report(a.out), flush=True)
+        return leave(board, code)
     if os.geteuid() != 0:
         ap.error("this needs root: run it with sudo")
     if a.cmd == "restore":
@@ -684,19 +845,11 @@ def main():
     if a.cmd == "check":
         a.phases, a.image, a.room, a.out = "check", "check", 0.0, tempfile.mkdtemp(prefix="fancheck")
     phases = a.phases.split(",")
-    if a.cmd == "run" and set(phases) - {"starts", "steps", "linux"}:
-        ap.error("--phases takes starts, steps and linux")
-
-    def stop(*_):
-        raise KeyboardInterrupt
-    signal.signal(signal.SIGTERM, stop)
-    signal.signal(signal.SIGHUP, stop)
+    if a.cmd == "run" and set(phases) - {"starts", "steps"}:
+        ap.error("--phases takes starts and steps")
     board = Linux()
     code = run(board, a.out, a.image, a.room, phases, ask=input if sys.stdin.isatty() else None)
-    if board.workers:           # an ordinary exit would wait for them for ever
-        sys.stdout.flush()
-        os._exit(code)
-    return code
+    return leave(board, code)
 
 
 if __name__ == "__main__":
