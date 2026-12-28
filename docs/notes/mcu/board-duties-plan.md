@@ -26,8 +26,11 @@ are the ones defined there.
 | Held 9.5 s and released: yellow, then all red, no restart, lights restored | **yes** |
 | Held 10 s: the board restarts and comes back by itself | **yes** |
 | Power removed and returned: power-on values, fan off until Linux sets it | **yes** |
-| Universal Serial Bus (USB) data cable at 5 V only: light 0 blinks red, three restarts at most, then it stays on | **yes** |
+| Universal Serial Bus (USB) data cable at 5 V only: light 0 blinks red, and the board does not restart | **yes** |
 | Then 24 V: starts normally | **yes** |
+| Button held from before power-on: no restart, ever | **yes** |
+| Button held for 10 s within the first 120 s: no countdown, no restart | **yes** |
+| Longest interrupt, and the processor's share, with all lines dimmed | no |
 | Linux shut down with the MCU still powered: no restart | **yes** |
 | The full release checks in `docs/MEASURED.md` still pass | no |
 
@@ -42,6 +45,14 @@ need no extra parts:
    that does not end in a restart, and read the note after the ones that do.
 2. **The full image,** once the note appears exactly when it should and at no
    other time. Someone is at the board for this flash.
+
+**What protects stage 2.** It is a different build, and the first in which the
+code that raises `PK11` runs. The specification keeps `PK11` low for the first
+120 s after every start, and Linux answered on the network about 30 s after
+power-on on 2026-12-27. So a board that wrongly turns itself off can still be
+reached, and the last good image written, in the time between. That does not
+cover a fault that raises `PK11` in the start-up itself. Only the rescue below
+does, and it is untested.
 
 ## Rescue, if the board will not stay on
 
@@ -76,8 +87,8 @@ and end; the board's position; all eight cores at one fixed clock under one
 unchanging load. Board power, read from its INA232 monitor, shows whether the
 load stayed the same.
 
-**Fan drive, in this order:** 100, 80, 60, 40, 20, 10 and 0%, then 40% again. The
-second 40% has to agree with the first within 1 °C, or the room or the load
+**Fan drive, in this order:** 100, 80, 60, 40, 20, 40 again, 10 and 0%. The
+second 40% comes before the two steps most likely to end the run. It has to agree with the first within 1 °C, or the room or the load
 moved and the run does not count.
 
 **At each step,** wait until the hottest processor sensor changes by less than
@@ -87,7 +98,13 @@ Linux reports. Someone in the room notes whether the sound follows the steps,
 and at which it stops being a distraction.
 
 **Starting from rest:** at 10, 20 and 40%, stop the fan for 10 s and start it
-again, ten times each. Count the starts that fail.
+again, ten times each. Someone watches and answers whether it turned. The
+speed Linux reads cannot settle it: on image 0.6.15 it is not a true speed, and
+on the new image anything below 960 revolutions per minute (RPM) reads as stopped.
+
+**First, a two-minute check** that Linux can be put back in charge: after the
+test's own control ends, the fan's drive has to match the step Linux says it
+is at. If it does not, the results with Linux in charge would mean nothing.
 
 **Stop at 90 °C** on any processor sensor: remove the load, set the fan to
 100%, and record that drive as not enough. Linux begins to slow the processor
@@ -109,11 +126,12 @@ for any reason.
 
 ## For the release notes, in this order
 
-1. **The fan control is corrected.** Up to image 0.6.15 the speed registers
+1. **The fan control follows the chip's data sheet.** Up to image 0.6.15 the speed registers
    held a raw timer period instead of the count the EMC2305's data sheet
    defines, and the fan's input was driven at about 392 Hz instead of 26 kHz.
-   At one steady setting, Linux read speeds from 0 to 2,628 revolutions per minute (RPM), and the owner
-   had noticed the fan's speed seeming wrong. Say "corrected" only once the
+   At one steady setting, Linux read speeds from 0 to 2,628 RPM, and the owner
+   had noticed the fan's speed seeming wrong. Say "corrected" only of
+   the format of the reading and the frequency, and only once the
    cooling test below passes, and give the readings before and after.
 2. **The four color lights can be dimmed and mixed** from Linux. Up to image
    0.6.15 each color was only on or off.
@@ -126,13 +144,17 @@ for any reason.
   If 10 or 20% proves enough, find out what sets that step: a setting in Linux
   is the first choice, and changing what the MCU does with the number is the
   second.
-- **Whether backup memory outlasts a restart through `PK11`.** The limit of
-  three restarts depends on it. The MCU's battery input comes from the module's
+- **Whether backup memory outlasts a restart through `PK11`.** Restarting a
+  board whose processor has not started, three times at most, depends on it; the
+  first version only blinks. The MCU's battery input comes from the module's
   coin-cell line and pin 59 of `JMISC` (S 28), so without a battery the count is
   probably lost. Write the code so that it blinks and waits when it cannot tell;
   measure it when there is a chance.
 - **Why 5 V is not enough:** whether the module is starved, or the board's power
   controller keeps it off. It does not change what the MCU should do.
+- **The true speed.** The pulse count and the speed both rest on two pulses a
+  revolution, so they would agree and both be wrong. One reading with an
+  optical tachometer, or a slow-motion film, settles it.
 - **The fan's pulses per revolution.** Two is usual, and is what the data
   sheet's defaults assume; the fan's own data sheet has not been found.
 - **26 kHz with this fan and buffer.** Not yet tried here. If the speed does

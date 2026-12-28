@@ -24,7 +24,8 @@ reference to any existing implementation.
 - If something needed is missing, ask. Do not look it up in those places.
 
 This file was written by someone who has read Arduino's source. So every fact
-below has a source that is not that code. It says what the board must do and
+below has a source that is not that code, with one exception, marked where it
+stands. It says what the board must do and
 nothing about how any existing firmware does it.
 
 ## Sources
@@ -65,11 +66,15 @@ The lights are common-anode to 3.3 V, so a line is lit when it is **low**
 ## The two controllers
 
 Linux expects a `microchip,emc2305` at 0x2f and an `nxp,pca9635` at 0x22 (B).
+When two things want the lights, the power button comes first, then the
+processor-supply signal, then Linux. Linux's writes are kept meanwhile, and show
+when the others are done.
+
 Each is a set of one-byte registers. A write gives a register number and then
 bytes; a read continues from the number last given.
 
-- Linux's writes are kept and read back unchanged, except in the read-only
-  registers named below.
+- Linux's writes are kept and read back unchanged, except in registers that are
+  read only or that the chip does not have.
 - A write takes effect within 10 ms (D).
 - The two answer independently: a fault in one job does not stop the other (D).
 
@@ -88,17 +93,24 @@ bytes; a read continues from the number last given.
 | 0xFE | manufacturer; read only | 0x5D | F |
 | others | | the data sheet's default, table 6-1 | F |
 
-**Drive.** The duty cycle on `PG15` is register 0x30 over 255. The frequency is
-26 kHz: the chip's default (F), and the 26 microseconds in Linux's device tree
-(B).
+**Registers the chip does not have** read 0x00, and writes to them are ignored
+(F, section 6.1). Status registers 0x24 to 0x27 read 0. The lock register and
+the ones for closed-loop control are kept and returned, and do nothing (D).
+
+**Drive.** The duty cycle on `PG15` is register 0x30 over 255, at 26 kHz, the
+chip's default (F).
+
+**When the MCU does not drive `PG15`,** a 10 kΩ resistor pulls the fan's input to
+full speed (S 66). That includes a reset and the time before this code runs. So
+drive it low as early in start-up as Zephyr allows.
 
 **Speed.** The registers hold a 13-bit count. For a fan turning
 at a given number of revolutions per minute (RPM):
 
-$$\text{COUNT} = \frac{3932160 \times m}{\text{RPM}}$$
+$$\text{count} = \frac{3932160 \times m}{\text{RPM}}$$
 
 where $m$ is the range multiplier in register 0x32, 2 at power-on (F, equation
-4-3). The high byte is COUNT divided by 32; the low byte is the remaining five
+4-3). The high byte is the count divided by 32; the low byte is the remaining five
 bits, shifted left by 3. A stopped fan, or a count over 8191, reads 0xFFF8.
 Take the fan as giving two pulses a revolution, and keep that number in one
 place, because it is not confirmed. Update it at least
@@ -113,13 +125,13 @@ lines 0 to 11 of its 16.
 are the register. Its top three bits say how the number moves on after each
 byte (table 4): 000, it stays; 100, through all registers, 0x1B back to 0x00;
 101, brightness only, 0x11 back to 0x02; 110, group registers only, 0x13 back
-to 0x12; 111, 0x02 to 0x13. Registers 0x1C to 0x1F do not exist and are not
-acknowledged.
+to 0x12; 111, 0x02 to 0x13. Registers 0x1C to 0x1F do not exist: ignore
+writes to them and return 0.
 
 | Register | Meaning | Value at power-on |
 |---|---|---|
 | 0x00 | mode 1. Bits 7 to 5 are read only; bit 4 is sleep: while it is 1 no light can be lit | 0x91 |
-| 0x01 | mode 2. Bit 5: 0, the group dims; 1, the group blinks | 0x05 |
+| 0x01 | mode 2. Bit 5: 0, the group dims; 1, the group blinks. Bits 0 to 4 set how the chip's own outputs are wired: keep and return them, with no effect (D) | 0x05 |
 | 0x02 to 0x11 | brightness of each line, 0 to 255 in linear steps | 0 |
 | 0x12 | group brightness, or the part of each blink that is lit, out of 256 | 0xFF |
 | 0x13 | group blink period: (value + 1) / 24 s, from 41 ms to 10.7 s | 0 |
@@ -141,31 +153,32 @@ frequencies need not be copied.
   while the converter streams or the link is busy.
 - **Nothing is spent when nothing is dimmed:** with every line off or fully on,
   no timer runs and no interrupt is taken for the lights.
-- It must not cost the project's main job. With all 12 lines at brightness 128,
-  every converter rate in `docs/MEASURED.md` stays lossless, and the noise on
-  an analog input with a steady voltage is no more than 1 part in 10 higher
-  than with the lights off. If both cannot be had, say so; do not trade one
-  quietly.
+- It must not cost the firmware's main job, which is streaming converter data.
+  With all 12 lines dimmed to different levels: no interrupt longer than 5 µs,
+  and no more than 1% of the processor in all, at 240 MHz (D). Say in the notes
+  how both were worked out. They are measured on the board later.
 
 ## Settings that survive a reset
 
-- Fan drive and all light registers survive a reset of the MCU, so flashing new
-  firmware does not change the fan or the lights (D).
+- Fan drive, all light registers, and whether Linux has written the fan's drive
+  since power-on, survive a reset of the MCU. So flashing new firmware changes
+  the fan and the lights only while the MCU is stopped (D).
 - At power-on, or when the stored copy fails its check, use the power-on values
   above. The check is a checksum over the stored bytes, in a layout of this
   project's own (D).
 - Store them in the backup memory, 4096 bytes at 0x40036400 (Z). **Keep out of
-  its first 1024 bytes,** which other firmware for this board may use (D).
+  its first 1024 bytes:** other firmware for this board uses them. This is the
+  exception: it is known from reading that firmware.
 - On this processor that address range faults on an access not aligned to its
   size, unless the memory protection unit (MPU) maps it as normal memory (Z).
 
 ## The power button
 
 **Which one it is.** The board has two buttons. This is the one in the plane of
-the board, near the UNO shield marking. The other, marked USER, goes straight
+the board, near the UNO shield marking. The other, marked `USER`, goes straight
 to Linux and has nothing to do with the MCU. The names elsewhere mislead: the
 schematic calls the power button `VERTICAL`, and Linux gives the name
-`vertical-button` to USER. Found by pressing each once and reading Linux's key
+`vertical-button` to `USER`. Found by pressing each once and reading Linux's key
 events: the first gave the sleep key, the second the home key (O, B).
 
 
@@ -184,24 +197,45 @@ events: the first gave the sleep key, the second the home key (O, B).
   Linux set them. A short press therefore shows one brief yellow flash.
 - These lights show even when the light controller is asleep, and at full
   brightness.
-- To restart, take `PK11` high and keep it so. The supply turns off, the MCU
-  with it, and 1 µF and 5.6 MΩ on the gate hold it off for a time after the MCU
-  has lost power (S 1). The capacitor connects to the pin through 0 Ω. How the
-  pin is taken high is yours to choose, within the current it may supply.
-- `PK11` is low at all other times, **from the first moment the image runs**.
+- **Only a press that began after the button was seen released counts.** A button
+  that is already down when the MCU starts, or is stuck, never restarts the
+  board.
+- To restart, take `PK11` high and keep it so. See "Cutting the power".
 - Interrupt line 13 is shared by every pin numbered 13, and `PK13` needs it.
   The handshake uses `PG10`, `PG12` and `PG14`; do not touch them.
 
+## Cutting the power
+
+**The circuit** (S 1). `PK11` charges the gate of Q7A through a Schottky diode.
+The gate has 1 µF and 5.6 MΩ to ground, and Q7A turns the 3.3 V supply off, and
+the MCU with it. So:
+
+- **A high level cannot be taken back.** The diode stops the pin from
+  discharging the gate. That takes the 5.6 MΩ: about 6 s from 3 V to 1 V.
+- **A pulse is enough.** Nothing at start-up, in a reset, or while pins are being
+  set up may take `PK11` high for even a moment.
+- Keep the charging current below 10 mA (D).
+
+**No restart in the first 120 s (D).** For 120 s after the MCU starts, `PK11`
+stays low whatever happens, and the button's lights do not count down. This
+leaves time to reach a faulty board through Linux and put it right. The button
+still reaches Linux.
+
 ## When the fan runs
 
-- **Off from power-on until Linux sets it** (D). The processor stays cool while
-  it starts, and the fan is a distraction.
+- **Off from power-on until Linux sets it** (D), apart from the moment before
+  `PG15` is driven. The processor stays cool while it starts, and the fan is a
+  distraction.
 - After that the fan does what Linux asks, 0 included. Linux turns it off below
   35 °C and on from 38 °C (B).
 - After a reset of the MCU alone, it goes back to what Linux last set.
 - **If Linux never takes over:** when the processor's supply has been present for
-  5 minutes and nothing has written to the fan controller, run the fan at the
-  quiet speed below (D). Linux may be up without its fan driver.
+  5 minutes and Linux has not written the drive since power-on, run the fan at
+  the quiet speed below (D). Linux may be up without its fan driver.
+- A 0 that Linux wrote is obeyed for as long as it stands. The MCU cannot tell a
+  cool processor from a stopped Linux; the processor protects itself.
+- The fan's 5 V comes on only when the processor asks for it (S 1, 50), so with
+  the processor down no drive turns the fan.
 - **The quiet speed** is the lowest of 10, 20 and 40% at which the fan always
   starts from rest and the cooling test holds the processor below 70 °C under
   full load (D). Until that is measured, take it as 40%.
@@ -226,22 +260,21 @@ itself: in the version of ST's library pinned here,
 
 - Give the supply 2 s to appear after the MCU starts. If it does, carry on as
   normal, with nothing shown.
-- If it does not, blink light 0 red once a second, and restart the board with
-  `PK11`, as the power button does, after 10 s more.
-- **At most three restarts.** A weak supply is not mended by restarting. After
-  the third, stay on and keep blinking.
-- If the supply appears at any time, stop blinking and carry on as normal.
-- Once the supply has been seen, its loss never restarts the board: Linux may
-  have been shut down on purpose.
-- The count of restarts has to outlast the loss of power. If it cannot, do not
-  restart at all: blink and wait. Backup memory may not outlast it: the MCU's
-  battery input comes from a connector, and usually no battery is fitted (S 28).
+- If it does not, blink light 0 red once a second until it does.
+- **Do not restart the board for this.** A limit on restarts needs a count that
+  outlasts the loss of power, and whether anything on this board does is not
+  known. Without it, a weak supply would restart the board forever.
 
 ## A build that cannot cut the power
 
 A build option, on by default, makes the image record that it would have taken
 `PK11` high, with the reason and the time, and leaves the pin low. The record is
 readable from Linux. With the option off, it takes the pin high.
+
+## What the rest of the firmware can read
+
+The state of all of the above, and two counts for testing: pulses seen from the
+fan, and interrupts taken for dimming. Both only ever count up.
 
 ## What to deliver
 
@@ -250,4 +283,4 @@ readable from Linux. With the option off, it takes the pin high.
 2. The Zephyr part that connects it to the pins, and its devicetree nodes.
 3. A note on anything here that proved wrong or unclear.
 
-All of it under the MIT License, in the style of the rest of `mcu/`.
+All of it under the MIT License, in the style the prompt gives.

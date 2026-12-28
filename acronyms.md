@@ -102,6 +102,7 @@ python tools/acrocheck.py --staged || exit 1
 | `MPU` | memory protection unit, the Arm core's per-region access control |
 | `NAK` | not acknowledged, a USB handshake that tells the host to try again later |
 | `NPU` | neural processing unit |
+| `NXP` | NXP Semiconductors, a chip maker; the letters are its name |
 | `ONNX` | Open Neural Network Exchange, a model format |
 | `OTG` | on-the-go, the USB controller type that can act as device or host |
 | `PLL` | phase-locked loop, the clock multiplier |
@@ -111,6 +112,7 @@ python tools/acrocheck.py --staged || exit 1
 | `PDF` | Portable Document Format |
 | `PEP` | Python Enhancement Proposal, the numbered specifications of Python and its packaging |
 | `PHY` | physical layer transceiver |
+| `PWM` | pulse-width modulation |
 | `QAIRT` | Qualcomm AI Runtime, the software development kit that ships QNN |
 | `QEMU` | the Quick Emulator, a machine emulator |
 | `QNN` | Qualcomm AI Engine Direct, Qualcomm's neural network runtime |
