@@ -24,8 +24,8 @@
 /* Pulses the fan gives in one revolution. Not confirmed for this fan. */
 #define FAN_PULSES_PER_REV 2u
 
-/* The quiet speed: 40% of 255. Not yet measured: 10 and 20% are the others. */
-#define FAN_QUIET_DRIVE 102u
+/* The quiet speed: 20% of 255. */
+#define FAN_QUIET_DRIVE 51u
 
 #define SUPPLY_GRACE_US   2000000u
 #define FAN_FALLBACK_US   300000000u

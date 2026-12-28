@@ -265,7 +265,7 @@ static void test_fan_speed(void)
 	CHECK(b.d.fan.speed == 5243u << 3);
 	fan_set(&b.d.fan, 0x32, 0x6B);
 	poll(&b);
-	CHECK(b.d.fan.speed == FAN_SPEED_STOPPED); /* 10486 is over 8191 */
+	CHECK(b.d.fan.speed == 0xFFF0u && b.d.rpm == 3000u); /* 10486 is over 8190 */
 	fan_set(&b.d.fan, 0x32, 0x2B);
 
 	/* A new measurement between the two bytes must not mix with the old one. */
@@ -286,10 +286,27 @@ static void test_fan_speed(void)
 	run(&b, 1 * S);
 	CHECK(b.d.rpm >= 5900u && b.d.rpm <= 6100u);
 
+	/* The last counts that fit, then 8191, which is a stopped fan's and must not show. */
+	b.pulse_us = 31238;
+	run(&b, 2 * S);
+	CHECK(b.d.fan.speed == 8189u << 3);
+	b.pulse_us = 31242;
+	run(&b, 2 * S);
+	CHECK(b.d.fan.speed == 8190u << 3);
+	b.pulse_us = 31246;
+	run(&b, 2 * S);
+	CHECK(b.d.fan.speed == 0xFFF0u);
+	/* 600 revolutions a minute: Linux reads the limit, the state has the true speed. */
+	b.pulse_us = 50 * MS;
+	run(&b, 2 * S);
+	fan_write(&b.d.fan, 0x3E, NULL, 0);
+	fan_read(&b.d.fan, got, 2);
+	CHECK(got[0] == 0xFF && got[1] == 0xF0 && b.d.rpm == 600u);
+
 	/* Stopped shows too, and the wait does not count as one slow turn afterward. */
 	b.pulse_us = 0;
 	run(&b, 1 * S);
-	CHECK(b.d.fan.speed == FAN_SPEED_STOPPED && b.d.rpm == 0u);
+	CHECK(b.d.fan.speed == 0xFFF8u && b.d.rpm == 0u);
 	run(&b, 60 * S);
 	b.pulse_us = 10 * MS;
 	b.pulse_next = b.now + 1u;
@@ -814,14 +831,14 @@ static void test_fan_drive(void)
 	run_to(&b, 299 * S);
 	CHECK(b.out.fan_drive == 0u);
 	run_to(&b, 301 * S);
-	CHECK(b.out.fan_drive == 102u && fan_get(&b.d.fan, 0x30) == 0u);
+	CHECK(b.out.fan_drive == 51u && fan_get(&b.d.fan, 0x30) == 0u);
 	/* It goes on through a reset, also while the supply is not yet seen. */
 	b.in.supply = false;
 	start(&b, false, true);
-	CHECK(b.out.fan_drive == 102u);
+	CHECK(b.out.fan_drive == 51u);
 	b.in.supply = true;
 	run(&b, 3 * S);
-	CHECK(b.out.fan_drive == 102u);
+	CHECK(b.out.fan_drive == 51u);
 	/* Without the supply it ends, and the 5 minutes begin again. */
 	b.in.supply = false;
 	run(&b, 1 * S);
@@ -830,7 +847,7 @@ static void test_fan_drive(void)
 	run(&b, 299 * S);
 	CHECK(b.out.fan_drive == 0u);
 	run(&b, 2 * S);
-	CHECK(b.out.fan_drive == 102u);
+	CHECK(b.out.fan_drive == 51u);
 	/* A 0 from Linux ends it and is obeyed for as long as it stands. */
 	fan_set(&b.d.fan, 0x30, 0);
 	poll(&b);

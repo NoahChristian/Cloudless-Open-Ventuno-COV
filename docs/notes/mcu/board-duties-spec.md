@@ -5,8 +5,6 @@ Copyright (c) 2026 Noah Christian
 
 # Board duties: a specification for a new implementation
 
-**Draft for review. No code is written from it until it is approved.**
-
 The microcontroller unit (MCU) does three jobs for the board's Linux side: it
 answers as a fan controller and a light controller, and it handles the power
 button. This says what the jobs are, so that they can be written again without

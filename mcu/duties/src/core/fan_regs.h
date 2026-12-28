@@ -25,6 +25,8 @@
 
 /* What the two speed registers hold for a stopped fan. */
 #define FAN_SPEED_STOPPED 0xFFF8u
+/* The highest count a turning fan shows, so that Linux does not take it for stopped. */
+#define FAN_COUNT_SLOWEST 8190u
 
 struct fan_regs {
 	uint8_t reg[256];
