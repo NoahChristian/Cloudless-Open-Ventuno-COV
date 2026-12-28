@@ -183,7 +183,11 @@ about 19,000 times a second and takes one core (measured on image 0.6.15).
 - **The true speed.** The pulse count and the speed both rest on two pulses a
   revolution, so they would agree and both be wrong. One reading with an
   optical tachometer, or a slow-motion film, settles it.
-- **The fan's pulses per revolution.** Two is usual, and is what the data
-  sheet's defaults assume; the fan's own data sheet has not been found.
-- **26 kHz with this fan and buffer.** Not yet tried here. If the speed does
+- **The fan's pulses per revolution.** The fan is a Forcecon
+  `DFS5K22J15A68C`, read off the part by the owner. Its data sheet was searched
+  for on 2026-12-28 and not found. Two pulses is what the common four-wire
+  fan specification and the EMC2305 data sheet's defaults assume.
+- **26 kHz with this fan and buffer.** The common four-wire fan
+  specification allows 21 to 28 kHz. On image 0.6.16 this fan turns at 40%; the
+  other drives are still to be tried. If the speed does
   not follow the drive, the frequency has to come down.
