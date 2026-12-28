@@ -21,6 +21,68 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-28, image 0.6.15: the fan and the cooling, before image 0.6.16
+
+**Asked:** how fast the fan turns and how well it cools at each drive, and
+whether Linux turns it on and off as it should. These are the readings that
+image 0.6.16 will be compared with.
+
+**Board:** Ventuno Q, kernel `6.8.0-1096-qcom`, image 0.6.15. The load is one
+hashing process on each of the eight cores, about 3 W more than idle, which is
+light. "Hottest" is the hottest of the processor's sensors.
+
+**At each drive,** with `tools/fancooltest.py run`, the cores' clocks fixed, and
+the room at 20.0 °C at the start and 18.9 °C at the end:
+
+| Drive | Speed Linux reads, RPM | Hottest | Board power | Rise per watt | Steady |
+|---|---|---|---|---|---|
+| 100% | 5288 | 31.6 C | 14.61 W | 0.83 C/W | yes |
+| 80% | 4492 | 31.8 C | 14.28 W | 0.87 C/W | yes |
+| 60% | 3666 | 32.4 C | 13.92 W | 0.93 C/W | yes |
+| 40% | 2664 | 33.7 C | 13.63 W | 1.05 C/W | yes |
+| 20% | 1385 | 37.4 C | 13.43 W | 1.34 C/W | yes |
+| 40% | 2667 | 34.5 C | 13.69 W | 1.10 C/W | yes |
+| 10% | 3290 | 42.0 C | 13.42 W | 1.68 C/W | no |
+| 0% | 0 | 50.9 C | 13.53 W | 2.32 C/W | no |
+
+The two 40% steps differ by 0.8 °C, within the 1 °C the plan allows, so the run
+counts. The speeds Linux reads are revolutions per minute (RPM) in name only:
+the image writes a raw timer period, so the true speed is estimated at 0.45 of
+the reading, with two pulses a revolution assumed. At 10% that period no longer
+fits its register, and the reading is meaningless.
+
+**Starts from rest,** watched by the owner: 10 of 10 at 10%, 10 of 10 at 20%, and
+9 at 40% with one not answered. By ear, the fan is noticeable above 60%.
+
+**Linux in charge,** six rounds of the same load on and then off, reading twice a
+second and writing no setting:
+
+| Check | Result |
+|---|---|
+| Fan turned on | 7 times, each near 38 °C |
+| Fan turned off | 8 times, each near 35 °C |
+| Linux's step and the drive disagreed | in 0 of 1468 readings |
+| Changes of step that came with a sensor alarm | 15 of 15 |
+
+Linux's devicetree gives this sensor no regular check, so Linux acts only when
+an alarm comes. In the first round several alarms near 35 °C passed before one
+turned the fan off.
+
+**Two faults in the test, not in the board,** both found here:
+
+- An earlier version switched the sensor off to hold the fan. Above 38 °C its
+  alarm then repeated about 19,000 times a second and took one core. That run's
+  20, 10 and 0% steps are not used. The script now changes the sensor's policy to
+  `user_space` and leaves it on, and no flood came back.
+- After the script handed the fan back, Linux kept it at 40% for 45 minutes, down
+  to 27.5 °C, in both runs. It worked again once the processor had passed 38 °C
+  and cooled. Why the hand-back does this was not found. Linux in charge is
+  therefore tested by itself, with `fancooltest.py cycles`.
+
+**Not shown:** cooling under a heavy load, such as a large model on the neural
+processing unit; the true speed, by a tachometer; and `fancooltest.py cycles` on
+the board, because the rounds above ran from its first draft.
+
 ## 2026-12-27, release v0.6.15: built, flashed and checked
 
 **Asked:** whether the image and wheel of release v0.6.15 build the same
