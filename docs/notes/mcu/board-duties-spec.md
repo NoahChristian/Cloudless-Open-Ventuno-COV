@@ -65,6 +65,8 @@ The lights are common-anode to 3.3 V, so a line is lit when it is **low**
 ## The two controllers
 
 Linux expects a `microchip,emc2305` at 0x2f and an `nxp,pca9635` at 0x22 (B).
+**Neither chip is on the board:** the fan and the lights are wired to the MCU
+(S 14, 66), which answers in their place.
 When two things want the lights, the power button comes first, then the
 processor-supply signal, then Linux. Linux's writes are kept meanwhile, and show
 when the others are done.

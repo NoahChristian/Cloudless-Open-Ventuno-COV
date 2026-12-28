@@ -365,6 +365,24 @@ That the board's own stock image carries this code is from the flash
 backup, not the source ([`MEASURED.md`](MEASURED.md), "the fan and light
 controllers Linux expects").
 
+### The fan and light controllers that are not there, traced 2026-12-28
+
+**Neither chip is on the Ventuno Q.** Linux is set up to expect a Microchip
+EMC2305 fan controller and an NXP PCA9635 light controller. The schematic shows
+neither: its fan sheet has a connector and one buffer, wired to the
+microcontroller unit (MCU). The MCU answers in their place, in Arduino's
+firmware and in this project's.
+
+| Fact | First learned from | Also seen without Arduino's source |
+|---|---|---|
+| The addresses, 0x2f and 0x22 | Arduino's variant overlay for this board, 2026-12-20 03:32:59 UTC | Linux's devicetree, read from the board |
+| The names, `microchip,emc2305` and `nxp,pca9635` | Linux's devicetree, read from the board, 42 s later | that is the first source |
+| What each register means, for [`board-duties-spec.md`](notes/mcu/board-duties-spec.md) | Microchip's data sheet DS20006532A and NXP's PCA9635 data sheet, revision 7.1 | those are the first sources |
+| `/sys/bus/i2c/drivers/emc2305`, in `tools/fancooltest.py` | a folder on the running board, named by Linux's driver | that is the first source |
+
+The times are from the saved session logs. On the board, the two names are in
+`/sys/bus/i2c/devices/13-002f/name` and `/sys/bus/i2c/devices/13-0022/name`.
+
 ### Handshake line facts, read 2026-12-18
 
 | Fact | Source |

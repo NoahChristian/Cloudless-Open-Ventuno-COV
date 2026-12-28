@@ -17,6 +17,9 @@ in". The measurements are in
 
 ## What Linux sees
 
+Neither chip named below is on the board. Linux's devicetree expects them, and
+the MCU answers in their place.
+
 | On Linux | On the MCU | What it does |
 |---|---|---|
 | an `emc2305` fan controller at 0x2f on inter-integrated circuit (I2C) bus 13: `/sys/class/hwmon`, and cooling device `emc2305_fan` | a 256-byte register file on I2C1, `PB8` clock and `PB9` data | register 0x30 sets the fan's pulse width on `PG15`, timer 16 channel 1: a 2550 µs period, high for the register's value times 10 µs. The tach on `PA7`, timer 14 channel 1, is captured continuously, and every 2 s its period in timer counts goes to registers 0x3E (high byte) and 0x3F |
