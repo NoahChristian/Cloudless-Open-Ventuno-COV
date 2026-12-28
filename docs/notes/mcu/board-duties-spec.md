@@ -113,7 +113,11 @@ $$\text{count} = \frac{3932160 \times m}{\text{RPM}}$$
 
 where $m$ is the range multiplier in register 0x32, 2 at power-on (F, equation
 4-3). The high byte is the count divided by 32; the low byte is the remaining five
-bits, shifted left by 3. A stopped fan, or a count over 8191, reads 0xFFF8.
+bits, shifted left by 3. A stopped
+fan reads 0xFFF8. **A fan that turns, but so slowly that the count would be over
+8190, reads as 8190,** which is 0xFFF0, so that Linux does not take it for
+stopped (D). With range multiplier 2 that is 960 RPM. The state the rest of the
+firmware reads has the true speed.
 Take the fan as giving two pulses a revolution, and keep that number in one
 place, because it is not confirmed. Update it at least
 once a second (D). The two bytes must come from the same measurement.
@@ -256,9 +260,8 @@ it is held.
   cool processor from a stopped Linux; the processor protects itself.
 - The fan's 5 V comes on only when the processor asks for it (S 1, 50), so with
   the processor down no drive turns the fan.
-- **The quiet speed** is the lowest of 10, 20 and 40% at which the fan always
-  starts from rest and the cooling test holds the processor below 70 °C under
-  full load (D). Until that is measured, take it as 40%.
+- **The quiet speed** is 20% (D). At 20% the fan started from rest ten times in
+  ten, and held the processor at 39 °C with all cores busy in a room at 21 °C (B).
 
 ## When the processor does not start
 

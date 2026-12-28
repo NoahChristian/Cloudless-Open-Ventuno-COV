@@ -124,6 +124,9 @@ Setting the drive by hand needs root on the board and Linux's own control of
 this one fan paused. Restore that control at the end, and if the test stops
 for any reason.
 
+**By ear, on image 0.6.15:** the owner finds the fan quiet, and noticeable above
+60%. Listen again on the new image, which drives the fan at another frequency.
+
 ## For the release notes, in this order
 
 1. **The fan control follows the chip's data sheet.** Up to image 0.6.15 the speed registers

@@ -29,11 +29,11 @@ The microcontroller unit (MCU) needs these from the rest of the firmware:
 | Where | What | What was done |
 |---|---|---|
 | Cutting the power | The page given for the pull-up, 218, is about the reset pin. The figure for `PK11` is in table 58, and is the same: 30, 40 and 50 kΩ | the value stands |
-| Fan register 0xEF | Table 6-1 gives 0xF8 at power-on; the register's own description has all bits 0 | 0xF8, as SPEC.md names the table |
+| Fan register 0xEF | Table 6-1 gives 0xF8 at power-on; the register's own description has all bits 0 | 0xF8, as the specification names the table |
 | Fan register 0xFC | Table 6-1 gives 0x00; by its description a chip at address 0x2f would read 0x08 | 0x00, for the same reason |
 | Light registers 0x00, 0x01 | Whether bits 7 to 5 of mode 1 follow the last control byte is not said; bits 7 and 6 of mode 2 are read only in the data sheet | mode 1 always reads 100 there; mode 2 reads 00 there |
-| Light registers 0x18 to 0x1B | Bit 0 is read only in the data sheet; SPEC.md says to return what is written | returned as written |
-| Control bytes with 001, 010, 011 on top | Reserved in the data sheet, not in SPEC.md | the number stays, as with 000 |
+| Light registers 0x18 to 0x1B | Bit 0 is read only in the data sheet; the specification says to return what is written | returned as written |
+| Control bytes with 001, 010, 011 on top | Reserved in the data sheet, not in the specification | the number stays, as with 000 |
 | Brightness 255 | The chip lights 99.6% of the time | fully on: see below |
 | The button within 20 ms | A button that bounces for longer than about 15 ms cannot be both followed and debounced | debouncing wins |
 
