@@ -1,0 +1,139 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Noah Christian
+-->
+
+# Board duties: test and release plan
+
+**Draft. Not to be given to whoever writes the code:** it describes the firmware
+being replaced. What the code must do is in
+[`board-duties-spec.md`](board-duties-spec.md). The marks (S, F, L, H, O, B, D)
+are the ones defined there.
+
+## Tests on the board
+
+| Test | Needs someone there |
+|---|---|
+| Both Linux drivers attach; register defaults read back | no |
+| The speed Linux reports agrees with the pulses the microcontroller unit (MCU) counted | no |
+| The cooling test below | no, but someone has to note the room's temperature and the sound |
+| Fan and light settings survive an MCU reset and a flash | no |
+| Each of the 12 light lines, one at a time | **yes**, or a camera: Linux cannot see them |
+| Each line faded from 0 to 255 and back; white, orange and purple mixed; a group fade and a group blink | **yes**: smooth, and no flicker |
+| Converter rates and analog noise with all lines dimmed, against all off | no |
+| A short press reaches Linux as one key press | **yes** |
+| Held 5 s and released: one light blinking yellow, no restart, lights restored | **yes** |
+| Held 9.5 s and released: yellow, then all red, no restart, lights restored | **yes** |
+| Held 10 s: the board restarts and comes back by itself | **yes** |
+| Power removed and returned: power-on values, fan off until Linux sets it | **yes** |
+| Universal Serial Bus (USB) data cable at 5 V only: light 0 blinks red, three restarts at most, then it stays on | **yes** |
+| Then 24 V: starts normally | **yes** |
+| Linux shut down with the MCU still powered: no restart | **yes** |
+| The full release checks in `docs/MEASURED.md` still pass | no |
+
+## The first flash, in two stages
+
+A fault that holds `PK11` high would turn the board off at every start, before
+Linux could be reached to undo it. So the image goes on in two stages, which
+need no extra parts:
+
+1. **An image that cannot cut the power.** Everything is built in, but where it
+   would take `PK11` high it only notes that it would have. Run every test here
+   that does not end in a restart, and read the note after the ones that do.
+2. **The full image,** once the note appears exactly when it should and at no
+   other time. Someone is at the board for this flash.
+
+## Rescue, if the board will not stay on
+
+**This may be tried later. Nothing else in this plan waits for it.** Until it has
+been tried, it is untested, and the two stages above are the protection.
+
+With `BOOT0` high at power-on the MCU runs ST's own loader, which cannot be
+erased, and not this image. `PK11` is then left alone, Linux can start, and the
+last good image can be written over the network.
+
+- **Where:** the `JANALOG` header, pin 1 to pin 2, which are neighbors. Pin 1 is
+  `BOOT0` at 3.3 V, though it is labeled `NC`; pin 2 is `IOREF`, 3.3 V (S 26).
+- **With what:** a 1 kΩ resistor and never a bare wire, because Linux can drive
+  the same line low. Check pin 1 with the board's own marking first: the pins
+  further along carry 5 V and the supply voltage.
+- **Turn off `cov-mcu-resync` first.** At every start of Linux it drives `BOOT0`
+  low and resets a silent MCU, which would start the bad image again. Do this
+  before stage 2, and turn it on again after.
+
+**Its test, on image 0.6.15:** turn that service off; power off; fit the
+resistor; power on. It passes if Linux starts and lists the USB device
+`0483:df11`, and if `mcuflash.py` can then write 0.6.15 with the resistor
+removed. Turn the service on again.
+
+## Cooling test: before and after
+
+Run the same way on image 0.6.15 and on the new image. It asks two things:
+does the fan turn as fast as it is told, and does that cool the processor?
+
+**Held constant:** the room, with its temperature written down at the start
+and end; the board's position; all eight cores at one fixed clock under one
+unchanging load. Board power, read from its INA232 monitor, shows whether the
+load stayed the same.
+
+**Fan drive, in this order:** 100, 80, 60, 40, 20, 10 and 0%, then 40% again. The
+second 40% has to agree with the first within 1 °C, or the room or the load
+moved and the run does not count.
+
+**At each step,** wait until the hottest processor sensor changes by less than
+0.5 °C in 2 minutes, or 10 minutes at most, then record for 1 minute, once a
+second: every processor temperature, board power, the drive, and the speed
+Linux reports. Someone in the room notes whether the sound follows the steps,
+and at which it stops being a distraction.
+
+**Starting from rest:** at 10, 20 and 40%, stop the fan for 10 s and start it
+again, ten times each. Count the starts that fail.
+
+**Stop at 90 °C** on any processor sensor: remove the load, set the fan to
+100%, and record that drive as not enough. Linux begins to slow the processor
+at 126 °C (B), so this leaves a wide margin.
+
+**Report,** for each drive: the speed; the temperature; and the rise above the
+room divided by board power, in °C per watt, which allows for a different room
+on the two days.
+
+**Then with Linux in charge,** on each image: 15 minutes idle, 15 under the
+same load, 15 idle. Record how often the fan starts and stops. Linux turns it
+on at 38 °C and off below 35 °C (B), and the processor idles at 36 to 37 °C,
+so at idle it can be either on or off. The fan is not needed at idle, and
+nothing here should make it run more than Linux asks.
+
+Setting the drive by hand needs root on the board and Linux's own control of
+this one fan paused. Restore that control at the end, and if the test stops
+for any reason.
+
+## For the release notes, in this order
+
+1. **The fan control is corrected.** Up to image 0.6.15 the speed registers
+   held a raw timer period instead of the count the EMC2305's data sheet
+   defines, and the fan's input was driven at about 392 Hz instead of 26 kHz.
+   At one steady setting, Linux read speeds from 0 to 2,628 revolutions per minute (RPM), and the owner
+   had noticed the fan's speed seeming wrong. Say "corrected" only once the
+   cooling test below passes, and give the readings before and after.
+2. **The four color lights can be dimmed and mixed** from Linux. Up to image
+   0.6.15 each color was only on or off.
+3. **The license of this code changes** from Apache-2.0 to MIT, because it is a
+   new implementation written from this file.
+
+## Open
+
+- **Whether Linux will use a quiet speed.** It was seen to go from off to 40%.
+  If 10 or 20% proves enough, find out what sets that step: a setting in Linux
+  is the first choice, and changing what the MCU does with the number is the
+  second.
+- **Whether backup memory outlasts a restart through `PK11`.** The limit of
+  three restarts depends on it. The MCU's battery input comes from the module's
+  coin-cell line and pin 59 of `JMISC` (S 28), so without a battery the count is
+  probably lost. Write the code so that it blinks and waits when it cannot tell;
+  measure it when there is a chance.
+- **Why 5 V is not enough:** whether the module is starved, or the board's power
+  controller keeps it off. It does not change what the MCU should do.
+- **The fan's pulses per revolution.** Two is usual, and is what the data
+  sheet's defaults assume; the fan's own data sheet has not been found.
+- **26 kHz with this fan and buffer.** Not yet tried here. If the speed does
+  not follow the drive, the frequency has to come down.
