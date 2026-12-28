@@ -16,4 +16,37 @@ config COV_USB_DMA
 	  prj.conf sets it from image 0.6.9.
 	  See docs/notes/mcu/usb_dma.md.
 
+menu "Board duties"
+
+config BOARD_DUTIES_KEEP_POWER
+	bool "Record a restart instead of cutting the power"
+	default y
+	help
+	  When a restart comes due, only record its reason and time, and leave the pin
+	  of the power switch low. Turn this off for an image that restarts the board.
+
+config BOARD_DUTIES_IRQ_PRIORITY
+	int "Interrupt priority for the fan's pulses and dimming errors"
+	default 10
+	help
+	  A larger number is less urgent. Keep it larger than that of the interrupts
+	  that stream converter data.
+
+config BOARD_DUTIES_THREAD_PRIORITY
+	int "Priority of the work queue"
+	default 5
+	help
+	  The queue must run within a few milliseconds of being woken, for writes to
+	  take effect within 10 ms and the button to be followed within 20 ms.
+
+config BOARD_DUTIES_STACK_SIZE
+	int "Stack of the work queue, in bytes"
+	default 2048
+
+module = BOARD_DUTIES
+module-str = board duties
+source "subsys/logging/Kconfig.template.log_config"
+
+endmenu
+
 source "Kconfig.zephyr"

@@ -60,6 +60,16 @@ and read out over USB by the Linux processor, which serves it here.</p>
 <tr><th>Wake edges, rising and falling</th><td><!--#echo var="hs_wake_edges" --></td></tr>
 <tr><th>Main loop wakes</th><td><!--#echo var="hs_loop_wakes" --></td></tr>
 </table>
+<h2>Board duties</h2>
+<table>
+<tr><th>Fan</th><td><!--#echo var="duty_fan" --></td></tr>
+<tr><th>Fan pulses since start</th><td><!--#echo var="duty_fan_pulses" --></td></tr>
+<tr><th>Lights</th><td><!--#echo var="duty_lights" --></td></tr>
+<tr><th>Power button</th><td><!--#echo var="duty_button" --></td></tr>
+<tr><th>Processor's 1.8 V supply</th><td><!--#echo var="duty_supply" --></td></tr>
+<tr><th>Restarts by the button</th><td><!--#echo var="duty_restarts" --></td></tr>
+<tr><th>Parts that did not start</th><td><!--#echo var="duty_faults" --></td></tr>
+</table>
 <h2>CAN</h2>
 <table>
 <tr><th>Interface registration</th><td><!--#echo var="can_register" --> (0 is registered)</td></tr>

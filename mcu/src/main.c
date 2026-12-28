@@ -34,6 +34,8 @@
 
 #include <cannectivity/usb/class/gs_usb.h>
 
+#include "board_duties.h"
+#include "duties_page.h"
 #include "acq_run.h"
 #include "crc_unit.h"
 #include "gpio_verb.h"
@@ -792,6 +794,9 @@ static int lookup(void *ctx, const char *name, char *buf, size_t cap)
 	if (strcmp(name, "restart") == 0) {
 		return put_text(buf, cap, restart_reason());
 	}
+	if (strncmp(name, "duty_", 5) == 0) {
+		return duties_lookup(name, buf, cap);
+	}
 	if (strncmp(name, "hs_", 3) == 0) {
 		return hs_lookup(name, buf, cap);
 	}
@@ -904,6 +909,8 @@ static void word_check_init(void)
 
 int main(void)
 {
+	/* First: until then the fan is held off and the lights are dark. */
+	(void)board_duties_start();
 	read_restart_reason();
 	word_check_init();
 	whoami_app_init(&who);

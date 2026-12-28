@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Noah Christian
+
+description: |
+  The pins and timers with which the microcontroller serves the board's Linux side:
+  a fan, twelve light lines, and the power button.
+
+  General purpose direct memory access controller 2 is used as well, and must be
+  disabled in the devicetree. The pin of the power switch, PK11, and the first
+  moments of the fan's pin, PG15, are set in code, as they come before any driver.
+
+compatible: "board-duties"
+
+include: [base.yaml, pinctrl-device.yaml]
+
+properties:
+  pinctrl-0:
+    required: true
+
+  pinctrl-names:
+    required: true
+
+  bus:
+    type: phandle
+    required: true
+    description: The inter-integrated circuit bus on which Linux is the controller.
+
+  fan-address:
+    type: int
+    required: true
+
+  light-address:
+    type: int
+    required: true
+
+  fan-drive-timer:
+    type: phandle
+    required: true
+    description: Timer whose channel 1 drives the fan.
+
+  fan-speed-timer:
+    type: phandle
+    required: true
+    description: Timer whose channel 1 receives the fan's speed signal.
+
+  dimming-timer:
+    type: phandle
+    required: true
+    description: Timer that paces dimming. Only timer 3 will do.
+
+  light-gpios:
+    type: phandle-array
+    required: true
+    description: Red, green and blue of light 0, then of lights 1, 2 and 3.
+
+  button-gpios:
+    type: phandle-array
+    required: true
+
+  button-out-gpios:
+    type: phandle-array
+    required: true
+    description: Tells Linux that the button is pressed.

@@ -19,6 +19,8 @@ set(REPO ${CMAKE_CURRENT_LIST_DIR}/..)
 target_compile_definitions(app PRIVATE WHOAMI_APP_TOKEN="ventunoq-mcu-whoami")
 
 target_include_directories(app PRIVATE
+  duties/include
+  duties/src
   ${REPO}/shared
   ${REPO}/vendor/whoami-spec/ref/c)
 
@@ -36,7 +38,18 @@ target_sources(app PRIVATE
   src/handshake.c
   src/acq_run.c
   src/gpio_verb.c
-  src/sysutil.c
+  src/duties_page.c
+  # The fan, the lights and the power button, for Linux (duties/NOTES.md).
+  duties/src/board_duties.c
+  duties/src/hw_fan.c
+  duties/src/hw_lights.c
+  duties/src/hw_power.c
+  duties/src/core/button.c
+  duties/src/core/dim_table.c
+  duties/src/core/duties.c
+  duties/src/core/fan_regs.c
+  duties/src/core/light_regs.c
+  duties/src/core/saved.c
   ${REPO}/shared/acq.c
   ${REPO}/shared/acqframe.c
   ${REPO}/shared/whoami_app.c
