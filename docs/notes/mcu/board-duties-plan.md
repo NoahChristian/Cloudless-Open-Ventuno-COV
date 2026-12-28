@@ -122,7 +122,9 @@ nothing here should make it run more than Linux asks.
 
 Setting the drive by hand needs root on the board and Linux's own control of
 this one fan paused. Restore that control at the end, and if the test stops
-for any reason.
+for any reason. Pause it with the sensor's `user_space` policy and never by
+switching the sensor off: above 38 °C the alarm of a sensor that is off repeats
+about 19,000 times a second and takes one core (measured on image 0.6.15).
 
 **By ear, on image 0.6.15:** the owner finds the fan quiet, and noticeable above
 60%. Listen again on the new image, which drives the fan at another frequency.

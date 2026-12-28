@@ -15,10 +15,15 @@ Runs ON the board, as root, with Python's standard library. The plan it
 follows is docs/notes/mcu/board-duties-plan.md, "Cooling test".
 
 WHAT IT CHANGES, and puts back however it ends, short of a power cut or
-kill -9 (then use `restore`, or restart the board): the fan's drive; Linux's
-control of the one temperature sensor that runs the fan; and the lowest and
-highest clock of the cores. To put Linux back in charge it detaches the fan's
-driver and attaches it again, so that nothing this test wrote is left in it. Every other sensor keeps its own protection.
+kill -9 (then use `restore`, or restart the board): the fan's drive; the policy
+of the one temperature sensor that runs the fan; and the lowest and highest
+clock of the cores. To put Linux back in charge it detaches the fan's driver
+and attaches it again, so that nothing this test wrote is left in it.
+
+NO SENSOR IS EVER SWITCHED OFF. The policy `user_space` leaves the sensor on
+and only stops it from driving the fan. Linux ignores the alarm of a sensor
+that is off, so above its limit the alarm repeats without end and takes a whole
+core. The test counts these alarms and stops if they flood.
 
 IT STOPS AT 90 C on any processor sensor: the load ends, the fan goes to
 100%, and it waits for 60 C before giving control back.
@@ -42,6 +47,9 @@ STOP_C, SAFE_C = 90.0, 60.0
 SETTLE_BAND_C, SETTLE_S, SETTLE_MAX_S, RECORD_S = 0.5, 120, 600, 60
 LINUX_PHASE_S = 900
 CLOCK_KHZ = 1960000        # the highest clock at or below this, on every core
+FLOOD_PER_S = 1000         # sensor alarms; a sensor that is answered gives a few
+STOP_LOAD_S = 10           # how long the load gets to end
+HANDS_OFF, LINUX_POLICY = "user_space", "step_wise"
 STATE = "/run/fancooltest.json"
 DRIVER = "/sys/bus/i2c/drivers/emc2305"
 FIELDS = ("t", "phase", "asked", "pwm", "rpm", "hottest", "mean", "watts")
@@ -76,10 +84,16 @@ class Linux:
         self.workers = []
 
     def load(self, on):
+        """Start or end the load. Never waits for ever for it to end."""
         for p in self.workers:
             p.kill()
-            p.join()
-        self.workers = []
+        end = time.monotonic() + STOP_LOAD_S
+        for p in self.workers:
+            p.join(max(0.0, end - time.monotonic()))
+        self.workers = [p for p in self.workers if p.is_alive()]
+        if self.workers:
+            raise Refused("%d of the load's processes did not end in %d s"
+                          % (len(self.workers), STOP_LOAD_S))
         if on:
             for cpu in sorted(os.sched_getaffinity(0)):
                 p = multiprocessing.Process(target=_burn, args=(cpu,), daemon=True)
@@ -102,7 +116,7 @@ def _burn(cpu):
 
 class Board:
     def __init__(self, sys_):
-        self.s = sys_
+        self.s, self.taken = sys_, False
         self.find()
 
     def find(self):
@@ -120,13 +134,13 @@ class Board:
                 self.temps.append(z + "/temp")
             for c in sys_.glob(z + "/cdev*"):
                 if c.rsplit("cdev", 1)[1].isdigit() and sys_.read(c + "/type") == "emc2305_fan":
-                    zone.append(z + "/mode")
+                    zone.append(z)
         steps = [c for c in sys_.glob("/sys/class/thermal/cooling_device*")
                  if sys_.read(c + "/type") == "emc2305_fan"]
         if len(zone) != 1 or len(steps) != 1 or len(self.temps) < 2:
             raise Refused("found %d sensors that run the fan and %d processor sensors"
                           % (len(zone), len(self.temps)))
-        self.zone, self.step = zone[0], steps[0]
+        self.mode, self.policy, self.step = zone[0] + "/mode", zone[0] + "/policy", steps[0]
         self.clocks = sys_.glob("/sys/devices/system/cpu/cpufreq/policy*")
 
     def sample(self):
@@ -138,13 +152,26 @@ class Board:
         return {"pwm": int(self.s.read(self.pwm)), "rpm": rpm, "hottest": max(t),
                 "mean": statistics.mean(t), "watts": int(self.s.read(self.power)) / 1e6}
 
+    def alarms(self):
+        """How many times the temperature sensors have interrupted a core."""
+        n = 0
+        for line in self.s.read("/proc/interrupts").splitlines():
+            if "thermal-sensor" in line:
+                for word in line.split()[1:]:
+                    if not word.isdigit():
+                        break
+                    n += int(word)
+        return n
+
     def take(self):
         """Save what will be changed, then take the fan from Linux and fix the clocks."""
-        saved = {"pwm": self.s.read(self.pwm), "zone": self.s.read(self.zone),
+        saved = {"pwm": self.s.read(self.pwm), "policy": self.s.read(self.policy),
                  "clocks": {c: [self.s.read(c + "/scaling_min_freq"),
                                 self.s.read(c + "/scaling_max_freq")] for c in self.clocks}}
-        if saved["zone"] != "enabled":
+        if saved["policy"] == HANDS_OFF or self.s.read(self.mode) != "enabled":
             raise Refused("Linux is not in charge of the fan; run `restore` first")
+        if HANDS_OFF not in self.s.read(self.policy.replace("policy", "available_policies")).split():
+            raise Refused("this Linux has no %s policy, so the fan cannot be taken" % HANDS_OFF)
         self.s.write(STATE, json.dumps(saved))
         for c in self.clocks:
             fits = [int(k) for k in self.s.read(c + "/scaling_available_frequencies").split()
@@ -154,8 +181,15 @@ class Board:
             self.s.write(c + "/scaling_min_freq", min(fits))
             self.s.write(c + "/scaling_max_freq", max(fits))
             self.s.write(c + "/scaling_min_freq", max(fits))
-        self.s.write(self.zone, "disabled")
+        self.hold()
         self.s.write(self.step + "/cur_state", 0)
+        self.taken = True
+
+    def hold(self):
+        """Stop Linux from driving the fan, with its sensor still on."""
+        self.s.write(self.policy, HANDS_OFF)
+        if self.s.read(self.policy) != HANDS_OFF or self.s.read(self.mode) != "enabled":
+            raise Refused("Linux did not let go of the fan with its sensor on")
 
     def agrees(self):
         """Does the drive match the step Linux says the fan is at?"""
@@ -184,24 +218,29 @@ class Board:
         try:
             saved = json.loads(self.s.read(STATE))
         except (OSError, ValueError):
-            saved = {"pwm": None, "zone": "enabled", "clocks": {}}
+            saved = {"clocks": {}}
         for c, (low, high) in saved["clocks"].items():
             put(c + "/scaling_min_freq", self.s.read(c + "/cpuinfo_min_freq"))
             put(c + "/scaling_max_freq", high)
             put(c + "/scaling_min_freq", low)
+        # The policy goes back first: attaching the driver is what makes Linux look again.
+        policy = saved.get("policy", LINUX_POLICY)
+        put(self.policy, policy)
+        if self.s.read(self.mode) != "enabled":
+            put(self.mode, "enabled")
         try:
             self.reattach()
-            put(self.zone, "enabled")
             for _ in range(30):
                 self.s.sleep(1)
                 if self.agrees():
                     break
             else:
                 failed.append("the fan's drive does not match the step Linux says it is at")
-            if self.s.read(self.zone) != "enabled":
+            if self.s.read(self.mode) != "enabled" or self.s.read(self.policy) != policy:
                 failed.append("Linux is still not in charge of the fan")
         except (OSError, Refused) as e:
             failed.append("the fan's driver: %s" % e)
+        self.taken = False
         return failed
 
     def drive(self, percent):
@@ -217,6 +256,7 @@ class Board:
 class Test:
     def __init__(self, board, out, say=print, ask=None):
         self.b, self.s, self.out, self.say, self.ask = board, board.s, out, say, ask
+        self.last = None
         self.f = open(os.path.join(out, "samples.csv"), "a", newline="")
         self.csv = csv.DictWriter(self.f, FIELDS)
         if self.f.tell() == 0:
@@ -230,6 +270,11 @@ class Test:
         self.f.flush()
         if r["hottest"] >= STOP_C:
             raise TooHot("%.1f C at %s" % (r["hottest"], phase))
+        now, n = self.s.now(), self.b.alarms()
+        if self.last and n - self.last[1] > FLOOD_PER_S * max(1.0, now - self.last[0]):
+            raise Refused("%d sensor alarms in %.0f s at %s: a core is busy with them, not with the load"
+                          % (n - self.last[1], now - self.last[0], phase))
+        self.last = now, n
         return r
 
     def starts(self):
@@ -275,10 +320,14 @@ class Test:
 
     def end(self, hot):
         """Make the board safe first, then say so."""
-        self.s.load(False)
+        stuck = []
+        try:
+            self.s.load(False)
+        except Refused as e:
+            stuck.append(str(e))
         if hot:
             try:
-                self.s.write(self.b.zone, "disabled")
+                self.b.hold()
                 self.s.write(self.b.pwm, 255)
                 self.say("TOO HOT: load off, fan to 100%%, waiting for %d C" % SAFE_C)
                 for _ in range(600):
@@ -288,9 +337,14 @@ class Test:
             except (OSError, Refused) as e:
                 self.say("could not hold the fan at 100%%: %s" % e)
         failed = self.b.give_back()
+        if stuck:           # an answered sensor may have given them their core back
+            try:
+                self.s.load(False)
+            except Refused as e:
+                failed.append(str(e))
         for x in failed:
             self.say("NOT RESTORED: " + x)
-        self.say("Linux is in charge of the fan again" if not failed
+        self.say("Linux is in charge of the fan again, and the load has ended" if not failed
                  else "run `restore`, or restart the board")
         self.f.close()
         return not failed
@@ -323,7 +377,7 @@ def run(sys_, out, image, room, phases, say=print, ask=None):
     test, code, hot = Test(board, out, say, ask), 0, False
     try:
         for p in phases:
-            if p != "linux" and sys_.read(board.zone) == "enabled":
+            if p != "linux" and not board.taken:
                 board.take()
             getattr(test, p)()
     except TooHot as e:
@@ -396,13 +450,14 @@ class Model(Linux):
 
     def __init__(self, ambient=22.0, cooling=1.0, floor=0):
         super().__init__()
-        self.t, self.temp, self.on, self.lazy = 0.0, 36.0, False, False
+        self.t, self.temp, self.on, self.count, self.storm = 0.0, 36.0, False, 0, False
         self.ambient, self.cooling, self.floor = ambient, cooling, floor
         h, z, c = "/sys/class/hwmon/hwmon", "/sys/class/thermal/thermal_zone", "/sys/devices/system/cpu/cpufreq/policy0"
         self.d = {h + "0/name": "emc2305", h + "0/pwm1": "102", h + "1/name": "ina232",
                   z + "0/type": "cpu-0-thermal", z + "1/type": "cpuss-0-0-thermal",
                   z + "0/cdev0/type": "idle-cpu1", z + "1/cdev2/type": "emc2305_fan",
-                  z + "1/mode": "enabled", "/sys/class/thermal/cooling_device0/type": "emc2305_fan",
+                  z + "1/mode": "enabled", z + "1/policy": LINUX_POLICY,
+                  z + "1/available_policies": "user_space step_wise", "/sys/class/thermal/cooling_device0/type": "emc2305_fan",
                   "/sys/class/thermal/cooling_device0/cur_state": "4", "/sys/class/thermal/cooling_device0/max_state": "10",
                   DRIVER + "/13-002f": "", c + "/scaling_min_freq": "300000",
                   c + "/scaling_max_freq": "2361600", c + "/cpuinfo_min_freq": "300000",
@@ -418,6 +473,8 @@ class Model(Linux):
             end = self.ambient + self.watts() * (3.0 - 1.6 * fan) * self.cooling
             self.temp += (end - self.temp) * 0.05
             self.t += 1
+            off = self.d["/sys/class/thermal/thermal_zone1/mode"] == "disabled"
+            self.count += 19000 if self.storm or (off and self.temp > 38) else 1
 
     def watts(self):
         return 20.0 if self.on else 5.0
@@ -438,6 +495,8 @@ class Model(Linux):
             return str(int(self.watts() * 1e6))
         if p.endswith("fan1_input"):
             return str(int(self.d["/sys/class/hwmon/hwmon0/pwm1"]) * 20)
+        if p == "/proc/interrupts":
+            return "    CPU0 CPU1\n 11: 900000 900000 GICv3 27 Level arch_timer\n390: %d 0 GICv3 538 Level c263000.thermal-sensor" % self.count
         if p not in self.d:
             raise OSError("no " + p)
         return self.d[p]
@@ -446,11 +505,11 @@ class Model(Linux):
         pwm, step = "/sys/class/hwmon/hwmon0/pwm1", "/sys/class/thermal/cooling_device0/cur_state"
         if p == pwm:
             v = max(int(v), self.floor)
-        if p == DRIVER + "/bind":
-            self.d[pwm], self.d[step] = "0", "0"
         self.d[p] = str(v)
-        if p.endswith("/mode") and v == "enabled" and not self.lazy:
-            self.d[step], self.d[pwm] = "4", "102"
+        if p == DRIVER + "/bind":
+            z = "/sys/class/thermal/thermal_zone1"
+            linux = self.d[z + "/mode"] == "enabled" and self.d[z + "/policy"] == LINUX_POLICY
+            self.d[step], self.d[pwm] = ("4", "102") if linux else ("0", "0")
 
     def restored(self):
         return all(self.d[k] == v for k, v in self.first.items())
@@ -512,7 +571,7 @@ def selftest():
 
         def floor_left(p, v):
             real_bind(p, v)
-            if p.endswith("/mode") and v == "enabled":
+            if p == DRIVER + "/bind":
                 m.d["/sys/class/thermal/cooling_device0/cur_state"] = "0"
         m.write = floor_left
         check(run(m, d + "/i", "x", 22.0, ["check"], quiet) == 3, "a drive that does not match Linux's step is reported")
@@ -523,13 +582,66 @@ def selftest():
 
         m = Model()
         m.stuck = m.write
-        m.write = lambda p, v: None if p.endswith("/mode") and v == "enabled" else m.stuck(p, v)
+        m.write = lambda p, v: None if p.endswith("/policy") and v == LINUX_POLICY else m.stuck(p, v)
         check(run(m, d + "/e", "x", 22.0, ["steps"], quiet) == 3, "a control that is not put back is reported")
 
         m = Model()
         m.d["/sys/class/thermal/thermal_zone1/mode"] = "disabled"
         check(run(m, d + "/f", "x", 22.0, ["linux"], quiet) == 0 and
-              m.d["/sys/class/thermal/thermal_zone1/mode"] == "enabled", "with nothing saved, Linux is still put in charge")
+              m.d["/sys/class/thermal/thermal_zone1/mode"] == "enabled", "a sensor found switched off is switched on again")
+
+        m = Model()
+        m.d["/sys/class/thermal/thermal_zone1/policy"] = HANDS_OFF
+        check(run(m, d + "/k", "x", 22.0, ["steps"], quiet) == 1 and m.restored(),
+              "a fan left in the test's hands is refused, then given back to Linux")
+
+        modes = []
+        for name, m in (("/l", Model()), ("/m", Model(cooling=1.6))):
+            def watched(p, v, plain=m.write):
+                if p.endswith("/mode"):
+                    modes.append(v)
+                plain(p, v)
+            m.write = watched
+            run(m, d + name, "x", 22.0, every, quiet)
+        check(modes == [], "no sensor is switched on or off, in a whole run or a too hot one")
+
+        m = Model()
+        m.storm = True
+        said = []
+        check(run(m, d + "/n", "x", 22.0, ["steps"], said.append) == 1 and m.restored() and not m.on
+              and "sensor alarms" in said[-2], "a flood of sensor alarms stops the run")
+
+        m = Model()
+        off = m.write
+        m.write = lambda p, v: off(p.replace("/policy", "/mode"), "disabled") if v == HANDS_OFF else off(p, v)
+        said = []
+        check(run(m, d + "/o", "x", 22.0, ["steps"], said.append) == 1 and m.restored()
+              and "did not let go" in said[0], "a sensor that goes off when the fan is taken stops the run")
+
+        m = Model()
+        m.d["/sys/class/thermal/thermal_zone1/available_policies"] = "step_wise"
+        m.first = dict(m.d)
+        check(run(m, d + "/p", "x", 22.0, ["steps"], quiet) == 1 and m.restored(),
+              "a Linux without that policy is refused")
+
+        class Stuck:
+            def __init__(self, tries):
+                self.tries = tries
+
+            def kill(self):
+                self.tries -= 1
+
+            def join(self, timeout):
+                assert timeout <= STOP_LOAD_S
+
+            def is_alive(self):
+                return self.tries > 0
+        for tries, want, what in ((99, 3, "a load that never ends is reported, with the fan given back"),
+                                  (2, 1, "a load that ends once Linux is back is not reported as left running")):
+            m = Model()
+            m.workers = [Stuck(tries)]
+            m.load = lambda on, m=m: Linux.load(m, False)
+            check(run(m, d + "/q%d" % tries, "x", 22.0, ["steps"], quiet) == want and m.restored(), what)
 
         m = Model(ambient=22.0)
         slow = m.sleep
@@ -579,7 +691,12 @@ def main():
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGHUP, stop)
-    return run(Linux(), a.out, a.image, a.room, phases, ask=input if sys.stdin.isatty() else None)
+    board = Linux()
+    code = run(board, a.out, a.image, a.room, phases, ask=input if sys.stdin.isatty() else None)
+    if board.workers:           # an ordinary exit would wait for them for ever
+        sys.stdout.flush()
+        os._exit(code)
+    return code
 
 
 if __name__ == "__main__":
