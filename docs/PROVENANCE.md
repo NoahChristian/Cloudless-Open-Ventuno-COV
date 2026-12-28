@@ -319,13 +319,17 @@ checks the numbers.
 | `GPIO_V2_GET_LINE_IOCTL` 3260068871, `GPIO_V2_LINE_GET_VALUES_IOCTL` 3222320142, `GPIO_V2_LINE_SET_VALUES_IOCTL` 3222320143, `USBDEVFS_BULK` 3222820098, `USBDEVFS_CLAIMINTERFACE` 2147767567, `USBDEVFS_RELEASEINTERFACE` 2147767568, all for aarch64 | `sunfishcode/linux-raw-sys` 0.12.1, commit `3b15c17`, Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT, `src/aarch64/ioctl.rs` |
 | The line request: 64 offsets (u32), a 32-byte consumer name, the line configuration (flags u64, attribute count u32, 5 u32 of padding, 10 attributes of 24 bytes: id u32, padding u32, value u64, mask u64), line count u32, event buffer size u32, 5 u32 of padding, then the returned descriptor; flag bits in the order used, active low, input, output, rising edge, falling edge, open drain, open source, pull-up, pull-down, bias disabled, realtime clock; attribute id 2 is output values; an edge event is timestamp u64, id u32 (1 rising, 2 falling), offset u32, sequence u32, line sequence u32, 6 u32 of padding; the get and set values argument is bits u64 then mask u64 | `warthog618/go-gpiocdev`, commit `97ceabb`, MIT, `uapi/uapi.go` and `uapi/ioctl.go` |
 
-**Open:** the field order of the usbfs bulk-transfer argument in
-`python/cov/usblink.py` (endpoint, length, timeout as u32, then the data
-pointer) has no permissive source recorded. Its size, 24 bytes, is the size
-field of the `USBDEVFS_BULK` number above, and the tool works on the board;
-the order itself was written in Phase 4 and its source was not logged.
-`linux-raw-sys` gives numbers only, and `kevinmehall/nusb` (MIT or
-Apache-2.0), read for this, submits transfers through a different call.
+The two structures those calls take, confirmed 2026-12-27. They were written
+in Phase 4 and later with no source logged; each layout was then compared
+with the projects below by the offset and size of every field on a 64-bit
+machine, and matched. The projects were read for facts only.
+
+| Fact | Source |
+|---|---|
+| The bulk-transfer argument: endpoint, length and timeout as u32, then the data pointer; 24 bytes, the size in the `USBDEVFS_BULK` number above | `google/crosvm` commit `e300759`, BSD-3-Clause, `usb_sys/src/lib.rs`; `makepad/makepad` commit `15cf31c`, MIT, `libs/usb/src/ffi.rs`; `manuelbl/usbx` commit `6a782fc`, MIT, `src/usbx/_linux/usbdevfs.py` |
+| The queued-transfer argument: type and endpoint as u8, status as i32, flags as u32, the buffer pointer, buffer length, actual length and start frame as i32, packet count as u32, error count as i32, signal number as u32, then the user pointer; 56 bytes | the same files of `google/crosvm` and `manuelbl/usbx` |
+| Submit, discard and reap without waiting are calls 10, 11 and 13; a bulk transfer is type 3 | the same two files |
+| The flag that ends a transfer with a zero-length packet is 0x40 | the same file of `google/crosvm` |
 
 ### The link read in C, 2026-12-19
 
