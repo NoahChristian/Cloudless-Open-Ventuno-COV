@@ -4653,8 +4653,19 @@ The two 40% steps differ by 1.2 °C, and the room warmed by 1.2 °C over the run
 revolution assumed. At 40% the image counted 44.61 pulses a second over 45 s,
 which is 1338 revolutions per minute (RPM); Linux read 1336.
 
-**Open: Linux reads 0 while the fan turns at 20% and 10%.** Of 774,602 pulses
-counted since the image started, 20,752 are left after the periods whose speed is
-known. Spread over the 1,141 s spent at those two drives, that is about 550 RPM.
-It is a rough figure, a small remainder of a large count. The image should show
-so slow a fan to Linux as 960. Which side makes the 0 is not known.
+**Held at the slow drives for 20 s each,** with no load, counting the image's
+pulses over 10 s:
+
+| Drive | RPM from the pulses | RPM on the status page | RPM Linux reads |
+|---|---|---|---|
+| 40% | 1338 | 1339 | 1338 |
+| 20% | 764 | 765 | 0 |
+| 10% | 306 | 304 | 0 |
+
+So the image has the right speed at every drive, and the wrong 0 is only in what
+Linux shows.
+
+**Open: a slow fan reads 0 in Linux.** For any speed under 960 RPM the image is
+written to send 0xFFF0, which should read as 960. Linux showed 972 and 1022 in
+the heat-and-cool rounds, but 960 has never been seen. It is therefore likely
+that Linux takes 0xFFF0 for a stopped fan. The value sent was not read directly.
