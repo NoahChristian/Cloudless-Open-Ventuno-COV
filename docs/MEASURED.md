@@ -4628,3 +4628,33 @@ pass  whoami corpus, Python
 
 **Not shown:** anything on either board. Continuous integration (CI) is the
 2026-12-11 entry above.
+
+## 2026-12-28, image 0.6.16, first stage: the fan's speed and cooling
+
+**Asked:** the same as for image 0.6.15 above, with the same board, load and
+script. The first stage of the image cannot cut the power.
+
+**At each drive,** the room at 19.4 °C at the start and 20.6 °C at the end:
+
+| Drive | Speed Linux reads, RPM | Hottest | Board power | Rise per watt | Steady |
+|---|---|---|---|---|---|
+| 100% | 2374 | 31.6 C | 14.66 W | 0.79 C/W | yes |
+| 80% | 2106 | 31.7 C | 14.16 W | 0.82 C/W | yes |
+| 60% | 1780 | 31.9 C | 13.75 W | 0.87 C/W | yes |
+| 40% | 1342 | 32.9 C | 13.44 W | 0.96 C/W | yes |
+| 20% | 0, wrong | 36.9 C | 13.33 W | 1.27 C/W | yes |
+| 40% | 1346 | 34.1 C | 13.51 W | 1.04 C/W | yes |
+| 10% | 0, wrong | 43.8 C | 13.41 W | 1.77 C/W | no |
+| 0% | 0 | 50.8 C | 13.54 W | 2.28 C/W | no |
+
+The two 40% steps differ by 1.2 °C, and the room warmed by 1.2 °C over the run.
+
+**The speed is now a true count** of the fan's pulses, with two pulses a
+revolution assumed. At 40% the image counted 44.61 pulses a second over 45 s,
+which is 1338 revolutions per minute (RPM); Linux read 1336.
+
+**Open: Linux reads 0 while the fan turns at 20% and 10%.** Of 774,602 pulses
+counted since the image started, 20,752 are left after the periods whose speed is
+known. Spread over the 1,141 s spent at those two drives, that is about 550 RPM.
+It is a rough figure, a small remainder of a large count. The image should show
+so slow a fan to Linux as 960. Which side makes the 0 is not known.

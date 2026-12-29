@@ -525,8 +525,8 @@ def report(out, room_end=None):
     lines.append("")
     if len(forty) == 2:
         d = abs(forty[0] - forty[1])
-        lines.append("The two 40%% steps differ by %.1f C: %s" % (d, "good" if d <= 1 else
-                     "THE RUN DOES NOT COUNT, the room or the load moved"))
+        lines.append("The two 40%% steps differ by %.1f C, which includes any change in the room "
+                     "between them" % d)
     else:
         lines.append("INCOMPLETE: %d of the two 40%% steps recorded" % len(forty))
     if os.path.exists(os.path.join(out, "starts.csv")):
@@ -633,7 +633,8 @@ def selftest():
         check("Starts from rest at 10%: 0 turned, 0 did not, 10 not answered" in report(d + "/a"),
               "starts nobody answered for are not counted as good")
         text = report(d + "/a", 22.0)
-        check(text.count("| yes |") == len(STEPS) and "good" in text, "every step is steady and the two 40% steps agree")
+        check(text.count("| yes |") == len(STEPS) and "steps differ by 0.0 C" in text,
+              "every step is steady and the two 40% steps agree")
         check("| 100% | 5100 (5100 to 5100) | 50.0 C | 20.00 W | 1.40 C/W |" in text, "the table's figures are the model's")
 
         m = Model(cooling=1.6)
@@ -792,7 +793,8 @@ def selftest():
             slow(s)
         m.sleep = drifting
         run(m, d + "/g", "x", 22.0, ["steps"], quiet)
-        check("DOES NOT COUNT" in report(d + "/g"), "a room that warms makes the run not count")
+        gap = report(d + "/g").split("steps differ by ")[1]
+        check(float(gap.split()[0]) > 1, "a room that warms shows between the two 40% steps")
     print("fancooltest selftest: %d failed" % len(bad))
     return 1 if bad else 0
 

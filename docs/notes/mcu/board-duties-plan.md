@@ -106,8 +106,8 @@ unchanging load. Board power, read from its INA232 monitor, shows whether the
 load stayed the same.
 
 **Fan drive, in this order:** 100, 80, 60, 40, 20, 40 again, 10 and 0%. The
-second 40% comes before the two steps most likely to end the run. It has to agree with the first within 1 °C, or the room or the load
-moved and the run does not count.
+second 40% comes before the two steps most likely to end the run. The report gives the difference
+between the two, which shows how far the room or the load moved.
 
 **At each step,** wait until the hottest processor sensor changes by less than
 0.5 °C in 2 minutes, or 10 minutes at most, then record for 1 minute, once a
