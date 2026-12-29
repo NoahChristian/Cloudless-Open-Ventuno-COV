@@ -4669,3 +4669,33 @@ Linux shows.
 written to send 0xFFF0, which should read as 960. Linux showed 972 and 1022 in
 the heat-and-cool rounds, but 960 has never been seen. It is therefore likely
 that Linux takes 0xFFF0 for a stopped fan. The value sent was not read directly.
+
+## 2026-12-28, image 0.6.16, first stage: the lights and the power button
+
+**Asked:** whether the lights and the button do what the board duties
+specification says. The owner watched and answered.
+
+| Lights | Answer |
+|---|---|
+| Red, then green, then blue on each of the four lights | yes, all four |
+| All four faded up and down in white | smooth |
+| Orange, purple and dim white | right color, steady, no flicker |
+| Four different colors at once, all 12 lines at different levels | steady, no flicker |
+
+| Button, with the lights set to dim blue first | Answer |
+|---|---|
+| Pressed briefly | light 0 flashed yellow, then blue again |
+| Held about 5 s | light 0 blinked yellow, the others stayed blue, then all blue |
+| Let go while all four were red | all blue again |
+| Held past the red | the image noted one restart as due, and the board stayed on |
+
+Only one restart was noted for all the presses, so none of the shorter ones
+counted. Linux took a press as a request to sleep and refused it, because its
+sleep target is masked. The times held are the owner's estimates: the script did
+not record the key events.
+
+**Dimming and the converter.** One channel at 1,000,000 samples a second for 2 s,
+three times with the lights off and three with all 12 lines dimmed, in turn:
+every numbered block arrived in all six runs, 6061 to 6064 of them, with no
+overrun and nothing late. Dimming took 0 interrupts. Analog noise was not
+compared, because the input was not connected.

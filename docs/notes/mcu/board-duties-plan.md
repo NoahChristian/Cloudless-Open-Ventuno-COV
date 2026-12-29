@@ -36,6 +36,15 @@ are the ones defined there.
 | Linux shut down with the MCU still powered: no restart | **yes** |
 | The full release checks in `docs/MEASURED.md` still pass | no |
 
+**Passed on the first stage of image 0.6.16, 2026-12-28:** both drivers attach;
+the reported speed agrees with the pulses at 40% and above; the cooling steps;
+each light line; the white fade and mixed colors; the short press, the 5 s hold
+and the release while red; the 10 s hold, noted and not carried out; and the
+converter's rate with all lines dimmed. The figures are in `docs/MEASURED.md`.
+
+**To change in the next image:** the count sent for a slow turning fan, which
+Linux shows as 0.
+
 ## Before the first image is signed
 
 The board takes only a signed image, so most of the tests above come after
@@ -50,7 +59,7 @@ signing. These come before it:
 | The image built twice from one commit, both the same, with no warnings | done for the firmware of `f6f8ccc`, unchanged up to `ae4f84e`: 119192 bytes, SHA-256 `60ee91422b8853b20ba19707546cbf46b9f6537412621d5eea5c5c2b35174c93`, with `SOURCE_DATE_EPOCH=1798448507` |
 | The built image cannot raise `PK11`, shown from its machine code | done for that same image: only the start-up code that holds `PK11` low names it. A control build that can cut the power showed the extra code |
 | A way back: the flasher keeps image 0.6.15, to be written again if this one is silent | in place since image 0.6.15 was flashed the same way |
-| The owner's yes to signing, and a separate one to flashing | **to do** |
+| The owner's yes to signing, and a separate one to flashing | done: the first stage was signed and flashed on 2026-12-28 |
 
 ## The first flash, in two stages
 
