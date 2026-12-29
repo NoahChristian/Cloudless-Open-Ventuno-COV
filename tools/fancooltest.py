@@ -532,16 +532,21 @@ def report(out, room_end=None):
              "not given" if room_end is None else "%.1f C" % room_end), "",
              "| Drive | Speed Linux reads, middle (lowest to highest) | Hottest | Power | Rise per watt | Steady |",
              "|---|---|---|---|---|---|"]
-    forty = []
+    forty, slow = [], False
     for name in sorted((g for g in groups if g.startswith("step-")), key=lambda g: int(g.split("-")[1])):
         r = groups[name]
         rpm, hot, w = col(r, "rpm"), statistics.mean(col(r, "hottest")), statistics.mean(col(r, "watts"))
         if r[0]["asked"] == "40":
             forty.append(hot)
-        lines.append("| %s%% | %.0f (%.0f to %.0f) | %.1f C | %.2f W | %.2f C/W | %s |"
-                     % (r[0]["asked"], statistics.median(rpm), min(rpm), max(rpm), hot, w,
+        speed = "%.0f (%.0f to %.0f)" % (statistics.median(rpm), min(rpm), max(rpm))
+        if r[0]["asked"] != "0" and max(rpm) == 0:      # Linux shows a slow fan as 0
+            speed, slow = "0: below about 1,000 RPM, or stopped", True
+        lines.append("| %s%% | %s | %.1f C | %.2f W | %.2f C/W | %s |"
+                     % (r[0]["asked"], speed, hot, w,
                         (hot - room) / w, "yes" if name.endswith("steady") and "un" not in name else "NO"))
     lines.append("")
+    if slow:
+        lines.append("Linux shows 0 for a slow fan as well as a stopped one. `cov board` shows its real speed.")
     if len(forty) == 2:
         d = abs(forty[0] - forty[1])
         lines.append("The two 40%% steps differ by %.1f C, which includes any change in the room "
@@ -664,6 +669,19 @@ def selftest():
         check(text.count("| yes |") == len(STEPS) and "steps differ by 0.0 C" in text,
               "every step is steady and the two 40% steps agree")
         check("| 100% | 5100 (5100 to 5100) | 50.0 C | 20.00 W | 1.40 C/W |" in text, "the table's figures are the model's")
+
+        check("or stopped" not in text and "| 0% | 0 (0 to 0) |" in text, "a fan with a speed, or with no drive, is not called slow")
+        with open(d + "/a/samples.csv", newline="") as f:
+            rows = list(csv.DictReader(f))
+        os.mkdir(d + "/slow")
+        with open(d + "/slow/samples.csv", "w", newline="") as f, open(d + "/a/about.json") as a, open(d + "/slow/about.json", "w") as b:
+            b.write(a.read())
+            w = csv.DictWriter(f, rows[0].keys())
+            w.writeheader()
+            w.writerows(dict(x, rpm="0") if x["asked"] in ("10", "20") else x for x in rows)
+        text = report(d + "/slow")
+        check(text.count("| 0: below about 1,000 RPM, or stopped |") == 2 and "| 0% | 0 (0 to 0) |" in text and "`cov board`" in text,
+              "a driven fan that Linux reads as 0 is called slow or stopped")
 
         m = Model(cooling=1.6)
         check(run(m, d + "/b", "x", 22.0, every, quiet) == 1, "too hot stops the run")
