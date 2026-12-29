@@ -118,7 +118,7 @@ and at which it stops being a distraction.
 **Starting from rest:** at 10, 20 and 40%, stop the fan for 10 s and start it
 again, ten times each. Someone watches and answers whether it turned. The
 speed Linux reads cannot settle it: on image 0.6.15 it is not a true speed, and
-on the new image anything below 960 revolutions per minute (RPM) reads as stopped.
+on the new image a turning fan below 960 revolutions per minute (RPM) reads as stopped in Linux.
 
 **First, a two-minute check** that Linux can be put back in charge: after the
 test's own control ends, the fan's drive has to match the step Linux says it

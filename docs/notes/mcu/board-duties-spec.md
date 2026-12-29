@@ -115,8 +115,9 @@ where $m$ is the range multiplier in register 0x32, 2 at power-on (F, equation
 4-3). The high byte is the count divided by 32; the low byte is the remaining five
 bits, shifted left by 3. A stopped
 fan reads 0xFFF8. **A fan that turns, but so slowly that the count would be over
-8190, reads as 8190,** which is 0xFFF0, so that Linux does not take it for
-stopped (D). With range multiplier 2 that is 960 RPM. The state the rest of the
+8000, reads as 8000,** which is 0xFA00, so that Linux does not take it for
+stopped (D). With range multiplier 2 that is 983 RPM. Linux showed 0 for turning
+fans meant to read as 8190, and showed the right speed at a count of 8091 (O). The state the rest of the
 firmware reads has the true speed.
 Take the fan as giving two pulses a revolution, and keep that number in one
 place, because it is not confirmed. Update it at least
