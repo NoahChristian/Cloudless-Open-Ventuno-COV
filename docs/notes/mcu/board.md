@@ -20,7 +20,7 @@ is a guess about a pin nobody has driven. The pins of the stock firmware's
 board duties, the fan, the lights, the power button and their
 inter-integrated circuit (I2C) bus, are
 the ones Arduino's image uses, from the devicetree it ships
-([`sysutil.md`](sysutil.md)).
+([`board-duties.md`](board-duties.md)).
 
 ## Clocks
 

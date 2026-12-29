@@ -21,6 +21,138 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-28, release v0.6.16: built, flashed and checked
+
+**The image.** Built from commit `cc9788d` with `SOURCE_DATE_EPOCH=1798508494`, on
+an Apple silicon Mac with Zephyr software development kit (SDK) 1.0.1, into two
+folders: both `zephyr.bin` 119360 bytes, SHA-256
+`90fdaf92cbd88b0ffbaad52527c7e8341f4533a0bfcd377a69b8d8d38957dd43`, no warnings.
+The wheel is release v0.6.15's, unchanged: no file it is built from differs.
+
+**Board:** Ventuno Q, kernel `6.8.0-1096-qcom`. The flash read back matching,
+`whoami` answered after 0.6 s, and Linux's session was unbroken. The fan stayed at
+40% across it. Then:
+
+| Check | Result |
+|---|---|
+| `cov mcuwhoami --count 20` | 20 of 20 parsed |
+| `cov pageproxy --count 20` | 20 of 20 whole, 0 stale restarts |
+| `cov handshake blocks`, `cov handshake idle --sec 3` | both pass |
+| `cov covlink --selftest` | pass |
+| `cov covlink acq --rate 1000000 --seconds 3` | LOSSLESS, 9092 blocks |
+| `cov covlink acq --pins A3 --rate 3158000 --seconds 3` | LOSSLESS, 28712 blocks |
+| `cov blocks run --pins A3 --rate 3158000 --seconds 3` | LOSSLESS, 28713 blocks |
+| `cov dac status` | off |
+
+**A slow turning fan no longer reads as stopped.** Each drive held with the
+processor idle, the pulses counted over 10 s:
+
+| Drive | Speed from the pulses, RPM | Speed the image reports, RPM | Speed Linux reads, RPM |
+|---|---|---|---|
+| 40% | 1364 | 1367 | 1366 |
+| 20% | 786 | 786 | 982 |
+| 10% | 320 | 317 | 982 |
+
+RPM is revolutions per minute, with two pulses a revolution assumed. Linux put
+back in charge had the fan off.
+
+**Not repeated on this image:** the test signal on A0, CAN traffic, and writing
+header pins. The restart, the lights and the cooling were checked on the two
+images before it, which differ from it in the starting light and the slow fan's
+reading. **Not seen yet:** the starting light, which only shows when power comes
+on.
+
+## 2026-12-29 UTC, image 0.6.16 that can cut the power: the restart
+
+Flashed over the first stage. It read back the same, answered after 0.6 s, and
+Linux stayed up. The fan's drive of 40% carried over.
+
+**The button held for 10 s restarted the board,** watched by the owner: yellow,
+about a second of red, then no power. No one touched the supply. From the logs:
+
+| Time, UTC | Event |
+|---|---|
+| 01:26:33 | Linux logged the press |
+| about 01:26:44 | the microcontroller unit (MCU) started, with brown-out as the cause |
+| about 01:27:35 | Linux's kernel started |
+
+Linux came up with no failed service, and set the fan to 0. For about 50 s the
+fan was off and the lights dark, and the owner took the board for dead.
+
+**Not checked on the board:** the button held during the first 120 s, and from before power-on, is covered by the
+code's own tests only.
+
+## 2026-12-28, image 0.6.16, first stage: the lights and the power button
+
+**Asked:** whether the lights and the button do what the board duties
+specification says. The owner watched and answered.
+
+| Lights | Answer |
+|---|---|
+| Red, then green, then blue on each of the four lights | yes, all four |
+| All four faded up and down in white | smooth |
+| Orange, purple and dim white | right color, steady, no flicker |
+| Four different colors at once, all 12 lines at different levels | steady, no flicker |
+
+| Button, with the lights set to dim blue first | Answer |
+|---|---|
+| Pressed briefly | light 0 flashed yellow, then blue again |
+| Held about 5 s | light 0 blinked yellow, the others stayed blue, then all blue |
+| Let go while all four were red | all blue again |
+| Held past the red | the image noted one restart as due, and the board stayed on |
+
+Only one restart was noted for all the presses, so none of the shorter ones
+counted. Linux took a press as a request to sleep and refused it, because its
+sleep target is masked. The times held are the owner's estimates: the script did
+not record the key events.
+
+**Dimming and the converter.** One channel at 1,000,000 samples a second for 2 s,
+three times with the lights off and three with all 12 lines dimmed, in turn:
+every numbered block arrived in all six runs, 6061 to 6064 of them, with no
+overrun and nothing late. Dimming took 0 interrupts. Analog noise was not
+compared, because the input was not connected.
+
+## 2026-12-28, image 0.6.16, first stage: the fan's speed and cooling
+
+**Asked:** the same as for image 0.6.15 above, with the same board, load and
+script. The first stage of the image cannot cut the power.
+
+**At each drive,** the room at 19.4 °C at the start and 20.6 °C at the end:
+
+| Drive | Speed Linux reads, RPM | Hottest | Board power | Rise per watt | Steady |
+|---|---|---|---|---|---|
+| 100% | 2374 | 31.6 C | 14.66 W | 0.79 C/W | yes |
+| 80% | 2106 | 31.7 C | 14.16 W | 0.82 C/W | yes |
+| 60% | 1780 | 31.9 C | 13.75 W | 0.87 C/W | yes |
+| 40% | 1342 | 32.9 C | 13.44 W | 0.96 C/W | yes |
+| 20% | 0, wrong | 36.9 C | 13.33 W | 1.27 C/W | yes |
+| 40% | 1346 | 34.1 C | 13.51 W | 1.04 C/W | yes |
+| 10% | 0, wrong | 43.8 C | 13.41 W | 1.77 C/W | no |
+| 0% | 0 | 50.8 C | 13.54 W | 2.28 C/W | no |
+
+The two 40% steps differ by 1.2 °C, and the room warmed by 1.2 °C over the run.
+
+**The speed is now a true count** of the fan's pulses, with two pulses a
+revolution assumed. At 40% the image counted 44.61 pulses a second over 45 s,
+which is 1338 revolutions per minute (RPM); Linux read 1336.
+
+**Held at the slow drives for 20 s each,** with no load, counting the image's
+pulses over 10 s:
+
+| Drive | RPM from the pulses | RPM on the status page | RPM Linux reads |
+|---|---|---|---|
+| 40% | 1338 | 1339 | 1338 |
+| 20% | 764 | 765 | 0 |
+| 10% | 306 | 304 | 0 |
+
+So the image has the right speed at every drive, and the wrong 0 is only in what
+Linux shows.
+
+**Open: a slow fan reads 0 in Linux.** For any speed under 960 RPM the image is
+written to send 0xFFF0, which should read as 960. Linux showed 972 and 1022 in
+the heat-and-cool rounds, but 960 has never been seen. It is therefore likely
+that Linux takes 0xFFF0 for a stopped fan. The value sent was not read directly.
+
 ## 2026-12-28, image 0.6.15: the fan and the cooling, before image 0.6.16
 
 **Asked:** how fast the fan turns and how well it cools at each drive, and
@@ -2066,7 +2198,7 @@ single sends: the experiment above was Python only.
 **Board:** Ventuno Q, the same boot as the next two entries (`boot_id`
 `cd859787…`), Linux as shipped. **Image:** MCU 0.6.4, which is 0.6.3 with
 one devicetree property added: it maps the backup memory as normal memory
-(`notes/mcu/sysutil.md`, "Mapped as normal memory"). 106336 bytes, SHA-256
+(`notes/mcu/board-duties.md`, "Mapped as normal memory"). 106336 bytes, SHA-256
 `9b20c8197dbe2f04d320a56e46987e969a24f33faf391c18b4718bbc08f877f2`, signed
 as `cov-mcu-0.6.4.covimg`. `tools/mcuflash.py flash` wrote it, read it back
 matching, and kept it when it answered after 0.6 s. **Asked:** whether it
@@ -2687,7 +2819,7 @@ by instruction.
 **Board:** Ventuno Q, kernel `6.8.0-1093-qcom`, the boot of the entry
 below; this project's MCU images 0.6.0 and 0.6.1, which add the stock
 firmware's board duties in `mcu/src/sysutil.c`
-([`notes/mcu/sysutil.md`](notes/mcu/sysutil.md)). **Run:**
+([`notes/mcu/board-duties.md`](notes/mcu/board-duties.md)). **Run:**
 `tools/mcuflash.py flash`, the checks named below, and two scratch tools
 not kept in the repository: one reads and writes registers on Linux's
 inter-integrated circuit (I2C) bus 13 through `/dev/i2c-13`, the other
@@ -4628,96 +4760,3 @@ pass  whoami corpus, Python
 
 **Not shown:** anything on either board. Continuous integration (CI) is the
 2026-12-11 entry above.
-
-## 2026-12-28, image 0.6.16, first stage: the fan's speed and cooling
-
-**Asked:** the same as for image 0.6.15 above, with the same board, load and
-script. The first stage of the image cannot cut the power.
-
-**At each drive,** the room at 19.4 °C at the start and 20.6 °C at the end:
-
-| Drive | Speed Linux reads, RPM | Hottest | Board power | Rise per watt | Steady |
-|---|---|---|---|---|---|
-| 100% | 2374 | 31.6 C | 14.66 W | 0.79 C/W | yes |
-| 80% | 2106 | 31.7 C | 14.16 W | 0.82 C/W | yes |
-| 60% | 1780 | 31.9 C | 13.75 W | 0.87 C/W | yes |
-| 40% | 1342 | 32.9 C | 13.44 W | 0.96 C/W | yes |
-| 20% | 0, wrong | 36.9 C | 13.33 W | 1.27 C/W | yes |
-| 40% | 1346 | 34.1 C | 13.51 W | 1.04 C/W | yes |
-| 10% | 0, wrong | 43.8 C | 13.41 W | 1.77 C/W | no |
-| 0% | 0 | 50.8 C | 13.54 W | 2.28 C/W | no |
-
-The two 40% steps differ by 1.2 °C, and the room warmed by 1.2 °C over the run.
-
-**The speed is now a true count** of the fan's pulses, with two pulses a
-revolution assumed. At 40% the image counted 44.61 pulses a second over 45 s,
-which is 1338 revolutions per minute (RPM); Linux read 1336.
-
-**Held at the slow drives for 20 s each,** with no load, counting the image's
-pulses over 10 s:
-
-| Drive | RPM from the pulses | RPM on the status page | RPM Linux reads |
-|---|---|---|---|
-| 40% | 1338 | 1339 | 1338 |
-| 20% | 764 | 765 | 0 |
-| 10% | 306 | 304 | 0 |
-
-So the image has the right speed at every drive, and the wrong 0 is only in what
-Linux shows.
-
-**Open: a slow fan reads 0 in Linux.** For any speed under 960 RPM the image is
-written to send 0xFFF0, which should read as 960. Linux showed 972 and 1022 in
-the heat-and-cool rounds, but 960 has never been seen. It is therefore likely
-that Linux takes 0xFFF0 for a stopped fan. The value sent was not read directly.
-
-## 2026-12-28, image 0.6.16, first stage: the lights and the power button
-
-**Asked:** whether the lights and the button do what the board duties
-specification says. The owner watched and answered.
-
-| Lights | Answer |
-|---|---|
-| Red, then green, then blue on each of the four lights | yes, all four |
-| All four faded up and down in white | smooth |
-| Orange, purple and dim white | right color, steady, no flicker |
-| Four different colors at once, all 12 lines at different levels | steady, no flicker |
-
-| Button, with the lights set to dim blue first | Answer |
-|---|---|
-| Pressed briefly | light 0 flashed yellow, then blue again |
-| Held about 5 s | light 0 blinked yellow, the others stayed blue, then all blue |
-| Let go while all four were red | all blue again |
-| Held past the red | the image noted one restart as due, and the board stayed on |
-
-Only one restart was noted for all the presses, so none of the shorter ones
-counted. Linux took a press as a request to sleep and refused it, because its
-sleep target is masked. The times held are the owner's estimates: the script did
-not record the key events.
-
-**Dimming and the converter.** One channel at 1,000,000 samples a second for 2 s,
-three times with the lights off and three with all 12 lines dimmed, in turn:
-every numbered block arrived in all six runs, 6061 to 6064 of them, with no
-overrun and nothing late. Dimming took 0 interrupts. Analog noise was not
-compared, because the input was not connected.
-
-## 2026-12-29 UTC, image 0.6.16 that can cut the power: the restart
-
-Flashed over the first stage. It read back the same, answered after 0.6 s, and
-Linux stayed up. The fan's drive of 40% carried over.
-
-**The button held for 10 s restarted the board,** watched by the owner: yellow,
-about a second of red, then no power. No one touched the supply. From the logs:
-
-| Time, UTC | Event |
-|---|---|
-| 01:26:33 | Linux logged the press |
-| about 01:26:44 | the microcontroller unit (MCU) started, with brown-out as the cause |
-| about 01:27:35 | Linux's kernel started |
-
-Linux came up with no failed service, and set the fan to 0. For about 50 s the
-fan was off and the lights dark, and the owner took the board for dead.
-
-**Not checked on the board:** that Linux reads 983 for a slow turning fan. The
-one attempt held the fan at 40% throughout, by a mistake in the script. The
-button held during the first 120 s, and from before power-on, is covered by the
-code's own tests only.

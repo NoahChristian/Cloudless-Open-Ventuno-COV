@@ -199,7 +199,7 @@ reading.
 
 ## License
 
-MIT, see [`LICENSE`](LICENSE), except two files that closely follow Arduino's
-code and the patches to Zephyr, which are Apache-2.0
+MIT, see [`LICENSE`](LICENSE), except one bench script that closely follows
+Arduino's and the patches to Zephyr, which are Apache-2.0
 ([`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt)). Files under `vendor/`
 keep their own license file. The boundary is in [`docs/LICENSING.md`](docs/LICENSING.md).

@@ -23,7 +23,7 @@ and how it is known:
 | Reset | `NRST` | GPIO 78 | the same configuration; `tools/mcuflash.py` pulses it |
 | `BOOT0` | `BOOT0` | GPIO 47 | measured in Phase 2: high starts ST's own USB bootloader |
 | Six lines at 1.8 V through 0 ohm links | `PG9` to `PG14` | GPIO 69, 92, 42, 63, 95, 96 | measured, below |
-| An inter-integrated circuit (I2C) bus | I2C1, `PB8` and `PB9` | `cci1_i2c1_gpio`, bus 13, lines 567 and 568 | measured: Linux reads and writes the fan and light controllers' register files that the image serves on I2C1 ([`sysutil.md`](sysutil.md); [`MEASURED.md`](../../MEASURED.md), "MCU image 0.6.1") |
+| An inter-integrated circuit (I2C) bus | I2C1, `PB8` and `PB9` | `cci1_i2c1_gpio`, bus 13, lines 567 and 568 | measured: Linux reads and writes the fan and light controllers' register files that the image serves on I2C1 ([`board-duties.md`](board-duties.md); [`MEASURED.md`](../../MEASURED.md), "MCU image 0.6.1") |
 
 ## The six lines
 
@@ -64,7 +64,7 @@ Arduino's own files say two of these lines have other jobs on the stock
 firmware: `PG13` is "Internal SPI RDY, connected to GPIO_MD_95", which its
 bootloader waits on at start, and `PG9` "Should follow vertical button".
 Since image 0.6.1 this project's image does both as the stock firmware
-does ([`sysutil.md`](sysutil.md)), so the handshake keeps off them: ready
+does ([`board-duties.md`](board-duties.md)), so the handshake keeps off them: ready
 is on `PG14`, which Linux reads by level, and wake is on `PG12`, because
 the power button on `PK13` holds the MCU's interrupt line for pin 13.
 

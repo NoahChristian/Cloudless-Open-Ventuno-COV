@@ -85,7 +85,8 @@ and all 8 files matched.
 ### From `arduino/ArduinoCore-zephyr`, Apache-2.0
 
 Two files written for this project after reading Arduino's, to do what
-Arduino's do. They were not pasted: compared on 2026-12-27 with comments
+Arduino's do. **The first is gone from image 0.6.16**, replaced by `mcu/duties/`;
+its row stays for images 0.6.1 to 0.6.15. They were not pasted: compared on 2026-12-27 with comments
 removed, 12 of 167 lines of the first match Arduino's, most of them common
 Zephyr calls, and 5 of 23 of the second. They follow the source closely
 enough that both carry Arduino's copyright line and the Apache-2.0 tag; the
@@ -98,7 +99,8 @@ license text is [`LICENSES/Apache-2.0.txt`](../LICENSES/Apache-2.0.txt).
 
 ### Written fresh for this repository
 
-`mcu/` (the own image and its page templates) except `mcu/src/sysutil.c`, `boards/cov/ventunoq_mcu/`
+`mcu/` (the own image and its page templates; `mcu/duties/` is described
+below), `boards/cov/ventunoq_mcu/`
 (its board definition), `python/cov/mcuwhoami.py`, `shared/linkpage.*`,
 `python/cov/pageproxy.py`,
 `mcu/src/usb_link.*` (the bulk link class), `shared/linkstream.*`,
@@ -265,8 +267,8 @@ fixint arguments.
 ### Board definition facts, read 2026-12-18
 
 The values in `boards/cov/ventunoq_mcu/` and where each came from. Read
-for facts only; the board definition and `mcu/`, except
-`mcu/src/sysutil.c`, were written fresh.
+for facts only; the board definition and `mcu/` were written fresh, except
+`mcu/src/sysutil.c`, which image 0.6.16 no longer has.
 
 | Fact | Source |
 |---|---|
@@ -349,8 +351,8 @@ The built binary is not committed (`build/` is ignored).
 
 ### Stock MCU firmware facts, read 2026-12-19
 
-`mcu/src/sysutil.c` follows `loader/fixups.c` closely, beyond these facts;
-see "Code copied in", above.
+`mcu/src/sysutil.c`, in images 0.6.1 to 0.6.15, followed `loader/fixups.c`
+closely, beyond these facts; see "Code copied in", above.
 
 | Fact | Source |
 |---|---|
@@ -364,6 +366,26 @@ see "Code copied in", above.
 That the board's own stock image carries this code is from the flash
 backup, not the source ([`MEASURED.md`](MEASURED.md), "the fan and light
 controllers Linux expects").
+
+### The board duties, written from a specification, 2026-12-27 and 2026-12-28
+
+`mcu/duties/` was written in a working session kept apart from this repository,
+which was shown neither Arduino's code nor the code it replaces.
+
+- **The specification,** [`board-duties-spec.md`](notes/mcu/board-duties-spec.md),
+  was written in another session, which had read both. It says what the code must do and
+  marks where each fact came from: the schematic, the chips' data sheets, Linux's
+  devicetree, ST's headers, or watching the board.
+- **One fact in it is from reading Arduino's code,** and says so: which part of
+  the backup memory other firmware uses, so that this code keeps out of it.
+- **The writing session** had a separate folder with the specification, the
+  schematic, the data sheets, and the Zephyr and ST sources, and kept a list of
+  what it opened. By its own account it knew that Linux has drivers for both
+  chips, and used nothing recalled of them.
+- **What the board showed** went back to it as changes to the specification.
+- **The code around it,** which starts it and puts its state on the status page
+  (`mcu/src/main.c`, `mcu/src/duties_page.c`), and the board's devicetree entries
+  were written in the session that wrote the specification.
 
 ### The fan and light controllers that are not there, traced 2026-12-28
 

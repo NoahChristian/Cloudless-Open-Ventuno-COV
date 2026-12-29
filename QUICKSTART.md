@@ -114,10 +114,10 @@ they come from the repository at the release's tag. So in an empty folder,
 instead of steps 1 and 2:
 
 ```sh
-git clone --branch v0.6.15 https://github.com/NoahChristian/Cloudless-Open-Ventuno-COV cloudless-open-ventuno
-gh release download v0.6.15 -R NoahChristian/Cloudless-Open-Ventuno-COV
+git clone --branch v0.6.16 https://github.com/NoahChristian/Cloudless-Open-Ventuno-COV cloudless-open-ventuno
+gh release download v0.6.16 -R NoahChristian/Cloudless-Open-Ventuno-COV
 sha256sum -c SHA256SUMS
-cp cov-mcu-0.6.15.covimg cov-mcu.covimg
+cp cov-mcu-0.6.16.covimg cov-mcu.covimg
 ```
 
 Then steps 3 to 5 as written, with the wheel from the release in place of
@@ -130,18 +130,18 @@ give. That value is what the image's whoami `built` field reports, and the
 only part of the build the source does not fix:
 
 ```sh
-west init -m https://github.com/NoahChristian/Cloudless-Open-Ventuno-COV --mr v0.6.15 .
+west init -m https://github.com/NoahChristian/Cloudless-Open-Ventuno-COV --mr v0.6.16 .
 west update && west packages pip --install && west patch apply
-SOURCE_DATE_EPOCH=1798431060 west build -b ventunoq_mcu -d build/mcu cloudless-open-ventuno/mcu
+SOURCE_DATE_EPOCH=1798508494 west build -b ventunoq_mcu -d build/mcu cloudless-open-ventuno/mcu
 sha256sum build/mcu/zephyr/zephyr.bin
 python cloudless-open-ventuno/tools/mcuimg.py verify \
-    --pub cloudless-open-ventuno/keys/mcu-sketch-p256.pub.pem cov-mcu-0.6.15.covimg
+    --pub cloudless-open-ventuno/keys/mcu-sketch-p256.pub.pem cov-mcu-0.6.16.covimg
 ```
 
 The two SHA-256 values match when the build is the same: `verify` prints
 the hash of the image the signature covers. The signature itself differs
 on every signing, so compare that hash, not the `.covimg` file's. Two
-clean builds of v0.6.15 on the computer that made it matched. v0.6.14 was
+clean builds of v0.6.16 on the computer that made it matched. v0.6.14 was
 also rebuilt on a second computer, with the same SDK, and matched
 ([`docs/MEASURED.md`](docs/MEASURED.md), 2026-12-27). The wheel
 needs no epoch: `python/covwheel.py` fixes every time stamp in it. The

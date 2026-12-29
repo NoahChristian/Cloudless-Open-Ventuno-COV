@@ -5,7 +5,7 @@ Copyright (c) 2026 Noah Christian
 
 # Board duties: test and release plan
 
-**Draft. Not to be given to whoever writes the code:** it describes the firmware
+**Not to be given to whoever writes the code:** it describes the firmware
 being replaced. What the code must do is in
 [`board-duties-spec.md`](board-duties-spec.md). The marks (S, F, L, H, O, B, D)
 are the ones defined there.
@@ -43,7 +43,7 @@ and the release while red; the 10 s hold, noted and not carried out; and the
 converter's rate with all lines dimmed. The figures are in `docs/MEASURED.md`.
 
 **Changed in the full image:** the count sent for a slow turning fan, which Linux
-showed as 0. To be checked again on the board, at 20% and 10%.
+showed as 0.
 
 ## Before the first image is signed
 
@@ -77,7 +77,8 @@ first 120 s or held from before power-on; the code's own tests cover them.
 commit `cc9788d`, both the same, with no warnings: 119360 bytes, SHA-256
 `90fdaf92cbd88b0ffbaad52527c7e8341f4533a0bfcd377a69b8d8d38957dd43`, with
 `SOURCE_DATE_EPOCH=1798508494`. The port of `PK11` is named in the same four
-places as before. Not yet signed or flashed.
+places as before. Signed and flashed on 2026-12-28; Linux reads 982 for a slow
+turning fan.
 
 ## The first flash, in two stages
 

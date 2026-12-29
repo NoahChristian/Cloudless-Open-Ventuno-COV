@@ -12,13 +12,16 @@ unclear is raised with the owner, not settled here.
 
 - **Everything written for this repository is MIT.** Code, tools and
   documents, unless a file says otherwise.
-- **Two files closely follow Arduino's Apache-2.0 code.** They were written
-  for this project after reading it, and are under that license with
-  Arduino's copyright line: `mcu/src/sysutil.c` and
-  `bench/bridge_echo/sketchflash.cfg`. The microcontroller image contains
-  the first, so a release of the image carries the Apache-2.0 text in
-  [`LICENSES/Apache-2.0.txt`](../LICENSES/Apache-2.0.txt) too. What was
-  changed is in [`PROVENANCE.md`](PROVENANCE.md).
+- **One file closely follows Arduino's Apache-2.0 code:**
+  `bench/bridge_echo/sketchflash.cfg`, a bench script. It was written for this
+  project after reading Arduino's, and is under that license with Arduino's
+  copyright line; the text is in
+  [`LICENSES/Apache-2.0.txt`](../LICENSES/Apache-2.0.txt). It is in no release
+  file.
+- **The microcontroller image holds no code that follows Arduino's from 0.6.16.**
+  Images 0.6.1 to 0.6.15 had one such file, `mcu/src/sysutil.c`. New MIT code,
+  `mcu/duties/`, replaced it. How it was written is in
+  [`PROVENANCE.md`](PROVENANCE.md).
 - **`zephyr/patches/` is Apache-2.0**, as the Zephyr code it changes is.
 - **`vendor/` keeps each upstream's license file.** Today that is the whoami
   specification, also MIT; Qualcomm's FastRPC headers, BSD-3-Clause; and
@@ -31,7 +34,7 @@ unclear is raised with the owner, not settled here.
 - **Apache-2.0 and MPL-2.0 sources may be read for facts.** A pin
   assignment, a vendor ID, a device-tree property. Each fact is logged in
   [`PROVENANCE.md`](PROVENANCE.md) with its source, license and date.
-  Nothing is copied from them, apart from what the two files above share
+  Nothing is copied from them, apart from what the script above shares
   with Arduino's.
 - **The Linux side runs in user space.** The transport client,
   `python/cov/usblink.py`, claims the bulk link through usbfs, so this
