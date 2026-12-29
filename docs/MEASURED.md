@@ -21,6 +21,23 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-29 UTC, release v0.6.16: the fan without Linux's fan driver
+
+**Board:** Ventuno Q, kernel `6.8.0-1096-qcom`, the release image. The board was
+shut down, unplugged and plugged back in, and Linux was started once with
+`initcall_blacklist=emc2305_init`, which leaves out its fan driver. `cov board` was
+read about every 9 s. RPM is revolutions per minute.
+
+| Time since Linux's kernel started | Fan, from `cov board` | Hottest sensor |
+|---|---|---|
+| 25 to 269 s | 0 RPM, drive 0, "set by nobody yet" | 49.8 to 51.4 °C |
+| 278 s | 660 RPM, drive 51 of 255, "set by the fallback" | 50.0 °C |
+| 427 s, the last reading | 797 RPM, drive 51 | 45.3 °C |
+
+By the microcontroller's own clock the fan came on at about 5 minutes. The
+kernel's clock starts later. The owner heard the fan turning, quietly, so its 5 V
+supply is on without the driver too.
+
 ## 2026-12-28, release v0.6.16: built, flashed and checked
 
 **The image.** Built from commit `fa0fb54` with `SOURCE_DATE_EPOCH=1798509666`, on
