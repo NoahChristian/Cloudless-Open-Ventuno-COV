@@ -715,7 +715,7 @@ static void test_lockout(void)
 	set_button(&b, true);
 	for (unsigned int i = 0; i < 60u; i++) {
 		run(&b, 1 * S);
-		CHECK(!b.out.cut && b.d.owner == OWNER_LINUX && b.out.button);
+		CHECK(!b.out.cut && b.d.owner == OWNER_START && b.out.button);
 	}
 	set_button(&b, false);
 	run(&b, 1 * S);
@@ -729,7 +729,7 @@ static void test_lockout(void)
 	b.in.button = true;
 	start(&b, true, true);
 	run_to(&b, 300 * S);
-	CHECK(!b.out.cut && b.d.owner == OWNER_LINUX);
+	CHECK(!b.out.cut && b.d.owner == OWNER_START);
 	set_button(&b, false);
 	run(&b, 3 * MS);
 	set_button(&b, true);
@@ -792,7 +792,7 @@ static void test_supply(void)
 	run(&b, 10 * S);
 	CHECK(b.d.owner == OWNER_LINUX && b.d.restart_count == 0u);
 
-	/* A supply that comes in time shows nothing. */
+	/* A supply that comes in time shows nothing of its own. */
 	power_on(&b);
 	b.in.supply = false;
 	start(&b, true, true);
@@ -800,7 +800,7 @@ static void test_supply(void)
 	b.in.supply = true;
 	for (unsigned int i = 0; i < 20u; i++) {
 		run(&b, 100 * MS);
-		CHECK(b.d.owner == OWNER_LINUX);
+		CHECK(b.d.owner == OWNER_START);
 	}
 }
 
@@ -859,6 +859,96 @@ static void test_fan_drive(void)
 	CHECK(b.out.fan_drive == 0u && !b.d.fallback);
 }
 
+/* Light 0 is dim white and the others are off. */
+static bool shows_start(const struct board *b)
+{
+	return b->d.owner == OWNER_START && shows(b, 0, 25, 25, 25) && shows(b, 1, 0, 0, 0) &&
+	       shows(b, 2, 0, 0, 0) && shows(b, 3, 0, 0, 0);
+}
+
+static void test_sign_of_life(void)
+{
+	struct board b;
+	struct light_regs fresh;
+	struct saved older;
+	uint32_t words[SAVED_PAYLOAD_WORDS];
+	uint8_t got[32];
+
+	group = "sign-of-life";
+	power_on(&b);
+	CHECK(shows_start(&b));
+	run_to(&b, 1000 * S);
+	CHECK(shows_start(&b));
+	/* The registers read as ever. Reading is not a write, nor is one to no register. */
+	light_regs_init(&fresh);
+	light_write(&b.d.light, 0x80, NULL, 0);
+	light_read(&b.d.light, got, 28);
+	CHECK(memcmp(got, fresh.reg, 28) == 0);
+	light_set(&b.d.light, 0x1C, 0xFF);
+	poll(&b);
+	CHECK(shows_start(&b));
+	/* A reset of the MCU alone does not end it. */
+	start(&b, false, true);
+	CHECK(b.d.restored && shows_start(&b));
+
+	/* A write to any register ends it, also with the value already there. */
+	for (unsigned int reg = 0; reg < LIGHT_REGS; reg++) {
+		power_on(&b);
+		light_set(&b.d.light, (uint8_t)reg, fresh.reg[reg]);
+		poll(&b);
+		CHECK(b.d.owner == OWNER_LINUX && shows(&b, 0, 0, 0, 0));
+		/* A reset does not bring it back, and the next power-on does. */
+		start(&b, false, true);
+		run(&b, 10 * S);
+		CHECK(b.d.owner == OWNER_LINUX && shows(&b, 0, 0, 0, 0));
+		start(&b, true, true);
+		CHECK(shows_start(&b));
+	}
+
+	/* A reset that finds no good copy, or one from before this flag, stays dark. */
+	memset(b.area, 0, sizeof(b.area));
+	start(&b, false, true);
+	CHECK(!b.d.restored && b.d.owner == OWNER_LINUX && shows(&b, 0, 0, 0, 0));
+	saved_open(&older, b.area, true, words);
+	memset(words, 0, sizeof(words));
+	saved_put(&older, words);
+	start(&b, false, true);
+	CHECK(b.d.restored && b.d.owner == OWNER_LINUX && shows(&b, 0, 0, 0, 0));
+
+	/* The countdown comes first, with its dark half dark, and then it returns. */
+	power_on(&b);
+	run_to(&b, 200 * S);
+	set_button(&b, true);
+	run(&b, 250 * MS);
+	CHECK(shows(&b, 0, 255, 255, 0) && shows(&b, 1, 0, 0, 0));
+	run(&b, 500 * MS);
+	CHECK(shows(&b, 0, 0, 0, 0));
+	set_button(&b, false);
+	run(&b, 10 * MS);
+	CHECK(shows_start(&b));
+	/* Not if Linux wrote meanwhile. */
+	set_button(&b, true);
+	run(&b, 250 * MS);
+	light_set(&b.d.light, 0x00, 0x01);
+	set_button(&b, false);
+	run(&b, 10 * MS);
+	CHECK(b.d.owner == OWNER_LINUX && shows(&b, 0, 0, 0, 0));
+
+	/* The same with the blink for a missing supply. */
+	power_on(&b);
+	b.in.supply = false;
+	start(&b, true, true);
+	run_to(&b, 2 * S - 1u);
+	CHECK(shows_start(&b));
+	run_to(&b, 2 * S + 250 * MS);
+	CHECK(shows(&b, 0, 255, 0, 0));
+	run_to(&b, 2 * S + 750 * MS);
+	CHECK(shows(&b, 0, 0, 0, 0));
+	b.in.supply = true;
+	run(&b, 1 * S);
+	CHECK(shows_start(&b));
+}
+
 int main(void)
 {
 	test_fan_registers();
@@ -875,6 +965,7 @@ int main(void)
 	test_lockout();
 	test_supply();
 	test_fan_drive();
+	test_sign_of_life();
 	printf("%u checks, %u failed\n", checks, failures);
 	return failures == 0u ? 0 : 1;
 }

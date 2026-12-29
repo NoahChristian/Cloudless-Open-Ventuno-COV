@@ -31,6 +31,8 @@ struct light_regs {
 	/* The first byte of the last write: how to step, and the register. */
 	uint8_t control;
 	bool want_control;
+	/* Linux has written a register since the power came on. */
+	bool written;
 	/* The blink period in use, in microseconds, or 0; and when it began. */
 	uint32_t blink_period;
 	uint64_t blink_start;

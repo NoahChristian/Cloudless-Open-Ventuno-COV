@@ -96,6 +96,7 @@ bool light_regs_write_byte(struct light_regs *l, uint8_t value)
 		value &= MODE2_WRITABLE;
 	}
 	l->reg[reg] = value;
+	l->written = true;
 	return true;
 }
 

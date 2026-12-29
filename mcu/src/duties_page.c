@@ -8,6 +8,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <zephyr/sys/util.h>
+
 #include "board_duties.h"
 #include "duties_page.h"
 
@@ -16,7 +18,12 @@ static struct board_duties_state state;
 
 int duties_lookup(const char *name, char *buf, size_t cap)
 {
-	static const char *const shown_by[] = { "Linux", "the supply signal", "the power button" };
+	static const char *const shown_by[] = {
+		[BOARD_DUTIES_LIGHTS_LINUX] = "Linux",
+		[BOARD_DUTIES_LIGHTS_SUPPLY] = "the supply signal",
+		[BOARD_DUTIES_LIGHTS_BUTTON] = "the power button",
+		[BOARD_DUTIES_LIGHTS_START] = "the starting signal",
+	};
 
 	board_duties_get(&state);
 	if (strcmp(name, "duty_fan") == 0) {
@@ -30,7 +37,8 @@ int duties_lookup(const char *name, char *buf, size_t cap)
 	}
 	if (strcmp(name, "duty_lights") == 0) {
 		return snprintf(buf, cap, "shown by %s, %s, %u interrupts",
-				shown_by[state.lights_shown_by],
+				state.lights_shown_by < ARRAY_SIZE(shown_by)
+				? shown_by[state.lights_shown_by] : "an unnamed user",
 				state.dimming ? "dimming" : "not dimming",
 				(unsigned int)state.dimming_interrupts);
 	}

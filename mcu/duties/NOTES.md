@@ -13,7 +13,7 @@ Copyright (c) 2026 Noah Christian
 | `src/core/` | the portable part, with no Zephyr header |
 | `src/board_duties.c`, `src/hw_*.c` | the Zephyr part |
 | the board's devicetree, `../dts/bindings/board-duties.yaml` | the pins and timers |
-| `tests/run.sh` | runs the selftest, then breaks the code in 59 ways and requires a failure each time |
+| `tests/run.sh` | runs the selftest, then breaks the code in 68 ways and requires a failure each time |
 
 The microcontroller unit (MCU) needs these from the rest of the firmware:
 
@@ -36,6 +36,8 @@ The microcontroller unit (MCU) needs these from the rest of the firmware:
 | Control bytes with 001, 010, 011 on top | Reserved in the data sheet, not in the specification | the number stays, as with 000 |
 | Brightness 255 | The chip lights 99.6% of the time | fully on: see below |
 | The button within 20 ms | A button that bounces for longer than about 15 ms cannot be both followed and debounced | debouncing wins |
+| Sign of life, the first write | Setting only the register number, as before a read, is not said to be a write or not; nor is a byte for registers 0x1C to 0x1F, which do not exist | neither ends it; only a byte stored in a register does |
+| Sign of life, a reset that finds no good saved copy | "Use the power-on values" would show the light; "a reset alone neither starts it again" would not | it stays dark, as Linux may be running |
 
 ## Choices
 
@@ -51,9 +53,15 @@ The microcontroller unit (MCU) needs these from the rest of the firmware:
 - **The fan's pin** is set low before the kernel starts. The timer runs before it gets the
   pin, so the pin is never left floating between.
 - **Linux's writes** are gathered for 3 ms, then shown and saved. A reset within those 3 ms
-  loses them.
+  loses them, and if they were the first to the lights, the sign of life shows again.
 - **The saved copy** is two slots written in turn, each with a sequence number and a 32-bit
   checksum, from byte 1024 of the backup memory. When the power came on both are cleared.
+- **The sign of life** runs the dimming timer and GPDMA2 from the start until Linux first
+  writes, and for good if Linux never does. If dimming did not start, 25 of 255 is shown as
+  dark, so there is no sign of life. In the dark half of the button's and the supply's blinks,
+  light 0 is dark and not dim white. The state names it in `lights_shown_by`.
+- **What is saved for it** is that Linux has *not* yet written. A copy saved by an earlier
+  image has a 0 there, so flashing over one does not show the light while Linux is running.
 - **The fan's speed** is measured every 0.5 s, from last pulse to last pulse. Half a second
   without a pulse is a stopped fan. The edges setting in register 0x32 has no effect.
 - **A slow fan** whose count would be over 8000 shows 8000, 0xFA00; `fan_rpm` in the state

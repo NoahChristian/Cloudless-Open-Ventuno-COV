@@ -68,8 +68,8 @@ Linux expects a `microchip,emc2305` at 0x2f and an `nxp,pca9635` at 0x22 (B).
 **Neither chip is on the board:** the fan and the lights are wired to the MCU
 (S 14, 66), which answers in their place.
 When two things want the lights, the power button comes first, then the
-processor-supply signal, then Linux. Linux's writes are kept meanwhile, and show
-when the others are done.
+processor-supply signal, then Linux, and last the sign of life while the board
+starts. Linux's writes are kept meanwhile, and show when the others are done.
 
 Each is a set of one-byte registers. A write gives a register number and then
 bytes; a read continues from the number last given.
@@ -177,13 +177,16 @@ about a minute, so without it the board looks dead.
   From then on the lights show what Linux set.
 - The button's countdown and the red blink for a missing 1.8 V supply come before
   it. It returns when they end, if Linux has still not written.
+- Setting only the register number does not end it, nor does a write to a
+  register that does not exist. A reset of the MCU alone that finds no good stored
+  copy leaves it dark.
 - It does not change what the registers read. A reset of the MCU alone neither
   starts it again nor ends it early.
 
 ## Settings that survive a reset
 
 - Fan drive, all light registers, and whether Linux has written the fan's drive
-  since power-on, survive a reset of the MCU. So flashing new firmware changes
+  and the light controller since power-on, survive a reset of the MCU. So flashing new firmware changes
   the fan and the lights only while the MCU is stopped (D).
 - All of the fan controller's writable registers are kept the same way, not only
   the drive (D).
@@ -295,7 +298,7 @@ itself: in the version of ST's library pinned here,
 **What to do (D).**
 
 - Give the supply 2 s to appear after the MCU starts. If it does, carry on as
-  normal, with nothing shown.
+  normal, with nothing shown for it.
 - If it does not, blink light 0 red once a second until it does.
 - Once it has been seen, show nothing if it goes away again: Linux may have been
   shut down on purpose.

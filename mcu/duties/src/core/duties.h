@@ -27,6 +27,9 @@
 /* The quiet speed: 20% of 255. */
 #define FAN_QUIET_DRIVE 51u
 
+/* Red, green and blue of light 0 until Linux first writes to the light controller. */
+#define START_LEVEL 25u
+
 #define SUPPLY_GRACE_US   2000000u
 #define FAN_FALLBACK_US   300000000u
 /* How often the speed is measured and the supply is looked at. */
@@ -36,6 +39,7 @@ enum light_owner {
 	OWNER_LINUX,
 	OWNER_SUPPLY,
 	OWNER_BUTTON,
+	OWNER_START,
 };
 
 enum restart_reason {

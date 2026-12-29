@@ -24,6 +24,8 @@ enum board_duties_lights {
 	BOARD_DUTIES_LIGHTS_LINUX = 0,
 	BOARD_DUTIES_LIGHTS_SUPPLY = 1,
 	BOARD_DUTIES_LIGHTS_BUTTON = 2,
+	/* The dim white that shows until Linux first writes to the light controller. */
+	BOARD_DUTIES_LIGHTS_START = 3,
 };
 
 enum board_duties_reason {

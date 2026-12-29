@@ -11,6 +11,12 @@
 
 #define FLAG_DRIVE_WRITTEN 0x01u
 #define FLAG_FALLBACK      0x02u
+/*
+ * Linux has not yet written to the light controller. It is this way around so that
+ * a copy saved by code without this flag, where it is 0, does not start the dim
+ * light again while Linux is running.
+ */
+#define FLAG_STARTING      0x04u
 
 /* Where each part sits among the saved bytes. */
 #define SAVED_AT_LIGHT FAN_SAVED_BYTES
@@ -26,7 +32,8 @@ static void save(struct duties *d)
 	fan_regs_save(&d->fan, bytes);
 	memcpy(&bytes[SAVED_AT_LIGHT], d->light.reg, LIGHT_REGS);
 	bytes[SAVED_AT_FLAGS] = (d->fan.drive_written ? FLAG_DRIVE_WRITTEN : 0u) |
-				(d->fallback ? FLAG_FALLBACK : 0u);
+				(d->fallback ? FLAG_FALLBACK : 0u) |
+				(d->light.written ? 0u : FLAG_STARTING);
 	memcpy(words, bytes, sizeof(words));
 	saved_put(&d->saved, words);
 }
@@ -44,12 +51,15 @@ void duties_init(struct duties *d, uint64_t now, volatile uint32_t *area, bool p
 	d->can_cut = can_cut;
 	d->measure_next = now;
 	d->restored = saved_open(&d->saved, area, power_came_on, words);
+	/* With the copy lost in a mere reset, Linux may be running: no sign of life. */
+	d->light.written = !power_came_on;
 	if (d->restored) {
 		memcpy(bytes, words, sizeof(bytes));
 		fan_regs_restore(&d->fan, bytes);
 		memcpy(d->light.reg, &bytes[SAVED_AT_LIGHT], LIGHT_REGS);
 		d->fan.drive_written = (bytes[SAVED_AT_FLAGS] & FLAG_DRIVE_WRITTEN) != 0u;
 		d->fallback = (bytes[SAVED_AT_FLAGS] & FLAG_FALLBACK) != 0u;
+		d->light.written = (bytes[SAVED_AT_FLAGS] & FLAG_STARTING) == 0u;
 	}
 }
 
@@ -150,7 +160,10 @@ static uint64_t earlier(uint64_t a, uint64_t b)
 	return a < b ? a : b;
 }
 
-/* Choose what the lights show: the button first, then the supply, then Linux. */
+/*
+ * Choose what the lights show: the button first, then the supply, then Linux. Until
+ * Linux has written, its registers leave all lights off, and light 0 is dim white.
+ */
 static void show_lights(struct duties *d, uint64_t now, struct duties_outputs *out)
 {
 	uint64_t change;
@@ -174,6 +187,9 @@ static void show_lights(struct duties *d, uint64_t now, struct duties_outputs *o
 		set_light(out->level, 0, shown / LIGHT_BLINK_HALF_US % 2u == 0u, false);
 		out->next = earlier(out->next, now - shown % LIGHT_BLINK_HALF_US +
 						       LIGHT_BLINK_HALF_US);
+	} else if (!d->light.written) {
+		d->owner = OWNER_START;
+		memset(out->level, START_LEVEL, 3);
 	}
 	if (stage == BUTTON_RESTART) {
 		restart(d, now, RESTART_BUTTON_HELD);

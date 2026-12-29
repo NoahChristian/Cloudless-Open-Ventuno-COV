@@ -83,6 +83,18 @@ BREAKS = [
     ("fan-drive", "duties.c", "d->supply_seen || now >= SUPPLY_GRACE_US", "true"),
     ("fan-drive", "duties.c", "\t\td->supply_since = now;\n", "\t\t;\n"),
     ("fan-drive", "fan_regs.c", "\t\tf->drive_written = true;\n", "\t\t;\n"),
+    ("sign-of-life", "duties.h", "START_LEVEL 25u", "START_LEVEL 26u"),
+    ("sign-of-life", "duties.c", "START_LEVEL, 3)", "START_LEVEL, 4)"),
+    ("sign-of-life", "duties.c", "(d->light.written ? 0u : FLAG_STARTING)", "0u"),
+    ("sign-of-life", "duties.c", "(d->light.written ? 0u : FLAG_STARTING)", "FLAG_STARTING"),
+    ("sign-of-life", "duties.c", "d->light.written = !power_came_on;", ";"),
+    ("sign-of-life", "duties.c", "(d->light.written ? 0u : FLAG_STARTING);\n",
+     "(d->light.written ? FLAG_STARTING : 0u);\n"),
+    ("sign-of-life", "duties.c", "else if (d->supply_missing) {",
+     "else if (d->supply_missing && d->light.written) {"),
+    ("sign-of-life", "light_regs.c", "\tl->written = true;\n", ""),
+    ("sign-of-life", "light_regs.c", "\tstep(l);\n\tif (reg > REG_LAST) {",
+     "\tstep(l);\n\tl->written = true;\n\tif (reg > REG_LAST) {"),
 ]
 
 
