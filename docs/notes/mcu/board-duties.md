@@ -68,3 +68,15 @@ privileged code only, never executed. Any access C makes to it is then
 valid, whatever the compiler and the library choose. The capture that found
 the fault is in
 `docs/MEASURED.md`, "2026-12-20, image 0.6.3 restarting at every start".
+
+## Tests to run on the board
+
+Copy the one you want to the board. Each puts back what it changes; for
+`nofandriver.sh` that is its `undo`.
+
+| Script | What it checks | Password |
+|---|---|---|
+| `tools/fancooltest.py` | cooling at each fan speed, and Linux turning the fan on and off with the load (`cycles`) | yes, except `cycles` |
+| `tools/slowfan.sh` | the fan's speed at 40, 20 and 10%, as Linux reads it and from the pulses | yes |
+| `tools/lightbutton.py` | the lights' colors and fading, and short presses of the button, asking the person watching | no |
+| `tools/nofandriver.sh` | one start without Linux's fan driver, to see the fan start by itself at 20% after 5 minutes. It shuts the board down | yes |
