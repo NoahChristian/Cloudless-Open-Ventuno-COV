@@ -265,7 +265,7 @@ static void test_fan_speed(void)
 	CHECK(b.d.fan.speed == 5243u << 3);
 	fan_set(&b.d.fan, 0x32, 0x6B);
 	poll(&b);
-	CHECK(b.d.fan.speed == 0xFFF0u && b.d.rpm == 3000u); /* 10486 is over 8190 */
+	CHECK(b.d.fan.speed == 0xFA00u && b.d.rpm == 3000u); /* 10486 is over 8000 */
 	fan_set(&b.d.fan, 0x32, 0x2B);
 
 	/* A new measurement between the two bytes must not mix with the old one. */
@@ -286,22 +286,22 @@ static void test_fan_speed(void)
 	run(&b, 1 * S);
 	CHECK(b.d.rpm >= 5900u && b.d.rpm <= 6100u);
 
-	/* The last counts that fit, then 8191, which is a stopped fan's and must not show. */
-	b.pulse_us = 31238;
+	/* Counts of 7999 and 8000 show as they are, and 8001 shows as 8000. */
+	b.pulse_us = 30514;
 	run(&b, 2 * S);
-	CHECK(b.d.fan.speed == 8189u << 3);
-	b.pulse_us = 31242;
+	CHECK(b.d.fan.speed == 7999u << 3);
+	b.pulse_us = 30518;
 	run(&b, 2 * S);
-	CHECK(b.d.fan.speed == 8190u << 3);
-	b.pulse_us = 31246;
+	CHECK(b.d.fan.speed == 8000u << 3);
+	b.pulse_us = 30522;
 	run(&b, 2 * S);
-	CHECK(b.d.fan.speed == 0xFFF0u);
+	CHECK(b.d.fan.speed == 0xFA00u);
 	/* 600 revolutions a minute: Linux reads the limit, the state has the true speed. */
 	b.pulse_us = 50 * MS;
 	run(&b, 2 * S);
 	fan_write(&b.d.fan, 0x3E, NULL, 0);
 	fan_read(&b.d.fan, got, 2);
-	CHECK(got[0] == 0xFF && got[1] == 0xF0 && b.d.rpm == 600u);
+	CHECK(got[0] == 0xFA && got[1] == 0x00 && b.d.rpm == 600u);
 
 	/* Stopped shows too, and the wait does not count as one slow turn afterward. */
 	b.pulse_us = 0;

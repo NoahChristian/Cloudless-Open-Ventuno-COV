@@ -13,7 +13,7 @@ Copyright (c) 2026 Noah Christian
 | `src/core/` | the portable part, with no Zephyr header |
 | `src/board_duties.c`, `src/hw_*.c` | the Zephyr part |
 | the board's devicetree, `../dts/bindings/board-duties.yaml` | the pins and timers |
-| `tests/run.sh` | runs the selftest, then breaks the code in 58 ways and requires a failure each time |
+| `tests/run.sh` | runs the selftest, then breaks the code in 59 ways and requires a failure each time |
 
 The microcontroller unit (MCU) needs these from the rest of the firmware:
 
@@ -56,7 +56,7 @@ The microcontroller unit (MCU) needs these from the rest of the firmware:
   checksum, from byte 1024 of the backup memory. When the power came on both are cleared.
 - **The fan's speed** is measured every 0.5 s, from last pulse to last pulse. Half a second
   without a pulse is a stopped fan. The edges setting in register 0x32 has no effect.
-- **A slow fan** whose count would be over 8190 shows 8190, 0xFFF0; `fan_rpm` in the state
+- **A slow fan** whose count would be over 8000 shows 8000, 0xFA00; `fan_rpm` in the state
   has the true speed. Two cases still read 0xFFF8 while the fan turns: below 60 revolutions
   a minute, where pulses are more than 0.5 s apart, and for up to about a second after the
   MCU starts or the fan starts to turn, until there is a first measurement.

@@ -81,8 +81,8 @@ static void follow_supply(struct duties *d, uint64_t now, bool present)
 /*
  * Turn the last measurement into the chip's count: the clock counts of one
  * revolution, scaled so that count = 3932160 * range / revolutions per minute.
- * A fan too slow for the registers shows the highest count below that of a stopped
- * one; d->rpm keeps the true speed.
+ * A fan too slow for that shows FAN_COUNT_SLOWEST, below the count of a stopped one;
+ * d->rpm keeps the true speed.
  */
 static void show_speed(struct duties *d, uint32_t stamp_hz)
 {
