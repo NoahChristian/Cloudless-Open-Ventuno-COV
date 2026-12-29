@@ -42,8 +42,8 @@ each light line; the white fade and mixed colors; the short press, the 5 s hold
 and the release while red; the 10 s hold, noted and not carried out; and the
 converter's rate with all lines dimmed. The figures are in `docs/MEASURED.md`.
 
-**To change in the next image:** the count sent for a slow turning fan, which
-Linux shows as 0.
+**Changed in the full image:** the count sent for a slow turning fan, which Linux
+showed as 0. To be checked again on the board, at 20% and 10%.
 
 ## Before the first image is signed
 
@@ -60,6 +60,15 @@ signing. These come before it:
 | The built image cannot raise `PK11`, shown from its machine code | done for that same image: only the start-up code that holds `PK11` low names it. A control build that can cut the power showed the extra code |
 | A way back: the flasher keeps image 0.6.15, to be written again if this one is silent | in place since image 0.6.15 was flashed the same way |
 | The owner's yes to signing, and a separate one to flashing | done: the first stage was signed and flashed on 2026-12-28 |
+
+**The full image, before it is signed, 2026-12-28.** Built twice from commit
+`28e49a7`, both the same, with no warnings: 119248 bytes, SHA-256
+`ce2d606288fec0244fe29aee5c4ed619ab4350400e6e362be0ab163601aab62a`, with
+`SOURCE_DATE_EPOCH=1798504394`. In its machine code two functions name the port
+of `PK11` directly: the start-up code, which holds the pin low, and the one that
+carries out a restart. The port's address is also in two tables, one for the
+lights on pins 0 to 2 and one for the button on pin 13. The logic refuses a
+restart in the first 120 s in two places. Not yet signed or flashed.
 
 ## The first flash, in two stages
 
