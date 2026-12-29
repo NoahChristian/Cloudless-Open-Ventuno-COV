@@ -38,6 +38,7 @@
 #include "duties_page.h"
 #include "acq_run.h"
 #include "crc_unit.h"
+#include "board_verb.h"
 #include "gpio_verb.h"
 #include "handshake.h"
 #include "linkframe.h"
@@ -562,7 +563,8 @@ static uint8_t sinkstat_verb(void *ctx, const uint8_t *args, uint16_t args_len,
  * All verbs are open. whoami is meant to be asked by anyone; page shows
  * only what whoami and the link counters already disclose; echo, stream,
  * sinkstat, pend, take and hsstat move test bytes and report counts, and
- * nothing else. acq and gpio drive pins: acq the DAC on A0 and A1, gpio
+ * nothing else; board reports the fan and the lights, and changes neither.
+ * acq and gpio drive pins: acq the DAC on A0 and A1, gpio
  * only the header pins the board definition lists. They are open on the
  * same terms as the ports they arrive on, which Linux lets only root and
  * the ports' groups open: plugdev for the bulk link (board/udev/), and the
@@ -579,6 +581,7 @@ static const struct linkv_row rows[] = {
 	{ LINKV_V_HSSTAT, LINKV_OPEN, "hsstat", hs_stat_verb },
 	{ LINKV_V_ACQ, LINKV_OPEN, "acq", acq_verb },
 	{ LINKV_V_GPIO, LINKV_OPEN, "gpio", gpio_verb },
+	{ LINKV_V_BOARD, LINKV_OPEN, "board", board_verb },
 };
 
 /* No verb here needs authorization, so no hook: a missing hook denies. */

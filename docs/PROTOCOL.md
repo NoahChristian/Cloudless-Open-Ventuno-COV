@@ -263,3 +263,27 @@ cov gpio read A2
 This project has not measured what the header pins drive or what the board
 puts between them and the MCU. Check what a pin is connected to before
 making it an output.
+
+## Board verb: `mcu/src/board_verb.h`
+
+From image 0.6.16. What the fan and the lights are really doing, in plain units.
+Linux's own drivers reach them through the registers of chips this board does not
+have, and see only what those registers can hold. It only reads. Answered on the
+bulk link and on the serial port alike.
+
+| Verb | Request after verb and sequence | Reply, status 0 |
+|---|---|---|
+| 0x0B `board` | none; anything more is status 3 | 32 bytes, below |
+
+| Offset | Bytes | Meaning |
+|---|---|---|
+| 0 | 1 | layout, 1 |
+| 1 | 1 | bit 0: Linux has set the fan. Bit 1: Linux never did, and the fan runs at the fallback speed. Bit 2: a light is dimmed |
+| 2 | 8 | milliseconds since the microcontroller unit (MCU) started |
+| 10 | 1 | the fan's drive, 0 to 255 |
+| 11 | 4 | the fan's speed in revolutions per minute, counted from its pulses, two a revolution assumed; 0 when stopped |
+| 15 | 4 | pulses counted since the MCU started; wraps around |
+| 19 | 1 | who decides what the lights show: 0 Linux, 1 the missing-supply signal, 2 the power button, 3 the starting signal |
+| 20 | 12 | the level of each line, 0 to 255: red, green and blue of light 0, then of lights 1 to 3 |
+
+Numbers are little-endian. `cov board` is the command-line client.

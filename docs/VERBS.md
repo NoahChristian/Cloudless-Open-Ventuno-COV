@@ -8,7 +8,8 @@ Copyright (c) 2026 Noah Christian
 A verb is a numbered request that Linux sends the microcontroller unit
 (MCU) and the MCU answers. Every feature the MCU offers Linux in this
 project is one: `whoami`, the pages, the link tests, the handshake, the
-converter's stream (`acq`) and the header pins (`gpio`). Adding one is a
+converter's stream (`acq`), the header pins (`gpio`), and the fan and the
+lights (`board`). Adding one is a
 function, a row in a table, and a call from the host. This page walks
 through it with the real code; the wire format is in
 [`PROTOCOL.md`](PROTOCOL.md), "Verbs".
@@ -20,9 +21,10 @@ Verb numbers are defined in `shared/linkverb.h`:
 ```c
 #define LINKV_V_ACQ      0x09u  /* start, stop or ask after acquisition: mcu/src/acq_run.h */
 #define LINKV_V_GPIO     0x0Au  /* read and drive the header pins: mcu/src/gpio_verb.h */
+#define LINKV_V_BOARD    0x0Bu  /* the fan and the lights as they are: mcu/src/board_verb.h */
 ```
 
-Take the next free number, here 0x0B, and add a line in the same shape. The
+Take the next free number, here 0x0C, and add a line in the same shape. The
 number is one byte on the wire, so there are 255 to choose from.
 
 ## 2. Write the function
@@ -114,7 +116,7 @@ from cov import usblink
 
 link = usblink.Link(usblink.find_interface())
 try:
-    status, body = link.call(0x0B, b"\x01\x02", timeout_s=2)
+    status, body = link.call(0x0C, b"\x01\x02", timeout_s=2)
 finally:
     link.close()
 ```

@@ -49,6 +49,7 @@ extern "C" {
 #define LINKV_V_HSSTAT   0x08u  /* the handshake lines' levels and counters */
 #define LINKV_V_ACQ      0x09u  /* start, stop or ask after acquisition: mcu/src/acq_run.h */
 #define LINKV_V_GPIO     0x0Au  /* read and drive the header pins: mcu/src/gpio_verb.h */
+#define LINKV_V_BOARD    0x0Bu  /* the fan and the lights as they are: mcu/src/board_verb.h */
 
 /* Status byte in a reply. */
 #define LINKV_S_OK          0x00u

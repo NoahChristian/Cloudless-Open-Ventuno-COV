@@ -38,6 +38,7 @@ target_sources(app PRIVATE
   src/handshake.c
   src/acq_run.c
   src/gpio_verb.c
+  src/board_verb.c
   src/duties_page.c
   # The fan, the lights and the power button, for Linux (duties/NOTES.md).
   duties/src/board_duties.c

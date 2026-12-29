@@ -120,11 +120,11 @@ def refusal(status, body):
     return "%s%s" % (STATUS.get(status, "status %d" % status), ": " + why if why else "")
 
 
-def call(args, serial=False):
+def call(args, serial=False, verb=V_GPIO, who="gpio"):
     """(status, body) from the image, or a string saying why there is none.
     The bulk link first; the serial port with serial=True, or when the bulk
     link is held by another process, as it is by a running `cov acqstream`
-    or `covlink`. The image answers this verb on both."""
+    or `covlink`. The image answers gpio and board on both."""
     import errno
     from . import mcuwhoami, usblink       # Linux only; the selftest is not
     if not serial:
@@ -137,11 +137,11 @@ def call(args, serial=False):
             if e.errno not in (errno.EBUSY, errno.ENODEV):
                 raise
             serial = True
-            sys.stderr.write("gpio: bulk link %s; asking over the serial port\n"
-                             % ("busy" if e.errno == errno.EBUSY else "not found"))
+            sys.stderr.write("%s: bulk link %s; asking over the serial port\n"
+                             % (who, "busy" if e.errno == errno.EBUSY else "not found"))
         else:
             try:
-                return link.call(V_GPIO, args, timeout_s=2, on_other=lambda t, p: None) \
+                return link.call(verb, args, timeout_s=2, on_other=lambda t, p: None) \
                     or "no reply"
             finally:
                 link.close()
@@ -151,7 +151,7 @@ def call(args, serial=False):
     path = ports[0]
     port = mcuwhoami.Port(path)
     try:
-        return port.ask(1, 2.0, verb=V_GPIO, args=args) or "no reply on %s" % path
+        return port.ask(1, 2.0, verb=verb, args=args) or "no reply on %s" % path
     finally:
         port.close()
 

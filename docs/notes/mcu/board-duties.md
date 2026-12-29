@@ -36,6 +36,9 @@ Neither chip that Linux expects is on the board. The MCU answers in their place.
 
 ## From Linux
 
+- **What is really happening:** `cov board` prints the fan's true speed and drive
+  and each light's red, green and blue, straight from the MCU. `--watch` repeats
+  it. It changes nothing.
 - **Fan:** `/sys/class/hwmon`, and the cooling device `emc2305_fan`. Linux turns it
   on at 38 °C and off below 35 °C.
 - **Lights:** 12 entries named `pca963x` in `/sys/class/leds`.
