@@ -168,6 +168,18 @@ frequencies need not be copied.
   and no more than 1% of the processor in all, at 240 MHz (D). Say in the notes
   how both were worked out. They are measured on the board later.
 
+**A sign of life while the board starts (D).** The fan is off and Linux takes
+about a minute, so without it the board looks dead.
+
+- From power-on until Linux first writes to the light controller, light 0 shows a
+  steady dim white: red, green and blue each at 25 of 255. The others stay off.
+- That first write, to any register, ends it for good until the next power-on.
+  From then on the lights show what Linux set.
+- The button's countdown and the red blink for a missing 1.8 V supply come before
+  it. It returns when they end, if Linux has still not written.
+- It does not change what the registers read. A reset of the MCU alone neither
+  starts it again nor ends it early.
+
 ## Settings that survive a reset
 
 - Fan drive, all light registers, and whether Linux has written the fan's drive

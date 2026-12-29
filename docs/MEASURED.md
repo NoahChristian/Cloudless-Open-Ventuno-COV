@@ -4699,3 +4699,25 @@ three times with the lights off and three with all 12 lines dimmed, in turn:
 every numbered block arrived in all six runs, 6061 to 6064 of them, with no
 overrun and nothing late. Dimming took 0 interrupts. Analog noise was not
 compared, because the input was not connected.
+
+## 2026-12-29 UTC, image 0.6.16 that can cut the power: the restart
+
+Flashed over the first stage. It read back the same, answered after 0.6 s, and
+Linux stayed up. The fan's drive of 40% carried over.
+
+**The button held for 10 s restarted the board,** watched by the owner: yellow,
+about a second of red, then no power. No one touched the supply. From the logs:
+
+| Time, UTC | Event |
+|---|---|
+| 01:26:33 | Linux logged the press |
+| about 01:26:44 | the microcontroller unit (MCU) started, with brown-out as the cause |
+| about 01:27:35 | Linux's kernel started |
+
+Linux came up with no failed service, and set the fan to 0. For about 50 s the
+fan was off and the lights dark, and the owner took the board for dead.
+
+**Not checked on the board:** that Linux reads 983 for a slow turning fan. The
+one attempt held the fan at 40% throughout, by a mistake in the script. The
+button held during the first 120 s, and from before power-on, is covered by the
+code's own tests only.

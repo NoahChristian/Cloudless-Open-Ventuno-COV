@@ -68,7 +68,12 @@ signing. These come before it:
 of `PK11` directly: the start-up code, which holds the pin low, and the one that
 carries out a restart. The port's address is also in two tables, one for the
 lights on pins 0 to 2 and one for the button on pin 13. The logic refuses a
-restart in the first 120 s in two places. Not yet signed or flashed.
+restart in the first 120 s in two places. Signed and flashed on 2026-12-28; the 10 s restart works.
+
+**Decided by the owner, 2026-12-28:** no more tests by hand for the button in the
+first 120 s or held from before power-on; the code's own tests cover them.
+
+**Being added:** a dim light while the board starts.
 
 ## The first flash, in two stages
 
