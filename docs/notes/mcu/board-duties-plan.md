@@ -73,7 +73,11 @@ restart in the first 120 s in two places. Signed and flashed on 2026-12-28; the 
 **Decided by the owner, 2026-12-28:** no more tests by hand for the button in the
 first 120 s or held from before power-on; the code's own tests cover them.
 
-**Being added:** a dim light while the board starts.
+**The release image, with a dim light while the board starts.** Built twice from
+commit `cc9788d`, both the same, with no warnings: 119360 bytes, SHA-256
+`90fdaf92cbd88b0ffbaad52527c7e8341f4533a0bfcd377a69b8d8d38957dd43`, with
+`SOURCE_DATE_EPOCH=1798508494`. The port of `PK11` is named in the same four
+places as before. Not yet signed or flashed.
 
 ## The first flash, in two stages
 
