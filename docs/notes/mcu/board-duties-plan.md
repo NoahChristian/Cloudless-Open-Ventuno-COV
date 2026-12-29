@@ -172,8 +172,8 @@ cool, six times, and writes no setting. It passes if the fan goes on and off in
 every round, if the drive is what Linux asks for, and if the measured speed
 falls to 0 when the drive is 0. Linux turns the fan on at 38 °C and off below
 35 °C (B). The fan is not needed at idle, and nothing here should make it run
-more than Linux asks. It comes first because, after the steps, Linux can leave
-the fan on until the processor has next passed 38 °C.
+more than Linux asks. When the steps end below 38 °C the test turns the fan off
+itself, because Linux does not.
 
 **Results on image 0.6.15:** `docs/MEASURED.md`, 2026-12-28.
 

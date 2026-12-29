@@ -17,15 +17,15 @@ Runs ON the board, as root, with Python's standard library. The plan it
 follows is docs/notes/mcu/board-duties-plan.md, "Cooling test".
 
 `cycles` heats the processor and lets it cool, six times, and only watches what
-Linux does with the fan. It writes no setting. Do it BEFORE `run`: once a run
-has handed the fan back, Linux can leave it on until the processor has next
-passed 38 C.
+Linux does with the fan. It writes no setting.
 
 WHAT `run` CHANGES, and puts back however it ends, short of a power cut or
 kill -9 (then use `restore`, or restart the board): the fan's drive; the policy
 of the one temperature sensor that runs the fan; and the lowest and highest
 clock of the cores. To put Linux back in charge it detaches the fan's driver
-and attaches it again, so that nothing this test wrote is left in it.
+and attaches it again, so that nothing this test wrote is left in it. That
+starts the fan at 40%, and below 38 C Linux does not turn it off, so the test
+does.
 
 NO SENSOR IS EVER SWITCHED OFF. The policy `user_space` leaves the sensor on
 and only stops it from driving the fan. Linux ignores the alarm of a sensor
@@ -58,6 +58,7 @@ AFTER_OFF_S = 20
 CLOCK_KHZ = 1960000        # the highest clock at or below this, on every core
 FLOOD_PER_S = 1000         # sensor alarms; a sensor that is answered gives a few
 STOP_LOAD_S = 10           # how long the load gets to end
+LINUX_ON_C = 38.0          # Linux turns the fan on here
 HANDS_OFF, LINUX_POLICY = "user_space", "step_wise"
 STATE = "/run/fancooltest.json"
 DRIVER = "/sys/bus/i2c/drivers/emc2305"
@@ -219,6 +220,20 @@ class Board:
         self.s.sleep(3)
         self.find()
 
+    def below_on(self):
+        """Is the sensor that runs the fan below where Linux turns it on?"""
+        return int(self.s.read(self.zone)) < LINUX_ON_C * 1000
+
+    def leave_off(self):
+        """Turn off a fan that Linux did not ask for, unless it asks meanwhile."""
+        step = self.s.read(self.step + "/cur_state")
+        self.s.write(self.step + "/cur_state", 0)
+        self.s.sleep(1)
+        if not self.below_on():
+            self.s.write(self.step + "/cur_state", max(int(step), 4))
+        elif not self.agrees():
+            raise Refused("it did not turn off")
+
     def give_back(self):
         """Undo take(). Tries every part even if one fails, and says which did."""
         failed = []
@@ -242,10 +257,14 @@ class Board:
         if self.s.read(self.mode) != "enabled":
             put(self.mode, "enabled")
         try:
+            cool = self.below_on()
             self.reattach()
             for _ in range(30):
                 self.s.sleep(1)
+                cool = cool and self.below_on()
                 if self.agrees():
+                    if cool and policy == LINUX_POLICY:
+                        self.leave_off()
                     break
             else:
                 failed.append("the fan's drive does not match the step Linux says it is at")
@@ -612,9 +631,18 @@ class Model(Linux):
             z = "/sys/class/thermal/thermal_zone1"
             linux = self.d[z + "/mode"] == "enabled" and self.d[z + "/policy"] == LINUX_POLICY
             self.d[step], self.d[pwm] = ("4", "102") if linux else ("0", "0")
+            self.asked = self.temp >= 38
+        elif p == step:
+            self.d[pwm] = str(self.follow(int(v)))
+
+    asked = None                        # whether Linux asked for the fan when its driver was attached
 
     def restored(self):
-        return all(self.d[k] == v for k, v in self.first.items())
+        """All as it was, except the fan: on only if Linux asked for it."""
+        want = dict(self.first)
+        if self.asked is False:
+            want.update({"/sys/class/hwmon/hwmon0/pwm1": "0", "/sys/class/thermal/cooling_device0/cur_state": "0"})
+        return all(self.d[k] == v for k, v in want.items())
 
 
 def selftest():
@@ -691,6 +719,21 @@ def selftest():
         m.d["/sys/class/thermal/thermal_zone1/mode"] = "disabled"
         check(Board(m).give_back() == [] and
               m.d["/sys/class/thermal/thermal_zone1/mode"] == "enabled", "a sensor found switched off is switched on again")
+
+        for temp, want in ((34.0, "0"), (36.5, "0"), (45.0, "102")):
+            m = Model()
+            m.temp, m.sleep = temp, lambda s: None
+            check(Board(m).give_back() == [] and m.d["/sys/class/hwmon/hwmon0/pwm1"] == want,
+                  "given back at %.1f C, the drive is left at %s" % (temp, want))
+        m = Model()
+        m.temp = 37.0
+
+        def warms(s):
+            if m.d["/sys/class/hwmon/hwmon0/pwm1"] == "0":
+                m.temp = 39.0
+        m.sleep = warms
+        check(Board(m).give_back() == [] and m.d["/sys/class/hwmon/hwmon0/pwm1"] == "102",
+              "a board that passes 38 C just as the fan is turned off gets it back")
 
         m = Model()
         m.d["/sys/class/thermal/thermal_zone1/policy"] = HANDS_OFF
