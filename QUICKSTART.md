@@ -132,7 +132,7 @@ only part of the build the source does not fix:
 ```sh
 west init -m https://github.com/NoahChristian/Cloudless-Open-Ventuno-COV --mr v0.6.16 .
 west update && west packages pip --install && west patch apply
-SOURCE_DATE_EPOCH=1798508494 west build -b ventunoq_mcu -d build/mcu cloudless-open-ventuno/mcu
+SOURCE_DATE_EPOCH=1798509666 west build -b ventunoq_mcu -d build/mcu cloudless-open-ventuno/mcu
 sha256sum build/mcu/zephyr/zephyr.bin
 python cloudless-open-ventuno/tools/mcuimg.py verify \
     --pub cloudless-open-ventuno/keys/mcu-sketch-p256.pub.pem cov-mcu-0.6.16.covimg

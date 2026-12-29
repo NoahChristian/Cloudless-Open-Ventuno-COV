@@ -165,6 +165,40 @@ llama.cpp, the NPU is faster at both
   asks Qualcomm to publish them, and [`docs/HMX.md`](docs/HMX.md) says why
   they matter.
 
+## The fan, the lights and the power button
+
+From image 0.6.16 the microcontroller runs these with code of this project's own
+([`docs/notes/mcu/board-duties.md`](docs/notes/mcu/board-duties.md)).
+
+**A restart you can see coming, and stop.** Hold the power button, the one lying
+flat near the UNO marking, and the lights count down:
+
+| Held for | Lights | If you let go |
+|---|---|---|
+| 0 to 9 s | the first light blinks yellow | nothing happens |
+| 9 to 10 s | all four are red | nothing happens |
+| 10 s | dark | too late: the board has restarted |
+
+Linux keeps running until the restart, so letting go loses nothing. The restart
+itself cuts the power without shutting Linux down. For the first 2 minutes after
+power-on the button cannot restart the board, which leaves time to reach a
+faulty one over the network and put it right.
+
+**When Linux is not in control,** while it starts or if it never does, the
+microcontroller looks after the board by itself:
+
+- One light glows dim white from power-on until Linux takes over the lights, so a
+  starting board does not look dead.
+- The fan stays off while Linux starts. If Linux has not set it after 5 minutes,
+  it runs at 20%.
+- One light blinks red if the processor has not come up, for example on a USB
+  supply that is too weak.
+- The power button still restarts the board.
+
+**The true values.** `cov board` prints the fan's counted speed and its drive, and
+what each light shows, straight from the microcontroller. Linux's own files show
+less: they go through drivers for chips this board does not have.
+
 ## Where the rest is
 
 To get started you need only [`QUICKSTART.md`](QUICKSTART.md). Everything

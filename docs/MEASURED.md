@@ -23,11 +23,14 @@ it.
 
 ## 2026-12-28, release v0.6.16: built, flashed and checked
 
-**The image.** Built from commit `cc9788d` with `SOURCE_DATE_EPOCH=1798508494`, on
+**The image.** Built from commit `fa0fb54` with `SOURCE_DATE_EPOCH=1798509666`, on
 an Apple silicon Mac with Zephyr software development kit (SDK) 1.0.1, into two
-folders: both `zephyr.bin` 119360 bytes, SHA-256
-`90fdaf92cbd88b0ffbaad52527c7e8341f4533a0bfcd377a69b8d8d38957dd43`, no warnings.
-The wheel is release v0.6.15's, unchanged: no file it is built from differs.
+folders: both `zephyr.bin` 119560 bytes, SHA-256
+`99197ab7287c3a0aa05dfc145c5c4d73d8d2773649bcb1d709d383cb27d45312`, no warnings.
+
+**The wheel** is `cov` 0.2.7, which adds `cov board`: SHA-256
+`e9b9453c87fdf1be6e62a0d32cb72f35f659c779fe744fde3f2ccaec3e321c08`. Its `covlink`
+is byte for byte that of release v0.6.15.
 
 **Board:** Ventuno Q, kernel `6.8.0-1096-qcom`. The flash read back matching,
 `whoami` answered after 0.6 s, and Linux's session was unbroken. The fan stayed at
@@ -39,9 +42,9 @@ The wheel is release v0.6.15's, unchanged: no file it is built from differs.
 | `cov pageproxy --count 20` | 20 of 20 whole, 0 stale restarts |
 | `cov handshake blocks`, `cov handshake idle --sec 3` | both pass |
 | `cov covlink --selftest` | pass |
-| `cov covlink acq --rate 1000000 --seconds 3` | LOSSLESS, 9092 blocks |
-| `cov covlink acq --pins A3 --rate 3158000 --seconds 3` | LOSSLESS, 28712 blocks |
-| `cov blocks run --pins A3 --rate 3158000 --seconds 3` | LOSSLESS, 28713 blocks |
+| `cov covlink acq --rate 1000000 --seconds 3` | LOSSLESS, 9093 blocks |
+| `cov covlink acq --pins A3 --rate 3158000 --seconds 3` | LOSSLESS, 28718 blocks |
+| `cov board`, with light 1 set to red 200 and blue 40, and light 3 to green 255 | those levels, and the fan at 1357 RPM, 102 of 255; the same fan line with `--serial` |
 | `cov dac status` | off |
 
 **A slow turning fan no longer reads as stopped.** Each drive held with the
@@ -49,18 +52,21 @@ processor idle, the pulses counted over 10 s:
 
 | Drive | Speed from the pulses, RPM | Speed the image reports, RPM | Speed Linux reads, RPM |
 |---|---|---|---|
-| 40% | 1364 | 1367 | 1366 |
-| 20% | 786 | 786 | 982 |
-| 10% | 320 | 317 | 982 |
+| 40% | 1368 | 1369 | 1368 |
+| 20% | 785 | 785 | 982 |
+| 10% | 323 | 318 | 982 |
 
 RPM is revolutions per minute, with two pulses a revolution assumed. Linux put
 back in charge had the fan off.
 
 **Not repeated on this image:** the test signal on A0, CAN traffic, and writing
-header pins. The restart, the lights and the cooling were checked on the two
-images before it, which differ from it in the starting light and the slow fan's
-reading. **Not seen yet:** the starting light, which only shows when power comes
-on.
+header pins. The restart, the lights and the cooling were checked on the earlier
+builds of 0.6.16 below, which lack the starting light, the slow fan's reading and
+the `board` verb.
+
+**The starting light,** on the build before this one, which differs only in the
+`board` verb: after power-on the owner saw one dim light, and saw it go out. About
+80 s after power-on the status page said Linux was showing the lights.
 
 ## 2026-12-29 UTC, image 0.6.16 that can cut the power: the restart
 

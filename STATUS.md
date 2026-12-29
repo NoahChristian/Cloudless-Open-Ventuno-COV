@@ -341,9 +341,11 @@ lights, the power button and the signs of starting
 | The fan follows Linux's setting, and Linux turns it on and off with the load in 6 of 6 rounds | Ventuno Q | [2026-12-28, image 0.6.16, fan](docs/MEASURED.md#2026-12-28-image-0616-first-stage-the-fans-speed-and-cooling) |
 | The fan's speed is counted from its pulses, and Linux reads 982 and not 0 for a slower turning fan | Ventuno Q | [2026-12-28, release v0.6.16](docs/MEASURED.md#2026-12-28-release-v0616-built-flashed-and-checked) |
 | Every color of the four lights works, mixes and fades with no flicker seen, and dimming costs the converter no block at 1 MHz | Ventuno Q | [2026-12-28, image 0.6.16, lights and button](docs/MEASURED.md#2026-12-28-image-0616-first-stage-the-lights-and-the-power-button) |
+| One light is dim from power-on until Linux takes over the lights | Ventuno Q | [2026-12-28, release v0.6.16](docs/MEASURED.md#2026-12-28-release-v0616-built-flashed-and-checked) |
+| `cov board` reads the fan's counted speed and drive and each light's levels from the microcontroller | Ventuno Q | [2026-12-28, release v0.6.16](docs/MEASURED.md#2026-12-28-release-v0616-built-flashed-and-checked) |
 | The power button held for 10 s restarts the board, with the lights counting it down, and shorter presses do not | Ventuno Q | [2026-12-29, the restart](docs/MEASURED.md#2026-12-29-utc-image-0616-that-can-cut-the-power-the-restart) |
 
-Not yet shown on the board: the dim light while it starts; the red blink when the
+Not yet shown on the board: the red blink when the
 processor has not started; that the button does nothing in the first 120 s; the
 group's dimming and blinking.
 

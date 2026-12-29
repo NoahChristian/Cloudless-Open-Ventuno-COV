@@ -73,12 +73,18 @@ restart in the first 120 s in two places. Signed and flashed on 2026-12-28; the 
 **Decided by the owner, 2026-12-28:** no more tests by hand for the button in the
 first 120 s or held from before power-on; the code's own tests cover them.
 
-**The release image, with a dim light while the board starts.** Built twice from
+**The same with a dim light while the board starts.** Built twice from
 commit `cc9788d`, both the same, with no warnings: 119360 bytes, SHA-256
 `90fdaf92cbd88b0ffbaad52527c7e8341f4533a0bfcd377a69b8d8d38957dd43`, with
 `SOURCE_DATE_EPOCH=1798508494`. The port of `PK11` is named in the same four
 places as before. Signed and flashed on 2026-12-28; Linux reads 982 for a slow
 turning fan.
+
+**The release image, with the `board` verb added.** Built twice from commit
+`fa0fb54`, both the same: 119560 bytes, SHA-256
+`99197ab7287c3a0aa05dfc145c5c4d73d8d2773649bcb1d709d383cb27d45312`, with
+`SOURCE_DATE_EPOCH=1798509666`, and `PK11`'s port named in the same four places.
+Signed and flashed on 2026-12-28.
 
 ## The first flash, in two stages
 
