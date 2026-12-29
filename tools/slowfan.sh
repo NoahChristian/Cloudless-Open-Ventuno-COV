@@ -13,8 +13,9 @@ P=$(ls ${ROOT}/sys/class/hwmon/*/pwm1); H=${P%/pwm1}
 [ -n "$Z" ] && [ -w "$P" ] && [ -w "$STEP" ] || { echo "fan or sensor not found"; exit 1; }
 OLD=$(cat $Z/policy); WAS=$(cat $P); WASSTEP=$(cat $STEP)
 back(){
-  # A cool processor needs no fan, and Linux would have it at step 0.
-  [ "$(cat $Z/temp)" -lt 35000 ] && { WAS=0; WASSTEP=0; }
+  # Below 38 C, leave the fan off: Linux turns it on at 38 C, but it does not
+  # turn off a fan that was put back on below that.
+  [ "$(cat $Z/temp)" -lt 38000 ] && { WAS=0; WASSTEP=0; }
   echo $WASSTEP > $STEP; echo $WAS > $P; echo $OLD > $Z/policy
   echo "put back: drive $(cat $P), step $(cat $STEP), policy $(cat $Z/policy), sensor $(cat $Z/mode)"; }
 page(){ sudo -u arduino -H /home/arduino/.local/bin/cov pageproxy --fetch index | sed 's/<[^>]*>/ /g'; }
