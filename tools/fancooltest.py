@@ -58,6 +58,7 @@ AFTER_OFF_S = 20
 CLOCK_KHZ = 1960000        # the highest clock at or below this, on every core
 FLOOD_PER_S = 1000         # sensor alarms; a sensor that is answered gives a few
 STOP_LOAD_S = 10           # how long the load gets to end
+SLOWEST_RPM = (980, 985)   # image 0.6.16 gives Linux 983 for any slower turning fan
 LINUX_ON_C = 38.0          # Linux turns the fan on here
 HANDS_OFF, LINUX_POLICY = "user_space", "step_wise"
 STATE = "/run/fancooltest.json"
@@ -539,14 +540,16 @@ def report(out, room_end=None):
         if r[0]["asked"] == "40":
             forty.append(hot)
         speed = "%.0f (%.0f to %.0f)" % (statistics.median(rpm), min(rpm), max(rpm))
-        if r[0]["asked"] != "0" and max(rpm) == 0:      # Linux shows a slow fan as 0
-            speed, slow = "0: below about 1,000 RPM, or stopped", True
+        if r[0]["asked"] != "0" and max(rpm) == 0:
+            speed, slow = "0: stopped, or too slow for Linux to show", True
+        elif SLOWEST_RPM[0] <= min(rpm) and max(rpm) <= SLOWEST_RPM[1]:
+            speed, slow = "%.0f: this speed or slower" % statistics.median(rpm), True
         lines.append("| %s%% | %s | %.1f C | %.2f W | %.2f C/W | %s |"
                      % (r[0]["asked"], speed, hot, w,
                         (hot - room) / w, "yes" if name.endswith("steady") and "un" not in name else "NO"))
     lines.append("")
     if slow:
-        lines.append("Linux shows 0 for a slow fan as well as a stopped one. `cov board` shows its real speed.")
+        lines.append("Linux cannot show a slow fan's speed. `cov board` shows the speed counted from the fan's pulses.")
     if len(forty) == 2:
         d = abs(forty[0] - forty[1])
         lines.append("The two 40%% steps differ by %.1f C, which includes any change in the room "
@@ -670,7 +673,7 @@ def selftest():
               "every step is steady and the two 40% steps agree")
         check("| 100% | 5100 (5100 to 5100) | 50.0 C | 20.00 W | 1.40 C/W |" in text, "the table's figures are the model's")
 
-        check("or stopped" not in text and "| 0% | 0 (0 to 0) |" in text, "a fan with a speed, or with no drive, is not called slow")
+        check("slow" not in text and "| 0% | 0 (0 to 0) |" in text, "a fan with a speed, or with no drive, is not called slow")
         with open(d + "/a/samples.csv", newline="") as f:
             rows = list(csv.DictReader(f))
         os.mkdir(d + "/slow")
@@ -678,10 +681,10 @@ def selftest():
             b.write(a.read())
             w = csv.DictWriter(f, rows[0].keys())
             w.writeheader()
-            w.writerows(dict(x, rpm="0") if x["asked"] in ("10", "20") else x for x in rows)
+            w.writerows(dict(x, rpm={"10": "0", "20": "982"}.get(x["asked"], x["rpm"])) for x in rows)
         text = report(d + "/slow")
-        check(text.count("| 0: below about 1,000 RPM, or stopped |") == 2 and "| 0% | 0 (0 to 0) |" in text and "`cov board`" in text,
-              "a driven fan that Linux reads as 0 is called slow or stopped")
+        check("| 10% | 0: stopped, or too slow for Linux to show |" in text and "| 20% | 982: this speed or slower |" in text
+              and "| 0% | 0 (0 to 0) |" in text and "`cov board`" in text, "a fan too slow for Linux to show is not given a speed")
 
         m = Model(cooling=1.6)
         check(run(m, d + "/b", "x", 22.0, every, quiet) == 1, "too hot stops the run")

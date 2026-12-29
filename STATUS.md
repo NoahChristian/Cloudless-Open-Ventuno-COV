@@ -97,7 +97,7 @@ the power button on to Linux, as the stock firmware does
 
 | Claim | Board | Evidence |
 |---|---|---|
-| Linux's `emc2305` driver drives the fan through the MCU: off below the 38 °C trip, 40% and 2422 to 2614 revolutions per minute (RPM) at it, off again 3 s after the load ends | Ventuno Q | [2026-12-19, MCU image 0.6.1](docs/MEASURED.md#2026-12-19-mcu-image-061-the-fan-the-lights-and-the-power-button) |
+| Linux's `emc2305` driver drives the fan through the MCU: off below the 38 °C trip, 40% at it (the 2422 to 2614 revolutions per minute (RPM) Linux read are not the fan's speed), off again 3 s after the load ends | Ventuno Q | [2026-12-19, MCU image 0.6.1](docs/MEASURED.md#2026-12-19-mcu-image-061-the-fan-the-lights-and-the-power-button) |
 | Linux's `leds-pca963x` driver switches each of the 12 light lines, and suffix N of its names is light N, counted from the top | Ventuno Q | [2026-12-19, MCU image 0.6.1](docs/MEASURED.md#2026-12-19-mcu-image-061-the-fan-the-lights-and-the-power-button) |
 | The fan setting Linux wrote survives an MCU reset, in backup memory | Ventuno Q | [2026-12-19, MCU image 0.6.1](docs/MEASURED.md#2026-12-19-mcu-image-061-the-fan-the-lights-and-the-power-button) |
 | An image whose start fails before USB fails the flasher's health gate and is reverted, here 0.6.0, with Linux's session unbroken | Ventuno Q | [2026-12-19, MCU image 0.6.1](docs/MEASURED.md#2026-12-19-mcu-image-061-the-fan-the-lights-and-the-power-button) |

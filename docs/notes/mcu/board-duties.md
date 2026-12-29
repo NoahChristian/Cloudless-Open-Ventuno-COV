@@ -23,7 +23,7 @@ Neither chip that Linux expects is on the board. The MCU answers in their place.
 | Job | What happens |
 |---|---|
 | Fan | off from power-on until Linux sets it; then what Linux asks, at 26 kHz. If the processor is up for 5 minutes and Linux has set nothing, 20% |
-| Fan speed | counted from the fan's pulses, two a revolution assumed. Linux reads 983 revolutions per minute (RPM) for any slower turning fan, because it takes a slower reading for a stopped one. The status page has the true speed |
+| Fan speed | counted from the fan's pulses, two a revolution assumed; not yet checked with a tachometer. Linux reads 983 revolutions per minute (RPM) for any slower turning fan, because it takes a slower reading for a stopped one. The status page has the speed from the pulses |
 | Lights | four, each red, green and blue, 256 levels a color, with the group's dimming and blinking |
 | Starting | light 0 is dim white from power-on until Linux first writes to the lights |
 | Power button, the one lying flat near the UNO marking | passed on to Linux as a key. Held: light 0 blinks yellow for 9 s, all four are red for 1 s, and at 10 s the board restarts. Letting go before that cancels it. It cannot restart the board in the first 120 s |
@@ -36,7 +36,7 @@ Neither chip that Linux expects is on the board. The MCU answers in their place.
 
 ## From Linux
 
-- **What is really happening:** `cov board` prints the fan's true speed and drive
+- **What is really happening:** `cov board` prints the fan's speed from its pulses, and its drive
   and each light's red, green and blue, straight from the MCU. `--watch` repeats
   it. It changes nothing.
 - **Fan:** `/sys/class/hwmon`, and the cooling device `emc2305_fan`. Linux turns it

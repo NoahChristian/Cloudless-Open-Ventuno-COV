@@ -73,8 +73,9 @@ processor idle, the pulses counted over 10 s:
 | 20% | 785 | 785 | 982 |
 | 10% | 323 | 318 | 982 |
 
-RPM is revolutions per minute, with two pulses a revolution assumed. Linux put
-back in charge had the fan off.
+RPM is revolutions per minute, with two pulses a revolution assumed. All three
+columns rest on that, so they can agree and be wrong together: no tachometer has
+checked the speed. Linux put back in charge had the fan off.
 
 **Not repeated on this image:** the test signal on A0, CAN traffic, and writing
 header pins. The restart, the lights and the cooling were checked on the earlier
@@ -155,7 +156,7 @@ script. The first stage of the image cannot cut the power.
 
 The two 40% steps differ by 1.2 °C, and the room warmed by 1.2 °C over the run.
 
-**The speed is now a true count** of the fan's pulses, with two pulses a
+**The speed now comes from a count** of the fan's pulses, with two pulses a
 revolution assumed. At 40% the image counted 44.61 pulses a second over 45 s,
 which is 1338 revolutions per minute (RPM); Linux read 1336.
 
@@ -168,7 +169,7 @@ pulses over 10 s:
 | 20% | 764 | 765 | 0 |
 | 10% | 306 | 304 | 0 |
 
-So the image has the right speed at every drive, and the wrong 0 is only in what
+So the image has a speed from the pulses at every drive, and the wrong 0 is only in what
 Linux shows.
 
 **Open: a slow fan reads 0 in Linux.** For any speed under 960 RPM the image is
@@ -2900,6 +2901,10 @@ Under eight busy loops for 90 s, sampled about every 3 s:
 | 72 s | 37.1 °C | 0 | 0x00 | 0 |
 | 75 to 90 s | 37.5 to 37.9 °C | 4 | 0x66 | 2422 to 2606 revolutions per minute (RPM) |
 | 3 s after the load | 33.8 °C | 0 | 0x00 | 0 |
+
+**The RPM figures in this entry are not the fan's speed.** This image wrote a raw
+timer period where Linux expects a speed. The later count of the fan's pulses
+gives about half as much, and no tachometer has checked that either.
 
 At idle the zone reads 27 to 30 °C, so with the driver attached the fan
 stops, where under image 0.5.5 it ran at a steady medium speed. The owner
