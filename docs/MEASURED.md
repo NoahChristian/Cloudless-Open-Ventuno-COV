@@ -21,6 +21,44 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2026-12-30 UTC, Arduino's stock firmware: the fan's speed and cooling, run by a forum user
+
+**Not measured by this project.** The user `ptillisch` ran
+`tools/fancooltest.py run` on their own Ventuno Q and posted the result as
+[post 6 of the forum topic "Fan is not running and no sensors can be found"](https://forum.arduino.cc/t/fan-is-not-running-and-no-sensors-can-be-found/1473400/6),
+in answer to a request for a run on the stock firmware. The post does not give
+the firmware's version.
+
+> **The report's first line says "Image 0.6.16". That is only a label,** the text
+> typed after `--image`. The script does not read the firmware's version. The
+> data is from a board with Arduino's stock firmware.
+
+The run started at 02:26 UTC and was posted at 03:29 UTC. The room was 18.0 °C at
+the start and at the end.
+
+| Drive | Speed Linux reads, middle (lowest to highest) | Hottest | Board power | Rise per watt | Steady |
+|---|---|---|---|---|---|
+| 100% | 5263 (5200 to 5330) | 27.2 C | 11.27 W | 0.82 C/W | yes |
+| 80% | 4537 (4472 to 4592) | 27.5 C | 10.90 W | 0.87 C/W | yes |
+| 60% | 3682 (3670 to 3764) | 28.0 C | 10.62 W | 0.94 C/W | yes |
+| 40% | 2688 (2680 to 2754) | 29.4 C | 10.46 W | 1.09 C/W | yes |
+| 20% | 1376 (1344 to 1404) | 33.2 C | 10.33 W | 1.47 C/W | yes |
+| 40% | 2698 (2680 to 2766) | 30.4 C | 10.54 W | 1.18 C/W | yes |
+| 10% | 1172 (1038 to 1212) | 41.9 C | 10.44 W | 2.29 C/W | no |
+| 0% | 0 | 47.2 C | 10.58 W | 2.76 C/W | no |
+
+The two 40% steps differ by 1.0 °C.
+
+**The speed column is not the fan's speed.** From 20% up it is within 2% of what
+image 0.6.15 showed, which wrote a raw timer period, and 0.45 of its 100% reading
+is 2368 revolutions per minute (RPM), where image 0.6.16 counted 2374 from the
+pulses. At 10% it reads nearly the same as at 20% while the processor is 8.7 °C
+hotter, so that reading is wrong as well. The 0.45 and the pulse count both assume
+two pulses a revolution, and no tachometer has checked either.
+
+The temperatures are from another board in another room, so a small difference from
+the entries below does not show that one firmware cools better.
+
 ## 2026-12-29 UTC, release v0.6.16: the fan without Linux's fan driver
 
 **Board:** Ventuno Q, kernel `6.8.0-1096-qcom`, the release image. The board was
