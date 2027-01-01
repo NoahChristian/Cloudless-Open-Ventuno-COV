@@ -210,7 +210,7 @@ compare the hardware. Evidence:
 An added 2-terabyte Sandisk Optimus 7100M with a heatsink, which the stock
 board does not have. Its maker claims up to 7,250 megabytes (MB) a second
 reading in order and 6,900 writing. Measured with the board's shipped
-settings, one run each:
+settings and the heatsink fitted before Arduino's new one, one run each:
 
 | Test | MB a second |
 |---|---|
@@ -227,3 +227,21 @@ about 6,000 and nearly empty areas at 7,120, which is about what the board's
 link can carry. The settings, what each is worth and its cost, and what heat
 did to the drive without a heatsink are in
 [`MEASURED.md`, "the M.2 drive"](MEASURED.md#2026-12-24-the-m2-drive-how-fast-it-is-what-limits-it-and-its-heat).
+
+**With Arduino's new heatsink, the drive levels off at about 83 C when read at
+full speed without a pause, and does not slow down.** It reports 90 C as its
+warning limit. 1 MiB blocks in order, a queue of 8, shipped settings, one run
+each:
+
+| Test | MB a second | Drive, start to peak |
+|---|---|---|
+| Write for 36 s, 211 GB | 5,848 | 52 to 64 C |
+| Read for 120 s, 637 GB | 5,305 | 55 to 73 C |
+| Read for 583 s, 3,113 GB | 5,336 | 57 to 84 C |
+
+Without a heatsink, about two minutes of mixed tests took the drive to 88 C,
+and a read test fell from 5,240 to 2,979 MB a second. No difference from the
+heatsink fitted before is shown: each warmed by 11 to 12 C over a write of
+about the same size, and the earlier one had no long read. The room's
+temperature was not recorded. Evidence:
+[`MEASURED.md`](MEASURED.md#2027-01-01-utc-the-m2-drive-with-arduinos-new-heatsink-its-heat-under-long-transfers).
