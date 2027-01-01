@@ -21,6 +21,71 @@ backup, the expired default password of the login user `arduino` was
 changed on the board's first-login prompt; nothing else was changed before
 it.
 
+## 2027-01-01 UTC, the M.2 drive with Arduino's new heatsink: its heat under long transfers
+
+**Asked:** how warm the added M.2 drive gets during long transfers with
+Arduino's new heatsink for it, and whether the heat slows it down.
+
+**Read at full speed without a pause, the drive levels off at about 83 C and
+does not slow down.** It reports 90 C as its warning limit. The read moved
+3,113 GB in 583 s at an average of 5,336 MB/s.
+
+**Board:** Ventuno Q, kernel `6.8.0-1096-qcom`, running from the drive, a
+2-terabyte Sandisk Optimus 7100M with firmware `7622M0RL`, ext4. The owner
+confirmed which heatsink was fitted. No board setting was changed, and the
+fan was left to the board: it follows the processor's temperature, not the
+drive's.
+
+**Method.** `fio` 3.36 on one 32 GiB file, one run of each test, with the
+temperatures and the kernel's disk counters read about once a second:
+
+```sh
+fio --name=read --filename=test.bin --rw=read --bs=1M --iodepth=8 \
+    --ioengine=libaio --direct=1 --size=32G --time_based --runtime=120
+```
+
+The write used `--rw=write --runtime=36`. The long read used `--runtime=600`
+and was stopped by the script once the drive had warmed by no more than 1 C
+in two minutes. It would also have stopped at 86 C, which was not reached.
+
+| Test | Moved | Speed | Drive, start to peak | Hottest internal sensor |
+|---|---|---|---|---|
+| Write, 36 s | 211 GB | 5,848 MB/s | 52 to 64 C | 85 C |
+| Read, 120 s | 637 GB | 5,305 MB/s | 55 to 73 C | 94 C |
+| Read, 583 s | 3,113 GB | 5,336 MB/s | 57 to 84 C | 107 C |
+
+The long read, from its start:
+
+| Time | Drive | Hottest internal sensor | Speed in that second |
+|---|---|---|---|
+| 1 min | 66 C | 88 C | 5,333 MB/s |
+| 2 min | 72 C | 94 C | 5,334 MB/s |
+| 3 min | 76 C | 99 C | 5,445 MB/s |
+| 5 min | 80 C | 103 C | 5,261 MB/s |
+| 7 min | 82 C | 105 C | 5,321 MB/s |
+| 9 min | 83 C | 107 C | 5,350 MB/s |
+
+"Drive" is the overall temperature the drive reports (`Composite`), which its
+90 C warning applies to. The hottest sensor is the one Linux labels
+`Sensor 1`; the drive reports no usable limit for it. The fan was turning in
+60% of the long read's samples, and the processor stayed between 35 and 39 C.
+After the 120 s read the drive took 150 s to cool from 73 to 58 C.
+
+**Against the runs in
+["the M.2 drive"](#2026-12-24-the-m2-drive-how-fast-it-is-what-limits-it-and-its-heat):**
+
+- **No heatsink:** about two minutes of mixed tests took the drive from 66 to
+  88 C, and a read test fell from 5,240 to 2,979 MB/s. The tests were not the
+  same as these, but none of these slowed down.
+- **The heatsink fitted before:** no difference is shown. Its 215 GB write
+  warmed the drive by 11 C, from 64 to 75, and this one by 12 C, from 52 to
+  64. It had no long read to compare with.
+
+**Not shown:** the room's temperature, which was not recorded, so the 83 C
+holds only for the conditions of that run; the drive in an enclosure; a write
+longer than 36 s; and the two heatsinks under the same test from the same
+starting temperature.
+
 ## 2026-12-30 UTC, Arduino's stock firmware: the fan's speed and cooling, run by a forum user
 
 **Not measured by this project.** The user `ptillisch` ran
